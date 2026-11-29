@@ -356,3 +356,9 @@
       linear-gradient(110deg, #f3f9fd, #eafaf5) !important;
   }
 }
+.framework-wall {
+  min-height: 560px;
+  overflow: hidden;
+  background: #fff;
+}
+.framework-wall > .large-empty > svg { color: #00a96c; }
