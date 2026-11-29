@@ -279,7 +279,7 @@ try {
   await page.getByRole('button', {name:'提示词',exact:true}).click()
   await page.locator('.prompts-page').waitFor()
   assert.equal(await page.locator('main').evaluate(el => el.scrollTop), 0, 'Switching page resets the main scroll position')
-  const routes = ['home','accounts','hotspots','topics','frameworks','articles','reviews','visuals','layouts','publishing','materials','providers','prompts','data']
+  const routes = ['home','accounts','hotspots','topics','frameworks','articles','reviews','visuals','layouts','publishing','materials','providers','platforms','prompts','data']
   for (const [width,height] of [[1440,900],[1180,720],[960,640]]) {
     await page.setViewportSize({width,height})
     for (const route of routes) {
@@ -321,7 +321,7 @@ try {
   await page.getByRole('dialog', {name:'导入现成文章'}).getByRole('button', {name:'从空白稿开始写'}).waitFor()
   assert.equal(await page.evaluate(() => localStorage.getItem('moliu:first-creation-guide:v1')), 'done', 'First-creation choice persists')
   assert.deepEqual(errors, [])
-  console.log('UI layout smoke passed: 14 routes × 3 sizes, article drawer/focus, scroll-frame dialogs, prompt model binding, manual override, dropdown boundaries and route scroll reset')
+  console.log(`UI layout smoke passed: ${routes.length} routes × 3 sizes, article drawer/focus, scroll-frame dialogs, prompt model binding, manual override, dropdown boundaries and route scroll reset`)
 } finally {
   await browser?.close()
   server.kill()

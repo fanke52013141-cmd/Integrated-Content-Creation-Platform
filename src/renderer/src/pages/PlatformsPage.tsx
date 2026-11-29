@@ -46,7 +46,7 @@ export function PlatformsPage({ onNavigate, showToast }: {
     try {
       const status = await window.moliu.hotspots.weiboLogin()
       setWeibo(status)
-      showToast({ type: 'success', message: '微博授权成功，热点页可直接刷新微博榜单' })
+      showToast({ type: 'success', message: '微博授权成功' })
     } catch (reason) {
       const message = errorMessage(reason)
       setError(message)
@@ -92,7 +92,7 @@ export function PlatformsPage({ onNavigate, showToast }: {
             {weibo.configured ? (
               <p className="platform-status"><CheckCircle2 size={16} />授权已保存{weibo.updatedAt ? ` · ${formatFullDate(weibo.updatedAt)}` : ''}</p>
             ) : (
-              <p>授权后，Cookie 会加密保存在本机。</p>
+              <p>Cookie 加密存储于本机。</p>
             )}
           </div>
           <footer>
@@ -111,7 +111,7 @@ export function PlatformsPage({ onNavigate, showToast }: {
             <span className="badge success">自动维护</span>
           </header>
           <div className="platform-card-body">
-            <div className="platform-security"><ShieldCheck size={15} /><span>设备凭证有效期 7 天，过期后自动重新获取。</span></div>
+            <div className="platform-security"><ShieldCheck size={15} /><span>设备凭证自动更新</span></div>
           </div>
           <footer><button className="button secondary" onClick={() => onNavigate('hotspots')}>去热点页验证</button></footer>
         </article>
@@ -123,9 +123,9 @@ export function PlatformsPage({ onNavigate, showToast }: {
             <span className="badge neutral">发布凭证</span>
           </header>
           <div className="platform-card-body">
-            <div className="platform-security"><ShieldCheck size={15} /><span>仅用于素材上传与草稿箱推送，不会自动正式发布。</span></div>
+            <div className="platform-security"><ShieldCheck size={15} /><span>素材上传与草稿箱推送</span></div>
           </div>
-          <footer><button className="button secondary" onClick={() => onNavigate('publishing')}>去发布管理配置</button></footer>
+          <footer><button className="button secondary" onClick={() => onNavigate('publishing')}>前往配置</button></footer>
         </article>
       </section>
 
