@@ -24,11 +24,12 @@ const server = createServer(async (request, response) => {
   const body = await readBody(request)
   const isRevise = body.includes('<改稿任务>')
   if (isRevise) reviseSawUnsavedDraft = body.includes(DRAFT_MARKER)
-  // 每个候选的请求里都写着"第 N 个独立成稿候选"，只把第 2 个退化成没有一级标题的文本，
-  // 主进程 normalizeMarkdown 就会单独判它失败，另一篇照常入库
-  const content = failSecondCandidate && body.includes('第 2 个独立成稿候选')
-    ? '抱歉，这一篇没有按要求输出。'
-    : /只回复\s*OK/.test(body) ? 'OK' : isRevise ? REVISED : ARTICLE
+  // 缺少一级标题会被自动补全；用供应商错误模拟第二个候选真正失败。
+  if (failSecondCandidate && body.includes('第 2 个独立成稿候选')) {
+    response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: { message: '模拟候选生成失败' } }))
+    return
+  }
+  const content = /只回复\s*OK/.test(body) ? 'OK' : isRevise ? REVISED : ARTICLE
   response.setHeader('Content-Type', 'application/json')
   response.end(JSON.stringify({ model: 'moliu-article-smoke', choices: [{ message: { content }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 100 } }))
 })
@@ -295,20 +296,25 @@ try {
   await window.getByRole('button', { name: '文章创作' }).first().click()
   await window.locator('.articles-page h1').waitFor()
   await window.getByRole('button', { name: '新建草稿', exact: true }).click()
+  // 离开文章页后组件会重新挂载，新建草稿需要重新填写写作基线。
+  await window.getByLabel('手动框架').fill('标题：批量生成验收\n开头：提出问题\n正文：分析并给出建议')
   await window.locator('.article-composer-dialog .composer-advanced > summary').click()
   // 2026-11-03 每批生成改为分段直选控件
   await window.getByRole('group', { name: '每批生成' }).getByRole('button', { name: '2 篇', exact: true }).click()
   const articleCountBefore = Number(await window.locator('.article-list h3 small').innerText())
   failSecondCandidate = true
+  const callsBeforePartial = calls
   await window.getByRole('button', { name: '生成草稿' }).click()
   const partialToast = await window.getByText('已生成 1 篇，1 篇失败').last().waitFor({ timeout: 40_000 }).then(() => true).catch(() => false)
   if (!partialToast) {
     const state = await window.evaluate(() => ({
       summary: document.querySelector('.composer-summary')?.textContent ?? '(展开)',
       count: document.querySelector('.article-count .select-value')?.textContent ?? '(未知)',
-      toasts: [...document.querySelectorAll('.toast-body')].map((node) => node.textContent.slice(0, 120))
+      toasts: [...document.querySelectorAll('.toast-body')].map((node) => node.textContent.slice(0, 120)),
+      dialog: document.querySelector('.article-composer-dialog')?.textContent?.slice(0, 1000),
+      alerts: [...document.querySelectorAll('[role="alert"]')].map(node => node.textContent?.slice(0, 250))
     }))
-    throw new Error(`部分失败没有报出"已生成 1 篇，1 篇失败"：${JSON.stringify(state)}`)
+    throw new Error(`部分失败没有报出"已生成 1 篇，1 篇失败"：${JSON.stringify({ ...state, callsBeforePartial, calls })}`)
   }
   await window.getByText('上批有 1 个候选未成功').waitFor()
   failSecondCandidate = false
