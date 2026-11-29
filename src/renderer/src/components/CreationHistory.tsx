@@ -24,7 +24,7 @@ export function CreationHistory({ requests, run, refresh, openArticle, showToast
     showToast({ type: result.failed.length ? 'warning' : 'success', message: `完成 ${result.articles.length} 项，${result.failed.length} 项仍需处理` })
   }
   return <>
-    {requests.length > 0 && <details className="panel creation-history"><summary>生成结果记录 · 失败重试与未完成内容恢复</summary>
+    {requests.length > 0 && <details className="panel creation-history"><summary>生成记录</summary>
       {requests.slice(0, 20).map(request => <div key={request.id} className="creation-request">
         <strong>{request.title}</strong><small>{formatDate(request.createdAt)}</small>
         {request.results.map(result => <div key={result.index} className="creation-result">

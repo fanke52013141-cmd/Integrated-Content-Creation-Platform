@@ -411,7 +411,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
           <div className="field"><span className="field-label">平台</span>
             <Segmented ariaLabel="平台" value={platform} onChange={(value) => { setShowingSamplePreview(false); setPlatform(value) }} options={(Object.keys(platformNames) as LayoutPlatform[]).map((key) => ({ value: key, label: platformNames[key], title: platformHints[key] }))} />
           </div>
-          <div className="field"><span className="field-label">文章类型<em>选类型即装配版式</em></span>
+          <div className="field"><span className="field-label">文章类型</span>
             <Segmented
               value={genre}
               onChange={(value) => {
@@ -429,12 +429,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               ariaLabel="文章类型"
               options={genres.map((item) => ({ value: item.id, label: item.label, title: item.hint }))}
             />
-            {genre && (() => {
-              const preset = genres.find((item) => item.id === genre)?.preset
-              return preset?.reason ? (
-                <p className="micro-copy" title={`建议组件：${preset.components.join('、')}；主题与参数已按此装配，可继续微调。`}>推荐：{preset.reason}</p>
-              ) : null
-            })()}
           </div>
           <label className="field"><span>主题<em>{platform === 'xiaohongshu' ? '（纯文本不适用）' : ''}</em></span>
             <Select

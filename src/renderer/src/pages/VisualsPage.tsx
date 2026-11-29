@@ -380,7 +380,7 @@ export function VisualsPage({ providers, onNavigate, focusArticleId, showToast }
 
         <div className="visual-output">
         {!imageModels.length && (
-          <p className="inline-alert"><Palette size={16} />尚未配置生图模型：在「AI 服务」中把供应商的模型类型设为「生图」并启用后，即可一键出图；也可以逐张导入本地图片。</p>
+          <p className="inline-alert"><Palette size={16} />尚未配置生图模型，请前往「AI 服务」配置，或导入本地图片。</p>
         )}
 
         {stream.active && <StreamingPreview progress={stream.progress} content={stream.content} label="正在设计配图方案…" />}
