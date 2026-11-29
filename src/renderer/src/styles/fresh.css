@@ -171,6 +171,12 @@
   content: ''; display: block; width: min(310px, 80%); height: 160px;
   background: url('../assets/search-illustration.png') center / contain no-repeat;
 }
+.materials-page .material-search-empty { min-height: 260px; }
+.materials-page .material-search-empty > svg { display: none; }
+.materials-page .material-search-empty::before {
+  content: ''; display: block; width: min(250px, 75%); height: 130px;
+  background: url('../assets/search-illustration.png') center / contain no-repeat;
+}
 .materials-page .materials-intro {
   background: radial-gradient(ellipse 35% 90% at 62% 140%, #d6f6ed, transparent 70%),
     linear-gradient(110deg, #f3f9fd, #eafaf5);

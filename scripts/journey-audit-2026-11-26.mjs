@@ -239,7 +239,7 @@ try {
 
   await stage('05-materials', async () => {
     await nav('素材库')
-    await page.getByPlaceholder('输入一个主题、人物、案例或事实关键词').fill('AI Agent 工作流')
+    await page.getByRole('searchbox', { name: '搜索关键词' }).fill('AI Agent 工作流')
     await page.getByRole('button', { name: '开始搜索' }).click()
     await page.getByText('AI Agent 在企业工作流中的实践').waitFor({ timeout: 60_000 })
     await page.getByRole('button', { name: '加入素材' }).click()
