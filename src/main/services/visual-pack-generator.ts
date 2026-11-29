@@ -1,4 +1,4 @@
-import { escapeXml } from '../../shared/domain.js'
+import { escapeXml, serializeAccountXml } from '../../shared/domain.js'
 import type { GenerateVisualPackInput, StreamEvent, VisualPrompt } from '../../shared/contracts.js'
 import type { AppDatabase } from '../database.js'
 import type { ModelGateway } from '../gateway/model-gateway.js'
@@ -20,13 +20,16 @@ export class VisualPackGenerator {
     this.database.workflow.assertSaved(input.articleId)
     const article = this.database.getArticle(input.articleId)
     if (!article) throw new Error('文章不存在')
+    // 按文章自身所属账号注入定位与红线（不注入标杆样文）；无账号时与原行为一致
+    const account = article.accountId ? this.database.getAccount(article.accountId) : null
+    const accountPrefix = account ? `${serializeAccountXml(account.fields, account.redlines)}\n` : ''
 
     onStream?.({ phase: 'start', index: 0, total: 1 })
     const response = await callModelWithFallback(this.gateway, {
       providerId: input.providerId, model: input.model, temperature: .65, maxTokens: 8_000, jsonMode: false,
       signal,
       extractBlock: { tag: '配图方案', occurrence: 'last' },
-      messages: [{ role: 'system', content: this.prompts.render('visual.generate') }, { role: 'user', content: `<文章版本 id="${article.currentVersionId}" 状态="${article.status}">\n${escapeXml(article.rawMarkdown)}\n</文章>\n请设计 1 张封面、${input.inlineCount} 张文内配图、3 张发布配图。` }]
+      messages: [{ role: 'system', content: this.prompts.render('visual.generate') }, { role: 'user', content: `${accountPrefix}<文章版本 id="${article.currentVersionId}" 状态="${article.status}">\n${escapeXml(article.rawMarkdown)}\n</文章>\n请设计 1 张封面、${input.inlineCount} 张文内配图、3 张发布配图。` }]
     }, {
       signal,
       onDelta: (delta) => onStream?.({ phase: 'delta', index: 0, total: 1, delta }),

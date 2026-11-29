@@ -27,6 +27,12 @@ function loadTextPricing(): TextPricing {
   }
 }
 
+/** 与主进程校验一致：单价 0–100000 元 / 百万 Token */
+function clampPricing(pricing: TextPricing): TextPricing {
+  const clamp = (value: number): number => Math.min(100_000, Math.max(0, Number.isFinite(value) ? value : 0))
+  return { inputPerMillion: clamp(pricing.inputPerMillion), outputPerMillion: clamp(pricing.outputPerMillion) }
+}
+
 function formatTokens(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`
   if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`
@@ -51,12 +57,28 @@ export function DataPage({ showToast }: { showToast(toast: ToastState): void }):
     setPath(directory); setBundles(backups); setLedger(usage)
   }
   useEffect(() => { void load(ledgerDays).catch(error => showToast({ type: 'error', message: errorMessage(error) })) }, [ledgerDays])
+  // 单价以主进程 Settings_Store 为准（主进程据此按金额判断用量上限）；本地存储只作镜像。
+  // 旧版本把单价只存在本地：主进程还没有值时，把本地的值一次性迁移过去。
+  useEffect(() => {
+    let alive = true
+    void window.moliu.settings.getTextPricing().then(async (stored) => {
+      if (!alive) return
+      const local = loadTextPricing()
+      const storedEmpty = stored.inputPerMillion === 0 && stored.outputPerMillion === 0
+      if (storedEmpty && (local.inputPerMillion > 0 || local.outputPerMillion > 0)) {
+        await window.moliu.settings.saveTextPricing(clampPricing(local))
+        return
+      }
+      setPricing(stored)
+      try { localStorage.setItem(PRICING_STORAGE_KEY, JSON.stringify(stored)) } catch { /* ignore */ }
+    }).catch(() => undefined)
+    return () => { alive = false }
+  }, [])
   const updatePricing = (patch: Partial<TextPricing>): void => {
-    setPricing((current) => {
-      const next = { ...current, ...patch }
-      try { localStorage.setItem(PRICING_STORAGE_KEY, JSON.stringify(next)) } catch { /* ignore */ }
-      return next
-    })
+    const next = { ...pricing, ...patch }
+    setPricing(next)
+    try { localStorage.setItem(PRICING_STORAGE_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+    void window.moliu.settings.saveTextPricing(clampPricing(next)).catch(() => undefined)
   }
   const estimateTextCost = (promptTokens: number, completionTokens: number): number =>
     (promptTokens / 1_000_000) * pricing.inputPerMillion + (completionTokens / 1_000_000) * pricing.outputPerMillion

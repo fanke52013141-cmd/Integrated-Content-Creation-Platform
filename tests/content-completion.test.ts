@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest'
+import { AppDatabase } from '../src/main/database.js'
+import type { ModelGateway } from '../src/main/gateway/model-gateway.js'
+import type { UnifiedRequest, UnifiedResponse } from '../src/main/gateway/types.js'
+import { ArticleGenerator } from '../src/main/services/article-generator.js'
+import { contentCompletion } from '../src/main/services/content-completion.js'
+import { makePromptRegistryStub } from './helpers/prompt-registry-stub.js'
+
+describe('contentCompletion (Req 1.1-1.3)', () => {
+  it('classifies finish reasons case-insensitively', () => {
+    expect(contentCompletion('', 'stop')).toBe('invalid')
+    expect(contentCompletion('x', 'length')).toBe('truncated')
+    expect(contentCompletion('x', 'MAX_TOKENS')).toBe('truncated')
+    expect(contentCompletion('x', 'content_filter')).toBe('blocked')
+    expect(contentCompletion('x', 'refusal')).toBe('blocked')
+    expect(contentCompletion('x', 'stop')).toBe('complete')
+    expect(contentCompletion('x', 'STOP')).toBe('complete')
+    expect(contentCompletion('x', 'end_turn')).toBe('complete')
+    expect(contentCompletion('x', undefined)).toBe('unverified')
+    expect(contentCompletion('x', 'eos')).toBe('unverified')
+  })
+})
+
+function setup(finishReason: string | undefined) {
+  const db = new AppDatabase(':memory:')
+  db.saveProvider({ id: 'p1', displayName: '测试', protocol: 'openai-compatible', baseUrl: 'http://127.0.0.1:9999/v1', defaultModel: 'm1', enabled: true, isRelay: false, capabilities: { chat: true, jsonMode: false, streaming: true, vision: false, image: false }, models: [{ modelId: 'm1', displayName: 'm1', reasoningVariants: [], isDefault: true, enabled: true }] })
+  const reply = async (request: UnifiedRequest): Promise<UnifiedResponse> => ({ content: '# 成稿标题\n\n第一段正文。', providerId: request.providerId, model: 'm1', latencyMs: 1, finishReason, extractionMatched: false, jsonModeSimulated: false })
+  const gateway = { chat: reply, chatStream: reply } as unknown as ModelGateway
+  return { db, generator: new ArticleGenerator(db, gateway, makePromptRegistryStub()) }
+}
+
+const input = { manualOutline: '测试主题', materialIds: [], providerId: 'p1', model: 'm1', count: 1 }
+
+describe('ArticleGenerator completion handling', () => {
+  it('saves a draft without a finish reason and asks the user to verify it', async () => {
+    const { db, generator } = setup(undefined)
+    try {
+      const result = await generator.generate(input)
+      expect(result.articles).toHaveLength(1)
+      expect(result.failed).toHaveLength(0)
+      const saved = generator.listRequests()[0].results[0]
+      expect(saved.status).toBe('succeeded')
+      expect(saved.completion).toBe('unverified')
+      expect(saved.message).toContain('未确认结束标记，请核对内容是否完整')
+    } finally { db.close() }
+  })
+
+  it('does not add the verification note when the model finished normally', async () => {
+    const { db, generator } = setup('stop')
+    try {
+      const result = await generator.generate(input)
+      expect(result.articles).toHaveLength(1)
+      expect(generator.listRequests()[0].results[0].message).not.toContain('未确认结束标记')
+    } finally { db.close() }
+  })
+
+  it('still fails truncated output (including upper-case MAX_TOKENS)', async () => {
+    for (const reason of ['length', 'MAX_TOKENS']) {
+      const { db, generator } = setup(reason)
+      try {
+        const result = await generator.generate(input)
+        expect(result.articles).toHaveLength(0)
+        expect(result.failed).toHaveLength(1)
+        expect(generator.listRequests()[0].results[0].completion).toBe('truncated')
+      } finally { db.close() }
+    }
+  })
+
+  it('still fails blocked output', async () => {
+    const { db, generator } = setup('content_filter')
+    try {
+      const result = await generator.generate(input)
+      expect(result.articles).toHaveLength(0)
+      expect(generator.listRequests()[0].results[0].completion).toBe('blocked')
+    } finally { db.close() }
+  })
+})

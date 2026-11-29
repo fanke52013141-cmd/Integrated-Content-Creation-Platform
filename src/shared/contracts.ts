@@ -1264,6 +1264,13 @@ export interface MoliuApi {
     /** 订阅生成任务 started/done/failed 事件（跨页面提示用） */
     events(callback: (event: GenerationEvent) => void): () => void
   }
+  /** 应用设置：文本参考单价与各环节默认模型（存放在主进程，随数据库备份） */
+  settings: {
+    getTextPricing(): Promise<{ inputPerMillion: number; outputPerMillion: number }>
+    saveTextPricing(input: { inputPerMillion: number; outputPerMillion: number }): Promise<void>
+    /** 记录某环节当前生效的模型，供主进程（后续一键流水线）解析默认模型 */
+    saveModelRoute(input: { stage: string; providerId: string; model: string }): Promise<void>
+  }
   providers: {
     presets(): Promise<ProviderPreset[]>
     list(): Promise<ProviderSummary[]>

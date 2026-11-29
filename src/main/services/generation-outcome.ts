@@ -8,6 +8,7 @@ export function generationOutcome(result: unknown, aborted: boolean): { status: 
   const task = value.task as { articleId?: string } | undefined
   const articleId = Array.isArray(value.articles) ? (value.articles[0] as { id?: string } | undefined)?.id : task?.articleId ?? (typeof value.articleId === 'string' ? value.articleId : undefined)
   if (aborted) return { status: 'cancelled', detail: outputs.length ? `已取消，保留 ${outputs.length} 项已完成结果` : '已取消本次生成', resultIds, articleId }
+  if ('plan' in value && value.extractionMatched === false) return { status: 'failed', detail: '模型未输出约定的排版方案', resultIds, articleId }
   if (failures.length) return { status: outputs.length ? 'partial' : 'failed', detail: outputs.length ? `完成 ${outputs.length} 项，${failures.length} 项失败` : failures[0]?.message || '全部生成失败', resultIds, articleId }
   return { status: 'succeeded', detail: outputs.length ? `完成 ${outputs.length} 项` : '', resultIds, articleId }
 }

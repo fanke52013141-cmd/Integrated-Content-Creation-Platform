@@ -78,6 +78,11 @@ const api: MoliuApi = {
       return () => ipcRenderer.removeListener('generation:events', listener)
     }
   },
+  settings: {
+    getTextPricing: () => ipcRenderer.invoke('settings:text-pricing:get'),
+    saveTextPricing: (input) => ipcRenderer.invoke('settings:text-pricing:save', input),
+    saveModelRoute: (input) => ipcRenderer.invoke('settings:model-route:save', input)
+  },
   providers: {
     presets: () => ipcRenderer.invoke('providers:presets'),
     list: () => ipcRenderer.invoke('providers:list'),

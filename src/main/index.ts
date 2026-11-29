@@ -5,34 +5,19 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, Menu, dialog, protocol, shell } from 'electron'
 import { net } from 'electron'
-import { AppDatabase } from './database.js'
-import { ModelGateway } from './gateway/model-gateway.js'
-import { PromptRegistry } from './gateway/prompt-registry.js'
+import { createAppContainer, type AppContainer } from './composition-root.js'
+import { configureMainLog } from './main-log.js'
 import { registerIpc } from './ipc.js'
-import { KeyStore } from './security/key-store.js'
-import { cancelAllGenerations } from './services/generation-registry.js'
-import { AccountGenerator } from './services/account-generator.js'
-import { EmbeddedHotService } from './services/embedded-hot-service.js'
-import { HotspotFilter } from './services/hotspot-filter.js'
-import { HotspotService } from './services/hotspot-service.js'
-import { TopicGenerator } from './services/topic-generator.js'
-import { MaterialSearchService } from './services/material-search-service.js'
-import { FrameworkGenerator } from './services/framework-generator.js'
-import { ArticleGenerator } from './services/article-generator.js'
-import { ReviewService } from './services/review-service.js'
-import { VisualPackGenerator } from './services/visual-pack-generator.js'
-import { VisualAssetService } from './services/visual-asset-service.js'
-import { FileMaterialService } from './services/file-material-service.js'
-import { WorkspaceService } from './services/workspace-service.js'
-import { ArticleLayoutService } from './services/article-layout-service.js'
-import { LayoutPlanService } from './services/layout-plan-service.js'
-import { disposeLayoutRenderChecker } from './services/layout-render-check.js'
-import { WechatPublishService } from './services/wechat-publish-service.js'
-import { KuaishouCookieService } from './services/kuaishou-cookie-service.js'
-import { WeiboLoginService } from './services/weibo-login-service.js'
 
-let database: AppDatabase | undefined
-let embeddedHotService: EmbeddedHotService | undefined
+let container: AppContainer | undefined
+/** 加载应用界面的窗口：生成事件只发给它们，不发给渲染检测的测量窗口和第三方登录窗口 */
+const appWindows = new Set<BrowserWindow>()
+
+function broadcast(channel: string, payload: unknown): void {
+  for (const window of appWindows) {
+    if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send(channel, payload)
+  }
+}
 
 if (process.env.MOLIU_USER_DATA_DIR) {
   app.setPath('userData', process.env.MOLIU_USER_DATA_DIR)
@@ -64,6 +49,8 @@ function createWindow(): void {
       backgroundThrottling: !backgroundSmoke
     }
   })
+  appWindows.add(window)
+  window.on('closed', () => appWindows.delete(window))
 
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => event.preventDefault())
@@ -98,58 +85,16 @@ if (!hasLock) {
   app.whenReady().then(() => {
     try {
       const dataPath = app.getPath('userData')
-      database = new AppDatabase(join(dataPath, 'moliu.db'))
-      const keyStore = new KeyStore(database)
-      const gateway = new ModelGateway(database, keyStore)
-      const prompts = new PromptRegistry(database)
-      prompts.seed()
-      const accountGenerator = new AccountGenerator(gateway, prompts)
-      embeddedHotService = new EmbeddedHotService()
-      const kuaishouCookieService = new KuaishouCookieService(keyStore)
-      const hotspotService = new HotspotService(embeddedHotService, keyStore, database, kuaishouCookieService)
-      const hotspotFilter = new HotspotFilter(database, gateway, prompts)
-      const topicGenerator = new TopicGenerator(database, gateway, prompts)
-      const materialSearchService = new MaterialSearchService(
-        database,
-        keyStore,
-        process.env.MOLIU_DOUBAO_SEARCH_ENDPOINT || undefined
-      )
-      const frameworkGenerator = new FrameworkGenerator(database, gateway, prompts, materialSearchService)
-      const articleGenerator = new ArticleGenerator(database, gateway, prompts)
-      const reviewService = new ReviewService(database, gateway, articleGenerator)
-      const visualPackGenerator = new VisualPackGenerator(database, gateway, prompts)
-      const imagesDir = join(dataPath, 'images')
-      const visualAssetService = new VisualAssetService(database, gateway, imagesDir)
-      const fileMaterialService = new FileMaterialService(database)
-      const workspaceService = new WorkspaceService(database, dataPath)
-      const articleLayoutService = new ArticleLayoutService(database)
-      const layoutPlanService = new LayoutPlanService(database, gateway, prompts)
-      const wechatPublishService = new WechatPublishService(database, keyStore, visualAssetService, process.env.MOLIU_WECHAT_API_BASE || 'https://api.weixin.qq.com')
-      const weiboLoginService = new WeiboLoginService(keyStore, database)
-      registerIpc({
-        database,
-        keyStore,
-        gateway,
-        prompts,
-        accountGenerator,
-        hotspotFilter,
-        hotspotService,
-        topicGenerator,
-        materialSearchService,
-        frameworkGenerator,
-        articleGenerator,
-        reviewService,
-        visualPackGenerator,
-        articleLayoutService,
-        layoutPlanService,
-        wechatPublishService,
-        weiboLoginService,
-        visualAssets: visualAssetService,
-        fileMaterials: fileMaterialService,
-        workspace: workspaceService,
-        dataPath
+      configureMainLog(join(dataPath, 'logs', 'main.log'))
+      // 全部服务在组合根中创建一次，IPC 层与后续的一键流水线共用同一套实例（Req 6.1）
+      container = createAppContainer({
+        dataPath,
+        broadcast,
+        doubaoSearchEndpoint: process.env.MOLIU_DOUBAO_SEARCH_ENDPOINT || undefined,
+        wechatApiBase: process.env.MOLIU_WECHAT_API_BASE || undefined
       })
-      registerAssetProtocol(imagesDir)
+      registerIpc(container)
+      registerAssetProtocol(container.imagesDir)
       createWindow()
     } catch (initError) {
       // 初始化失败时窗口还没创建，只写 console 用户只会看到白屏；弹原生错误框并给出数据目录入口
@@ -168,7 +113,7 @@ if (!hasLock) {
       if (choice === 0) void shell.openPath(userDataPath)
       app.exit(1)
     }
-    void embeddedHotService?.start().catch((error) => {
+    void container?.services.embeddedHotService.start().catch((error) => {
       console.error('Embedded DailyHotApi failed to start:', error)
     })
 
@@ -185,12 +130,9 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
-  cancelAllGenerations()
-  disposeLayoutRenderChecker()
-  void embeddedHotService?.stop()
-  embeddedHotService = undefined
-  database?.close()
-  database = undefined
+  // 中止在途任务、释放测量窗口、停止内嵌热点服务、关闭数据库（顺序与改造前一致）
+  container?.dispose()
+  container = undefined
 })
 
 /** moliu-asset://assets/<file> → userData/images/<file>，仅允许读取图片目录内的文件名 */

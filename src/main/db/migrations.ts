@@ -21,6 +21,12 @@ export interface MigrationStep {
   version: number
   /** 一步做什么（进交接文档与代码评审） */
   description: string
+  /**
+   * 需要在外键关闭状态下执行（例如删除并重建被其他表引用的父表）。
+   * 执行器会在开启事务之前关闭外键、提交前运行 foreign_key_check，结束后恢复外键。
+   * 外键开启时删除父表会触发隐式 DELETE，级联删掉子表数据，所以重建父表必须声明此项。
+   */
+  foreignKeysOff?: boolean
   up(db: DatabaseSync): void
 }
 
@@ -108,6 +114,19 @@ export const MIGRATIONS: MigrationStep[] = [
         CREATE INDEX IF NOT EXISTS idx_skill_profiles_stage ON skill_profiles(stage, enabled);
       `)
     }
+  },
+  {
+    version: 7,
+    description: '新增应用设置表 app_settings（键 + JSON 值），承载并发槽位、供应商并发、用量上限、熔断阈值、文本参考单价与各环节默认模型',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS app_settings (
+          key TEXT PRIMARY KEY,
+          value_json TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `)
+    }
   }
 ]
 
@@ -136,11 +155,38 @@ export function recordVersion(db: DatabaseSync, version: number): void {
  * 历史搬迁；本函数只负责按序补跑缺失的 steps。
  * 「库版本 > 应用支持版本」的守卫在 baseline 之前由调用方用 latestVersion() 检查。
  */
-export function applyPendingMigrations(db: DatabaseSync): void {
+export function applyPendingMigrations(db: DatabaseSync, steps: readonly MigrationStep[] = MIGRATIONS): void {
   const from = currentVersion(db)
-  for (const step of MIGRATIONS) {
+  for (const step of steps) {
     if (step.version <= from) continue
-    step.up(db)
-    recordVersion(db, step.version)
+    runMigrationStep(db, step)
+  }
+}
+
+/**
+ * 单个迁移步骤与它的版本号在同一事务内提交：失败整体回滚，版本号停在上一个已完成的步骤，
+ * 异常继续抛给调用方。PRAGMA foreign_keys 在事务内不生效，所以必须在 BEGIN 之前切换。
+ */
+function runMigrationStep(db: DatabaseSync, step: MigrationStep): void {
+  if (step.foreignKeysOff) db.exec('PRAGMA foreign_keys = OFF')
+  try {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      step.up(db)
+      if (step.foreignKeysOff) {
+        const violations = db.prepare('PRAGMA foreign_key_check').all() as unknown as Array<{ table: string }>
+        if (violations.length) {
+          const tables = [...new Set(violations.map((row) => String(row.table)))].join('、')
+          throw new Error(`迁移 v${step.version} 外键校验失败（${tables}），已回滚`)
+        }
+      }
+      recordVersion(db, step.version)
+      db.exec('COMMIT')
+    } catch (error) {
+      try { db.exec('ROLLBACK') } catch { /* SQLite 可能已自动回滚 */ }
+      throw error
+    }
+  } finally {
+    if (step.foreignKeysOff) db.exec('PRAGMA foreign_keys = ON')
   }
 }

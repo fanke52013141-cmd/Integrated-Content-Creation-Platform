@@ -1,11 +1,9 @@
-import { BrowserWindow, ipcMain } from 'electron'
-import { join } from 'node:path'
+import { ipcMain } from 'electron'
 import { z } from 'zod'
 import type { AppDatabase } from './database.js'
-import type { ModelGateway } from './gateway/model-gateway.js'
 import type { VisualAssetService } from './services/visual-asset-service.js'
-import { VisualStudioQueue } from './services/visual-studio-queue.js'
-import { VisualStudioService } from './services/visual-studio-service.js'
+import type { VisualStudioQueue } from './services/visual-studio-queue.js'
+import type { VisualStudioService } from './services/visual-studio-service.js'
 import { beginGenerationChild, endGenerationChild } from './services/generation-registry.js'
 import { friendlyIpcAction } from './ipc-errors.js'
 
@@ -20,11 +18,8 @@ const plan = z.object({ id, articleId: id, articleVersionId: id, sourceMarkdown:
 const target = z.object({ providerId: providerIdSchema, model: z.string().trim().min(1).max(160) })
 const planRevision = { planId: id, expectedRevision: z.number().int().positive() }
 
-export function registerVisualStudioIpc(database: AppDatabase, gateway: ModelGateway, assets: VisualAssetService, dataPath: string): void {
-  const service = new VisualStudioService(database, gateway, assets, join(dataPath, 'images'))
-  const queue = new VisualStudioQueue(database, service, assets,event=>{
-    for(const window of BrowserWindow.getAllWindows()) if(!window.isDestroyed()) window.webContents.send('generation:events',event)
-  })
+/** 智能配图 IPC；服务与队列实例由组合根创建，这里只注册通道并启动队列与样图的恢复 */
+export function registerVisualStudioIpc(database: AppDatabase, assets: VisualAssetService, service: VisualStudioService, queue: VisualStudioQueue): void {
   void queue.initialize().catch(error => console.error('[visual-queue] recovery', error))
   const handle = (name: string, action: (raw: unknown) => unknown) => { ipcMain.handle(`visual-studio:${name}`, (_event, raw: unknown) => friendlyIpcAction(action)(raw)) }
   const run = async <T>(operation: (signal: AbortSignal) => Promise<T>): Promise<T> => {

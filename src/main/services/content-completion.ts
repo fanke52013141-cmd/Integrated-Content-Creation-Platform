@@ -2,9 +2,11 @@ import type { ContentCompletion } from '../../shared/contracts.js'
 
 export function contentCompletion(content: string, finishReason?: string): ContentCompletion {
   if (!content.trim()) return 'invalid'
-  if (finishReason === 'length' || finishReason === 'max_tokens') return 'truncated'
-  if (finishReason === 'content_filter' || finishReason === 'refusal') return 'blocked'
-  if (finishReason === 'stop' || finishReason === 'end_turn') return 'complete'
+  // 部分中转会返回大写的结束原因（如 MAX_TOKENS / STOP），统一按小写比较，避免把截断稿误当成完整稿
+  const reason = finishReason?.trim().toLowerCase()
+  if (reason === 'length' || reason === 'max_tokens') return 'truncated'
+  if (reason === 'content_filter' || reason === 'refusal') return 'blocked'
+  if (reason === 'stop' || reason === 'end_turn') return 'complete'
   return 'unverified'
 }
 

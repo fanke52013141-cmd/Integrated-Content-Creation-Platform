@@ -216,7 +216,7 @@ describe('ModelGateway.chat - json_mode 回退 (GW-08)', () => {
 })
 
 describe('ModelGateway.chat - 重试策略 (GW-09/GW-10)', () => {
-  it('5xx 错误重试至多 3 次，最终成功', async () => {
+  it('5xx 错误按指数退避自动重试，恢复后成功', async () => {
     const provider = makeProvider()
     const { gateway, database } = makeGateway(provider)
     let attempts = 0
@@ -226,11 +226,11 @@ describe('ModelGateway.chat - 重试策略 (GW-09/GW-10)', () => {
       return okResponse('第三次成功')
     }))
     vi.useFakeTimers()
-    // 重试间隔 500ms / 1500ms，需要推进 fake timers
+    // 5xx 退避：第 1 次 ≤1s、第 2 次 ≤2s，需要推进 fake timers
     const chatPromise = gateway.chat({
       providerId: 'provider-1', messages: [{ role: 'user', content: 'hi' }]
     })
-    await vi.advanceTimersByTimeAsync(2_000)
+    await vi.advanceTimersByTimeAsync(5_000)
     const result = await chatPromise
 
     expect(attempts).toBe(3)
@@ -254,7 +254,8 @@ describe('ModelGateway.chat - 重试策略 (GW-09/GW-10)', () => {
     const chatPromise = gateway.chat({
       providerId: 'provider-1', messages: [{ role: 'user', content: 'hi' }]
     })
-    await vi.advanceTimersByTimeAsync(1_000)
+    // 429 无 Retry-After 时首次退避 ≤2s
+    await vi.advanceTimersByTimeAsync(3_000)
     const result = await chatPromise
 
     expect(attempts).toBe(2)
@@ -297,7 +298,7 @@ describe('ModelGateway.chat - 重试策略 (GW-09/GW-10)', () => {
     expect(attempts).toBe(1)
   })
 
-  it('连续 3 次 5xx 后放弃，抛 NetworkError', async () => {
+  it('连续 5xx：自动重试 5 次后放弃，抛 NetworkError', async () => {
     const provider = makeProvider()
     const { gateway, database } = makeGateway(provider)
     let attempts = 0
@@ -310,11 +311,12 @@ describe('ModelGateway.chat - 重试策略 (GW-09/GW-10)', () => {
     const caught = gateway.chat({
       providerId: 'provider-1', messages: [{ role: 'user', content: 'hi' }]
     }).catch((error) => error)
-    await vi.advanceTimersByTimeAsync(10_000)
+    // 5 次退避合计 ≤ 1+2+4+8+16 = 31s
+    await vi.advanceTimersByTimeAsync(40_000)
     const error = await caught
     expect(error).toMatchObject({ kind: 'NetworkError' })
 
-    expect(attempts).toBe(3)
+    expect(attempts).toBe(6)
     const calls = (database.recordModelCall as any).mock.calls
     expect(calls).toHaveLength(1)
     expect(calls[0][0]).toMatchObject({ success: false, errorKind: 'NetworkError' })

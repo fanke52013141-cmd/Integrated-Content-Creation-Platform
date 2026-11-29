@@ -1,53 +1,24 @@
 import { registerVisualStudioIpc } from './ipc-visual-studio.js'
 import { buildMaterialContext, contextBudget } from './services/material-context.js'
 import { clipboard, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
-import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import type { AppDatabase } from './database.js'
-import type { ModelGateway } from './gateway/model-gateway.js'
-import { GatewayError } from './gateway/types.js'
 import { toFriendlyIpcError } from './ipc-errors.js'
 import { PROVIDER_PRESETS } from './gateway/presets.js'
 import { dreaminaLogin, dreaminaStatus } from './gateway/dreamina-cli.js'
-import type { PromptRegistry } from './gateway/prompt-registry.js'
-import type { KeyStore } from './security/key-store.js'
-import type { AccountGenerator } from './services/account-generator.js'
-import type { HotspotFilter } from './services/hotspot-filter.js'
-import type { HotspotService } from './services/hotspot-service.js'
-import type { TopicGenerator } from './services/topic-generator.js'
-import type { MaterialSearchService } from './services/material-search-service.js'
-import type { FrameworkGenerator } from './services/framework-generator.js'
-import type { ArticleGenerator } from './services/article-generator.js'
-import type { ReviewService } from './services/review-service.js'
-import type { VisualPackGenerator } from './services/visual-pack-generator.js'
-import type { ArticleLayoutService } from './services/article-layout-service.js'
-import type { LayoutPlanService } from './services/layout-plan-service.js'
-import type { WechatPublishService } from './services/wechat-publish-service.js'
-import type { WeiboLoginService } from './services/weibo-login-service.js'
-import type { VisualAssetService } from './services/visual-asset-service.js'
-import type { FileMaterialService } from './services/file-material-service.js'
-import type { WorkspaceService } from './services/workspace-service.js'
 import { listArticleGenres, listLayoutThemes } from './services/layout-themes.js'
 import { renderLayoutMarkdown } from './services/article-layout-service.js'
 import { checkLayoutRendering } from './services/layout-render-check.js'
 import { validateWechatLayout } from './services/layout-validator.js'
 import {
-  activeGenerationDomains,
-  beginGeneration,
   beginGenerationChild,
-  cancelGeneration,
-  endGeneration,
   endGenerationChild,
   type GenerationDomain
 } from './services/generation-registry.js'
-import { GENERATION_DOMAIN_LABELS } from '../shared/contracts.js'
-import { generationOutcome } from './services/generation-outcome.js'
+import type { AppContainer } from './composition-root.js'
 import { OperationGate } from './services/operation-gate.js'
 import { registerPublishingIpc } from './ipc-publishing.js'
 import { registerImportsIpc } from './ipc-imports.js'
-import { ContentImportService } from './services/content-import-service.js'
-import { TitleDigestService } from './services/title-digest-service.js'
-import { UrlMaterialService } from './services/url-material-service.js'
+import { registerSettingsIpc } from './ipc-settings.js'
 import { getBuiltinPromptProtocol } from './gateway/prompt-registry.js'
 import { resolveExternalUrl, validateAccountFields, validateTopicSchema } from '../shared/domain.js'
 import type {
@@ -217,33 +188,10 @@ const hotItemSchema = z.object({
 // 迁移 v4 后标签为用户自定义（hot_labels 白名单），这里只做形态校验，白名单在数据库层收紧
 const favoriteTagsSchema = z.array(z.string().trim().min(1).max(10)).max(10)
 
-export function registerIpc(options: {
-  database: AppDatabase
-  keyStore: KeyStore
-  gateway: ModelGateway
-  prompts: PromptRegistry
-  accountGenerator: AccountGenerator
-  hotspotFilter: HotspotFilter
-  hotspotService: HotspotService
-  topicGenerator: TopicGenerator
-  materialSearchService: MaterialSearchService
-  frameworkGenerator: FrameworkGenerator
-  articleGenerator: ArticleGenerator
-  reviewService: ReviewService
-  visualPackGenerator: VisualPackGenerator
-  articleLayoutService: ArticleLayoutService
-  layoutPlanService: LayoutPlanService
-  wechatPublishService: WechatPublishService
-  weiboLoginService: WeiboLoginService
-  visualAssets: VisualAssetService
-  fileMaterials: FileMaterialService
-  workspace: WorkspaceService
-  dataPath: string
-}): void {
+export function registerIpc(container: AppContainer): void {
+  // 全部服务实例由组合根创建（Req 6.1）；IPC 层只注册通道，不再自行创建服务
+  const { database, keyStore, gateway, modelRoutes, taskRunner, dataPath } = container
   const {
-    database,
-    keyStore,
-    gateway,
     accountGenerator,
     hotspotFilter,
     hotspotService,
@@ -260,44 +208,25 @@ export function registerIpc(options: {
     visualAssets,
     fileMaterials,
     workspace,
-    dataPath
-  } = options
+    titleDigestService,
+    urlMaterials,
+    contentImport,
+    visualStudio,
+    visualStudioQueue
+  } = container.services
 
   /**
    * 生成任务统一执行壳：模块内互斥 + 生命周期广播 + 任务台账落库。
    * 台账让任务中心能看到跨页面的历史结果；批量的部分失败如实记 partial，不伪装成全部成功。
    */
   async function runGeneration<T>(
-    event: IpcMainInvokeEvent,
+    _event: IpcMainInvokeEvent,
     domain: GenerationDomain,
     task: (signal: AbortSignal) => Promise<T>
   ): Promise<T> {
-    const run = beginGeneration(domain)
-    const taskId = randomUUID()
-    database.beginGenerationTask({ id: taskId, domain, label: GENERATION_DOMAIN_LABELS[domain] })
-    sendToStream(event, 'generation:events', { id: taskId, domain, status: 'started', at: new Date().toISOString() })
-    try {
-      const result = await task(run.signal)
-      const outcome = generationOutcome(result, run.signal.aborted)
-      database.workflow.saveTaskResults(taskId, outcome.articleId, outcome.resultIds)
-      database.finishGenerationTask(taskId, outcome.status, outcome.detail)
-      sendToStream(event, 'generation:events', { id: taskId, domain, status: outcome.status === 'failed' ? 'failed' : 'done', outcome: outcome.status, message: outcome.detail, at: new Date().toISOString() })
-      return result
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '生成失败'
-      // 配置类失败（供应商/模型/能力未就绪）时模型从未运行：移除刚登记的任务行，
-      // 台账只记录真实跑过的任务；全局失败提示照常广播，让用户立刻知道缺什么。
-      if (error instanceof GatewayError && error.kind === 'ProviderConfigError') {
-        database.discardGenerationTask(taskId)
-        sendToStream(event, 'generation:events', { id: taskId, domain, status: 'failed', outcome: 'failed', message, at: new Date().toISOString() })
-        throw error
-      }
-      database.finishGenerationTask(taskId, run.signal.aborted ? 'cancelled' : 'failed', message)
-      sendToStream(event, 'generation:events', { id: taskId, domain, status: 'failed', outcome: run.signal.aborted ? 'cancelled' : 'failed', message, at: new Date().toISOString() })
-      throw error
-    } finally {
-      endGeneration(domain)
-    }
+    // 加锁、任务台账、事件广播、取消与结果归类统一由 Task_Runner 负责（Req 6.5）；
+    // 界面任务仍按模块互斥（锁键缺省为 domain），与原有行为一致
+    return taskRunner.run({ domain, origin: 'ui' }, (signal) => task(signal))
   }
 
   handle('app:bootstrap', () => {
@@ -363,11 +292,11 @@ export function registerIpc(options: {
     return database.getUsageLedger(days)
   })
 
-  registerVisualStudioIpc(database, gateway, visualAssets, dataPath)
+  registerVisualStudioIpc(database, visualAssets, visualStudio, visualStudioQueue)
 
   // ===== 生成任务：互斥、取消与历史台账 =====
-  handle('generation:cancel', (_event, domain: string) => ({ cancelled: cancelGeneration(domain as GenerationDomain) }))
-  handle('generation:active', () => activeGenerationDomains())
+  handle('generation:cancel', (_event, domain: string) => ({ cancelled: taskRunner.cancel({ domain: domain as GenerationDomain }) }))
+  handle('generation:active', () => taskRunner.activeDomains())
   handle('generation:list', (_event, limit?: number) => database.listGenerationTasks(
     typeof limit === 'number' && limit > 0 && limit <= 100 ? limit : 30
   ))
@@ -871,7 +800,6 @@ export function registerIpc(options: {
   })
   handle('materials:remove', (_event, id: string) => database.removeMaterial(requireId(id)))
   handle('materials:add-file',(_e,raw:unknown)=>{const input=z.object({fileName:z.string().trim().min(1).max(300),data:z.instanceof(ArrayBuffer),relatedTopicId:z.string().uuid().optional()}).parse(raw);return fileMaterials.importFromUpload(input)})
-  const urlMaterials = new UrlMaterialService(database)
   handle('materials:add-url', (_e, raw: unknown) => {
     const input = z.object({ url: z.string().trim().min(1).max(4_000), relatedTopicId: z.string().uuid().optional() }).parse(raw)
     return urlMaterials.importFromUrl(input)
@@ -990,7 +918,6 @@ export function registerIpc(options: {
     return runGeneration(event, 'articles', (signal) =>
       articleGenerator.revise(input, (streamEvent) => sendToStream(event, 'articles:stream', streamEvent), signal))
   })
-  const titleDigestService = new TitleDigestService(database, gateway, options.prompts)
   handle('articles:revise-selection', (_event, raw: ReviseSelectionInput) => {
     const input = z.object({
       articleId: articleIdSchema,
@@ -1112,8 +1039,10 @@ export function registerIpc(options: {
   })
   // 发布相关 IPC 由独立模块注册（远端提交已重构为 registerPublishingIpc）
   registerPublishingIpc(handle, database, keyStore, wechatPublishService)
+  // 应用设置：文本参考单价、各环节默认模型
+  registerSettingsIpc(handle, database, modelRoutes)
   // 外部内容导入：文件读取与解析留在主进程，renderer 只拿预览与结果
-  registerImportsIpc(handle, new ContentImportService(database, visualAssets))
+  registerImportsIpc(handle, contentImport)
   handle('layouts:preview-sample',(_e,raw:unknown)=>{
     const input=z.object({platform:z.enum(['wechat','xiaohongshu','web']),themeId:z.string().trim().min(1).max(60).optional(),customCss:z.string().max(20_000).optional(),styleConfig:layoutStyleConfigSchema.optional()}).parse(raw)
     if(input.themeId&&input.themeId!=='custom'&&!listLayoutThemes().some((theme)=>theme.id===input.themeId))throw new Error('排版主题不存在')

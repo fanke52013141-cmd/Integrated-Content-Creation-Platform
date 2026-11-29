@@ -8,7 +8,7 @@ import { parseRolesImportPayload } from '../src/main/services/review-service.js'
 function setup(finishReason = 'stop', failSecond = false) {
   const db = new AppDatabase(':memory:')
   db.saveProvider({ id: 'audit-provider', displayName: 'Audit mock', protocol: 'openai-compatible', baseUrl: 'http://127.0.0.1:9999/v1', defaultModel: 'mock', enabled: true, isRelay: false, capabilities: { chat: true, jsonMode: false, streaming: false, vision: false, image: false }, models: [{ modelId: 'mock', displayName: 'mock', enabled: true, isDefault: true, reasoningVariants: [] }] })
-  const gateway = { chat: async (request: { messages: Array<{ content: string }> }) => ({ providerId: 'audit-provider', model: 'mock', content: failSecond && request.messages.some(item => item.content.includes('第 2 个独立改稿候选')) ? '缺少标题的失败候选' : '# 候选\n\n尚未写完的正文', finishReason, latencyMs: 1 }) } as unknown as ModelGateway
+  const gateway = { chat: async (request: { messages: Array<{ content: string }> }) => ({ providerId: 'audit-provider', model: 'mock', content: failSecond && request.messages.some(item => item.content.includes('第 2 个独立改稿候选')) ? '' : '# 候选\n\n尚未写完的正文', finishReason, latencyMs: 1 }) } as unknown as ModelGateway
   const generator = new ArticleGenerator(db, gateway, makePromptRegistryStub())
   const article = db.saveArticle({ materialIds: [], manualOutline: '', status: 'draft', source: 'manual', rawMarkdown: '# 原文章\n\n只有正文包含特定检索词' })
   return { db, generator, article }

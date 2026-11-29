@@ -10,6 +10,10 @@ export type GatewayErrorKind =
   | 'CancelledError'
 
 export class GatewayError extends Error {
+  /** 供应商通过 Retry-After 要求的等待时长（毫秒）；只有限流与服务不可用错误可能携带 */
+  retryAfterMs?: number
+  /** 明确不可自动重试（例如额度已耗尽的 429）；未设置时按错误类型判断 */
+  retryable?: boolean
   constructor(
     public readonly kind: GatewayErrorKind,
     message: string,

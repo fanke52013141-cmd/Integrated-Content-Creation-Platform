@@ -604,6 +604,11 @@ function createMockBridge(): MoliuApi {
       listAssets: () => emptyArray(),
       removeAsset: () => void_()
     },
+    settings: {
+      getTextPricing: () => Promise.resolve({ inputPerMillion: 0, outputPerMillion: 0 }),
+      saveTextPricing: () => void_(),
+      saveModelRoute: () => void_()
+    },
     generation: {
       cancel: () => Promise.resolve({ cancelled: false }),
       active: (): Promise<GenerationDomain[]> => Promise.resolve([]),

@@ -68,6 +68,8 @@ export class WechatPublishService {
   private pushing = false
   private configurationBusy = false
   private uploading = 0
+  /** 是否有进行中的公众号操作（推送、发表、上传、更换连接）；关窗驻留与恢复数据前据此判断 */
+  get busy(): boolean { return this.pushing || this.uploading > 0 || this.configurationBusy }
   async configure<T>(operation: () => Promise<T>): Promise<T> {
     if (this.pushing || this.uploading || this.configurationBusy) throw new Error('公众号操作进行中，请完成后再更换连接')
     this.configurationBusy = true

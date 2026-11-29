@@ -4,6 +4,8 @@ import type { ImageQuality, ImageResolution } from '../../shared/contracts.js'
 import { dreaminaGenerateImage, dreaminaPollResult, dreaminaStatus, downloadReferenceImage } from './dreamina-cli.js'
 import { doubaoSearchErrorMessage, resolveSearchEndpoint } from '../services/material-search-service.js'
 import { extractTaggedBlock } from './extract-block.js'
+import { ProviderLimiter } from './provider-limiter.js'
+import { PROVIDER_CONCURRENCY_SETTING } from '../repositories/settings-catalog.js'
 import {
   GatewayError,
   isCancelledError,
@@ -94,10 +96,18 @@ export interface ChatStreamOptions extends ChatOptions {
 }
 
 export class ModelGateway {
+  /** 按供应商限制同时在途请求数（Req 9.1/9.2）；上限实时读取 Settings_Store，读取失败回退默认值 */
+  private readonly limiter: ProviderLimiter
+
   constructor(
     private readonly database: AppDatabase,
     private readonly keyStore: KeyStore
-  ) {}
+  ) {
+    this.limiter = new ProviderLimiter((category) => {
+      const limits = this.database.settings?.read(PROVIDER_CONCURRENCY_SETTING)
+      return limits ? limits[category] : Number.NaN
+    })
+  }
 
   /**
    * 未保存前使用表单里的 baseUrl / apiKey / 模型做一次最小对话测试。
@@ -278,6 +288,10 @@ export class ModelGateway {
   }
 
   async chat(request: UnifiedRequest, options?: ChatOptions): Promise<UnifiedResponse> {
+    return this.limiter.run(request.providerId, 'text', () => this.chatDirect(request, options), options?.signal)
+  }
+
+  private async chatDirect(request: UnifiedRequest, options?: ChatOptions): Promise<UnifiedResponse> {
     const provider = this.database.getProvider(request.providerId)
     if (!provider || !provider.enabled) {
       throw new GatewayError('ProviderConfigError', '供应商不存在或已停用')
@@ -378,6 +392,14 @@ export class ModelGateway {
     onDelta: (delta: string) => void,
     options?: ChatStreamOptions
   ): Promise<UnifiedResponse> {
+    return this.limiter.run(request.providerId, 'text', () => this.chatStreamDirect(request, onDelta, options), options?.signal)
+  }
+
+  private async chatStreamDirect(
+    request: UnifiedRequest,
+    onDelta: (delta: string) => void,
+    options?: ChatStreamOptions
+  ): Promise<UnifiedResponse> {
     const provider = this.database.getProvider(request.providerId)
     if (!provider || !provider.enabled) {
       throw new GatewayError('ProviderConfigError', '供应商不存在或已停用')
@@ -415,7 +437,13 @@ export class ModelGateway {
           break
         } catch (error) {
           const normalized = normalizeError(error, endpoint, options?.signal)
-          if (isCancelledError(normalized) || !shouldRetry(normalized) || attempt === 2) throw normalized
+          if (normalized.kind === 'CancelledError' || !shouldRetry(normalized) || attempt === 2) throw normalized
+          // 限流时先按 Retry-After / 退避等待再重连，避免立刻再次撞上限流
+          if (normalized.kind === 'RateLimitError') {
+            const delay = retryDelayMs(normalized, 0)
+            if (delay === undefined) throw finalRetryError(normalized, 0)
+            await sleepWithSignal(delay, options?.signal)
+          }
           options?.onRetry?.()
         }
       }
@@ -471,7 +499,11 @@ export class ModelGateway {
    * 传像素尺寸（1024x1024）时上游对中文提示词会直接报 invalid_input，
    * 所以像素尺寸在这里一律换算成最简比例，真正需要精确像素时由调用层本地缩放。
    */
-  async generateImage(input: {
+  generateImage(input: Parameters<ModelGateway['generateImageDirect']>[0]): ReturnType<ModelGateway['generateImageDirect']> {
+    return this.limiter.run(input.providerId, 'image', () => this.generateImageDirect(input), input.signal)
+  }
+
+  private async generateImageDirect(input: {
     providerId: string
     model: string
     prompt: string
@@ -667,7 +699,7 @@ export class ModelGateway {
         signal
       })
       const text = await response.text()
-      if (!response.ok) throw fromHttpError(response.status, extractErrorMessage(text), endpoint)
+      if (!response.ok) throw fromHttpError(response.status, extractErrorMessage(text), endpoint, response.headers?.get?.('retry-after'))
       let payload: { data?: { url?: string }; url?: string }
       try {
         payload = JSON.parse(text) as { data?: { url?: string }; url?: string }
@@ -688,7 +720,11 @@ export class ModelGateway {
    * 参考图编辑：POST /images/edits（multipart），提交后同样按任务 id 轮询。
    * 只支持公网图片 URL（供应商服务端需要能取到图），本地文件必须先换成 URL。
    */
-  async editImage(input: {
+  editImage(input: Parameters<ModelGateway['editImageDirect']>[0]): ReturnType<ModelGateway['editImageDirect']> {
+    return this.limiter.run(input.providerId, 'image', () => this.editImageDirect(input), input.signal)
+  }
+
+  private async editImageDirect(input: {
     providerId: string
     model: string
     prompt: string
@@ -857,7 +893,11 @@ export class ModelGateway {
    * 续查已提交的生图任务（应用重启后）。只用任务 id + 供应商配置重新轮询，
    * 完成的直接返回图片数据，由调用层落成资产。
    */
-  async resumeImageTask(input: {
+  resumeImageTask(input: Parameters<ModelGateway['resumeImageTaskDirect']>[0]): ReturnType<ModelGateway['resumeImageTaskDirect']> {
+    return this.limiter.run(input.providerId, 'image', () => this.resumeImageTaskDirect(input), input.signal)
+  }
+
+  private async resumeImageTaskDirect(input: {
     providerId: string
     model: string
     taskId: string
@@ -991,19 +1031,17 @@ export class ModelGateway {
     signal?: AbortSignal,
     timeoutMs = CHAT_TIMEOUT_MS
   ): Promise<T> {
-    let lastError: GatewayError | undefined
-
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
+    for (let retries = 0; ; retries += 1) {
       try {
         return await this.requestJsonOnce<T>(endpoint, apiKey, body, signal, timeoutMs)
       } catch (error) {
-        lastError = normalizeError(error, endpoint, signal)
-        if (isCancelledError(lastError) || !shouldRetry(lastError) || attempt === 3) throw lastError
-        await wait(attempt === 1 ? 500 : 1_500)
+        const normalized = normalizeError(error, endpoint, signal)
+        if (normalized.kind === 'CancelledError') throw normalized
+        const delay = retryDelayMs(normalized, retries)
+        if (delay === undefined) throw finalRetryError(normalized, retries)
+        await sleepWithSignal(delay, signal)
       }
     }
-
-    throw lastError ?? new GatewayError('NetworkError', '模型请求失败')
   }
 
   /**
@@ -1030,8 +1068,10 @@ export class ModelGateway {
           || normalized.kind === 'TimeoutError'
           || normalized.kind === 'RateLimitError'
           || (normalized.status !== undefined && normalized.status >= 500)
-        if (!retryable || attempt >= maxRetries) throw normalized
-        await new Promise((resolve) => setTimeout(resolve, 3_000 * (attempt + 1)))
+        if (!retryable || attempt >= maxRetries || normalized.retryable === false) throw normalized
+        // 供应商给了 Retry-After 就按它等；超过 60 秒不再自动重试（生图昂贵，仍保持最多 2 次）
+        if (normalized.retryAfterMs !== undefined && normalized.retryAfterMs > MAX_RETRY_WAIT_MS) throw normalized
+        await sleepWithSignal(normalized.retryAfterMs ?? 3_000 * (attempt + 1), signal)
       }
     }
     throw lastError
@@ -1058,7 +1098,7 @@ export class ModelGateway {
 
       const text = await response.text()
       if (!response.ok) {
-        throw fromHttpError(response.status, extractErrorMessage(text), endpoint)
+        throw fromHttpError(response.status, extractErrorMessage(text), endpoint, response.headers?.get?.('retry-after'))
       }
       try {
         return JSON.parse(text) as T
@@ -1125,7 +1165,7 @@ export class ModelGateway {
 
       if (!response.ok) {
         const text = await response.text()
-        throw fromHttpError(response.status, extractErrorMessage(text), endpoint)
+        throw fromHttpError(response.status, extractErrorMessage(text), endpoint, response.headers?.get?.('retry-after'))
       }
 
       if (!response.body) {
@@ -1301,7 +1341,7 @@ function buildApiBase(baseUrl: string, path: string): string {
   return `${normalized}${path}`
 }
 
-function fromHttpError(status: number, message?: string, endpoint?: string): GatewayError {
+function fromHttpError(status: number, message?: string, endpoint?: string, retryAfterHeader?: string | null): GatewayError {
   const safeMessage = message?.slice(0, 300)
   const hint = endpoint ? `（接口：${endpoint}）` : ''
   if (status === 401 || status === 403) {
@@ -1319,18 +1359,24 @@ function fromHttpError(status: number, message?: string, endpoint?: string): Gat
     )
   }
   if (status === 429) {
-    return new GatewayError(
+    const error = new GatewayError(
       'RateLimitError',
       `请求过于频繁或额度不足（HTTP 429），请稍后重试或检查账户余额${hint}。${safeMessage ?? ''}`,
       status
     )
+    error.retryAfterMs = parseRetryAfterMs(retryAfterHeader)
+    // 额度或余额耗尽同样返回 429，但重试没有意义：直接失败，让用户去充值或换模型
+    if (QUOTA_EXHAUSTED_PATTERN.test(message ?? '')) error.retryable = false
+    return error
   }
   if (status >= 500) {
-    return new GatewayError(
+    const error = new GatewayError(
       'NetworkError',
       `供应商服务暂时不可用（HTTP ${status}），通常是上游故障，请稍后重试${hint}。${safeMessage ?? ''}`,
       status
     )
+    error.retryAfterMs = parseRetryAfterMs(retryAfterHeader)
+    return error
   }
   return new GatewayError('ProviderError', `供应商返回 HTTP ${status}${hint}。${safeMessage ?? ''}`, status)
 }
@@ -1371,12 +1417,71 @@ function normalizeError(error: unknown, endpoint?: string, externalSignal?: Abor
 }
 
 function shouldRetry(error: GatewayError): boolean {
+  if (error.retryable === false) return false
   const retryable: GatewayErrorKind[] = ['RateLimitError', 'TimeoutError', 'NetworkError']
   return retryable.includes(error.kind)
 }
 
 function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds))
+}
+
+/** 单次重试等待上限：供应商要求等得更久时不再自动重试，直接把需要等待的时长告诉用户 */
+const MAX_RETRY_WAIT_MS = 60_000
+
+/** 额度或余额耗尽（同样返回 429）的典型报文：这类错误重试没有意义 */
+const QUOTA_EXHAUSTED_PATTERN = /insufficient[_\s-]?quota|exceeded your current quota|insufficient[_\s-]?balance|billing details|余额不足|欠费/i
+
+/** 解析 Retry-After：支持秒数与 HTTP 日期两种写法；无法解析返回 undefined */
+export function parseRetryAfterMs(value: string | null | undefined, now: number = Date.now()): number | undefined {
+  const text = value?.trim()
+  if (!text) return undefined
+  if (/^\d+(\.\d+)?$/.test(text)) return Math.round(Number(text) * 1000)
+  const at = Date.parse(text)
+  return Number.isNaN(at) ? undefined : Math.max(0, at - now)
+}
+
+/**
+ * 第 retries+1 次重试前的等待时长；返回 undefined 表示不再重试（Req 9.3–9.5）。
+ * - 429 与 5xx：最多重试 5 次；有 Retry-After 按它等（超过 60 秒则不再重试），否则指数退避加抖动，单次不超过 60 秒。
+ * - 超时与连接类网络错误：沿用原来的最多 2 次，避免地址填错时长时间空等。
+ * - 明确不可重试（如额度耗尽）与其他错误：不重试。
+ */
+export function retryDelayMs(error: GatewayError, retries: number, random: () => number = Math.random): number | undefined {
+  if (!shouldRetry(error)) return undefined
+  const transient = error.kind === 'RateLimitError' || (error.status !== undefined && error.status >= 500)
+  if (retries >= (transient ? 5 : 2)) return undefined
+  if (error.retryAfterMs !== undefined) return error.retryAfterMs <= MAX_RETRY_WAIT_MS ? Math.max(0, error.retryAfterMs) : undefined
+  const baseMs = error.kind === 'RateLimitError' ? 2_000 : transient ? 1_000 : 500
+  const exponential = Math.min(MAX_RETRY_WAIT_MS, baseMs * 2 ** retries)
+  return Math.min(MAX_RETRY_WAIT_MS, Math.round(exponential / 2 + random() * (exponential / 2)))
+}
+
+/** 重试用尽或被要求长时间等待时，给限流错误补上「限流失败，可稍后重试」的说明（Req 9.6） */
+function finalRetryError(error: GatewayError, retries: number): GatewayError {
+  if (error.kind !== 'RateLimitError' || error.retryable === false) return error
+  const detail = error.retryAfterMs !== undefined && error.retryAfterMs > MAX_RETRY_WAIT_MS
+    ? `供应商要求约 ${Math.ceil(error.retryAfterMs / 1000)} 秒后再试，`
+    : retries > 0 ? `已自动重试 ${retries} 次，` : ''
+  const wrapped = new GatewayError('RateLimitError', `限流失败，${detail}可稍后重试。${error.message}`, error.status)
+  wrapped.retryAfterMs = error.retryAfterMs
+  return wrapped
+}
+
+/** 可取消的等待：取消时立即以 CancelledError 结束（Req 9.7） */
+function sleepWithSignal(milliseconds: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(new GatewayError('CancelledError', '已取消本次生成'))
+  return new Promise((resolve, reject) => {
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      reject(new GatewayError('CancelledError', '已取消本次生成'))
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, Math.max(0, milliseconds))
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
 /**

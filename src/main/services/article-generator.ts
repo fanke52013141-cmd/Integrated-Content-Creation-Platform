@@ -225,8 +225,10 @@ export class ArticleGenerator {
       }, onRetry: () => { state.content = ''; this.database.workflow.saveCreationResult(requestId, state); onStream?.({ phase: 'start', index: index - 1, total }) } })
       state.content = response.content
       state.completion = contentCompletion(response.content, response.finishReason)
-      if (state.completion !== 'complete') throw new Error(completionMessage[state.completion])
-      let markdown = normalizeMarkdown(response.content)
+      // 缺少或无法识别结束标记但内容非空：照常落库，并在结果里提示核对完整性（截断与拒绝仍判失败）
+      if (state.completion !== 'complete' && state.completion !== 'unverified') throw new Error(completionMessage[state.completion])
+      const normalized = normalizeMarkdown(response.content, resolveFallbackTitle(this.database, prepared))
+      let markdown = normalized.markdown
       // 文风体检自动修正：生成后立即执行"体检→改写→复检"循环，轨迹并入结果消息
       let polishSummary = ''
       if ('polish' in prepared.input && prepared.input.polish) {
@@ -246,7 +248,7 @@ export class ArticleGenerator {
         if (prepared.evidence) this.database.workflow.saveEvidence(article.currentVersionId, prepared.evidence)
         for (const reference of prepared.references ?? []) this.database.createArtifactReference({ ...reference, targetId: article.id })
         if (original && !targetId) this.database.createArtifactReference({ sourceType: 'article', sourceId: original.id, sourceVersionId: original.currentVersionId, sourceStatusSnapshot: original.status, targetType: 'article', targetId: article.id })
-        state = { ...state, status: 'succeeded', content: markdown, articleId: article.id, message: [revise?.revisionMode === 'new-version' && !targetId ? '原文章或工作草稿已变化，已安全另存为备选稿，请比较后采纳' : '', polishSummary].filter(Boolean).join('；') }
+        state = { ...state, status: 'succeeded', content: markdown, articleId: article.id, message: [revise?.revisionMode === 'new-version' && !targetId ? '原文章或工作草稿已变化，已安全另存为备选稿，请比较后采纳' : '', state.completion === 'unverified' ? '未确认结束标记，请核对内容是否完整' : '', ...normalized.notes, polishSummary].filter(Boolean).join('；') }
         this.database.workflow.saveCreationResult(requestId, state)
         return this.database.getArticle(article.id)!
       })
@@ -305,12 +307,49 @@ export class ArticleGenerator {
 
 }
 
-function normalizeMarkdown(content: string): string {
-  const fenced = content.trim().match(/^```(?:markdown|md)?\s*([\s\S]*?)```$/i)?.[1]
-  const markdown = (fenced ?? content).trim()
-  if (!markdown) throw new Error('模型未返回可用成稿')
-  if (!/^#\s+\S/.test(markdown)) throw new Error('模型结果不是以一级标题开始的 Markdown 成稿，请重试或更换模型')
-  return markdown
+export function normalizeMarkdown(content: string, fallbackTitle?: string): { markdown: string; notes: string[] } {
+  const notes: string[] = []
+  const wholeFence = content.trim().match(/^```(?:markdown|md)?[^\n]*\r?\n([\s\S]*?)\r?\n?```\s*$/i)
+  const working = (wholeFence ? wholeFence[1] : content).replace(/^\uFEFF/, '')
+  if (!working.trim()) throw new Error('模型未返回可用成稿')
+  const lines = working.split(/\r?\n/)
+  const headingIdx = lines.findIndex(isFirstLevelHeading)
+  if (headingIdx === -1) {
+    const title = (fallbackTitle ?? '').trim() || '未命名文章'
+    notes.push('已自动补充标题')
+    return { markdown: `# ${title}\n\n${working.trim()}`.trim(), notes }
+  }
+  if (lines.slice(0, headingIdx).join('\n').trim().length > 0) {
+    notes.push('已移除标题前的前言')
+    const kept = lines.slice(headingIdx)
+    while (kept.length && kept[kept.length - 1].trim() === '') kept.pop()
+    if (kept.length && kept[kept.length - 1].trim() === '```') kept.pop()
+    return { markdown: kept.join('\n').trim(), notes }
+  }
+  return { markdown: working.trim(), notes }
+}
+
+function isFirstLevelHeading(line: string): boolean {
+  return /^ {0,3}#[ \t]+\S/.test(line)
+}
+
+function firstHeadingText(md: string): string | undefined {
+  for (const line of md.split(/\r?\n/)) {
+    const matched = line.match(/^ {0,3}#[ \t]+(\S.*)$/)
+    if (matched) return matched[1].trim()
+  }
+  return undefined
+}
+
+function resolveFallbackTitle(database: AppDatabase, prepared: PreparedArticleRequest): string | undefined {
+  const fromOriginal = prepared.article ? firstHeadingText(prepared.article.rawMarkdown) : undefined
+  if (fromOriginal) return fromOriginal
+  const frameworkId = prepared.save?.frameworkId
+  const framework = frameworkId ? database.getFramework(frameworkId) : null
+  if (framework?.manualTopic?.trim()) return framework.manualTopic.trim()
+  const topic = framework?.topicId ? database.getTopic(framework.topicId) : null
+  if (topic?.seedKeyword?.trim()) return topic.seedKeyword.trim()
+  return undefined
 }
 
 export function normalizeSelectionOutput(content: string): string {

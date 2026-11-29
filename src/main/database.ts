@@ -1,8 +1,10 @@
 import { DatabaseSync } from 'node:sqlite'
-import { copyFileSync, existsSync, rmSync, renameSync } from 'node:fs'
+import { copyFileSync, existsSync, readdirSync, rmSync, renameSync } from 'node:fs'
+import { basename as pathBasename, dirname as pathDirname, join as pathJoin } from 'node:path'
 import { applyPendingMigrations, BASELINE_VERSION, latestVersion, recordVersion } from './db/migrations.js'
 import { VisualStudioRepository } from './repositories/visual-studio-repository.js'
 import { WorkflowRepository } from './repositories/workflow-repository.js'
+import { SettingsRepository } from './repositories/settings-repository.js'
 import { MaterialRepository } from './repositories/material-repository.js'
 import { AccountRepository } from './repositories/account-repository.js'
 import { PublishingRepository } from './repositories/publishing-repository.js'
@@ -238,6 +240,7 @@ export class AppDatabase {
   materials!: MaterialRepository
   accounts!: AccountRepository
   publishing!: PublishingRepository
+  settings!: SettingsRepository
   private readonly location: string
 
   constructor(path: string) {
@@ -252,6 +255,7 @@ export class AppDatabase {
       this.materials = new MaterialRepository(this.db, this.workflow)
       this.accounts = new AccountRepository(this.db, (op) => this.transaction(op), (type, id) => this.getArtifactImportSource(type, id))
       this.publishing = new PublishingRepository(this.db, this.workflow, (op) => this.transaction(op))
+      this.settings = new SettingsRepository(this.db)
     } catch (error) { this.db.close(); throw error }
   }
 
@@ -299,6 +303,7 @@ export class AppDatabase {
       this.materials = new MaterialRepository(this.db, this.workflow)
       this.accounts = new AccountRepository(this.db, (op) => this.transaction(op), (type, id) => this.getArtifactImportSource(type, id))
       this.publishing = new PublishingRepository(this.db, this.workflow, (op) => this.transaction(op))
+      this.settings = new SettingsRepository(this.db)
     } catch (error) { this.db.close(); throw error }
   }
 
@@ -320,12 +325,32 @@ export class AppDatabase {
     }
   }
 
+  /** 迁移前备份：写 <库>.pre-v<目标版本>，再只保留版本号最大的 3 份同类备份（不动 .pre-optimization / .pre-restore） */
+  private backupBeforeMigration(targetVersion: number): void {
+    try {
+      this.backupTo(`${this.location}.pre-v${targetVersion}`)
+    } catch (error) {
+      throw new Error(`迁移前备份失败，已停止升级以保护数据：${error instanceof Error ? error.message : String(error)}`)
+    }
+    const prefix = `${pathBasename(this.location)}.pre-v`
+    const directory = pathDirname(this.location)
+    const backups = readdirSync(directory)
+      .filter((name) => name.startsWith(prefix))
+      .map((name) => ({ name, version: Number(name.slice(prefix.length)) }))
+      .filter((item) => Number.isInteger(item.version) && item.version > 0)
+      .sort((a, b) => b.version - a.version)
+    for (const stale of backups.slice(3)) rmSync(pathJoin(directory, stale.name), { force: true })
+  }
   private migrate(): void {
     // 版本化迁移框架（db/migrations.ts）：应用支持上限之后的新库拒绝打开，防静默丢数据
     const hasMigrations = this.db.prepare("SELECT name FROM sqlite_master WHERE name='schema_migrations'").get()
     if (hasMigrations && Number(this.db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get()?.version ?? 0) > latestVersion()) throw new Error('数据库由更高版本创建，请升级应用后打开')
     const existingSchema = this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='articles'").get()
     if (existingSchema && this.location !== ':memory:' && !existsSync(`${this.location}.pre-optimization`)) this.backupTo(`${this.location}.pre-optimization`)
+    // 迁移前备份（Req 4.3–4.6）：已有业务数据且存在待执行的迁移步骤时，先完整备份为 <库>.pre-v<目标版本>；
+    // 备份失败直接抛错，不执行任何迁移。全新库与内存库不备份。
+    const existingVersion = hasMigrations ? Number(this.db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get()?.version ?? 0) : 0
+    if (existingSchema && this.location !== ':memory:' && existingVersion < latestVersion()) this.backupBeforeMigration(latestVersion())
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         version INTEGER PRIMARY KEY,
@@ -795,6 +820,7 @@ export class AppDatabase {
     this.ensureFrameworkTemplate()
     this.ensureReviewRoles()
     this.markInterruptedGenerationTasks()
+    this.markInterruptedReviewTasks()
     // 幂等管线全量收敛为 baseline 版本；此后 schema 演进一律走 MIGRATIONS 有序 step（db/migrations.ts）
     recordVersion(this.db, BASELINE_VERSION)
     applyPendingMigrations(this.db)
@@ -971,6 +997,15 @@ export class AppDatabase {
       .run(new Date().toISOString())
   }
 
+  /**
+   * 上次进程退出/崩溃时仍在 running 的模型评审任务，重启后标记为失败并写明原因。
+   * 角色列表为空的手动评审任务以 running 表示「等待手动录入问题」，不属于中断残留，保持原状。
+   */
+  private markInterruptedReviewTasks(): void {
+    const failures = JSON.stringify([{ roleId: '', roleName: '评审任务', message: '应用重启中断，可重新发起评审' }])
+    this.db.prepare(`UPDATE review_tasks SET status = 'failed', failures_json = ?, updated_at = ? WHERE status = 'running' AND role_ids_json <> '[]'`)
+      .run(failures, new Date().toISOString())
+  }
   beginGenerationTask(input: { id: string; domain: GenerationDomain; label: string }): void {
     this.db.prepare('INSERT INTO generation_tasks(id,domain,label,status,started_at) VALUES(?,?,?,?,?)')
       .run(input.id, input.domain, input.label, 'running', new Date().toISOString())

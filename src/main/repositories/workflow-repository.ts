@@ -3,6 +3,15 @@ import type { ArticleListQuery, ArticleListResult, ArticleSummary, CreationReque
 
 interface DraftRow { article_id: string; base_version_id: string; content: string; revision: number; updated_at: string }
 
+/** 文章存在未保存的本地草稿时抛出，可被调用方识别为「等待用户处理」而非失败。 */
+export class UnsavedDraftError extends Error {
+  readonly articleId: string
+  constructor(articleId: string) {
+    super('正文还有本地暂存修改，请保存为版本后继续')
+    this.name = 'UnsavedDraftError'
+    this.articleId = articleId
+  }
+}
 /** 作品级持久状态：草稿、交付快照、远端图片映射与任务结果。 */
 export class WorkflowRepository {
   constructor(private readonly db: DatabaseSync) {
@@ -177,7 +186,7 @@ export class WorkflowRepository {
     const draft = this.getDraft(articleId)
     if (!draft) return
     const version = this.db.prepare('SELECT v.raw_markdown FROM articles a JOIN article_versions v ON v.id=a.current_version_id WHERE a.id=?').get(articleId)
-    if (draft.content !== version?.raw_markdown) throw new Error('正文还有本地暂存修改，请保存为版本后继续')
+    if (draft.content !== version?.raw_markdown) throw new UnsavedDraftError(articleId)
   }
 
   saveForm(input: PublishFormDraft): void {

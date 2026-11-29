@@ -27,6 +27,23 @@ export const VISUALS_IMAGE_MODEL_KEY = 'moliu:visuals-image-model'
 /** 智能配图独立的生图默认 */
 export const STUDIO_IMAGE_MODEL_KEY = 'moliu:studio-image-model'
 
+/** 已同步给主进程的环节模型，避免每次渲染都发 IPC */
+const syncedRoutes = new Map<string, string>()
+
+/** 由记忆键推出环节标识：moliu:stage-model:review → review；moliu:studio-image-model → studio-image */
+function stageFromStorageKey(key: string): string | undefined {
+  const stage = key.replace(/^moliu:/, '').replace(/^stage-model:/, '').replace(/-model$/, '')
+  return /^[a-z0-9][a-z0-9.-]{0,59}$/.test(stage) ? stage : undefined
+}
+
+/** 把环节当前生效的模型写进主进程的 Model_Route_Store；失败不影响界面，下次变化时重试 */
+function syncModelRoute(stage: string, providerId: string, model: string): void {
+  const value = `${providerId}\u0000${model}`
+  if (syncedRoutes.get(stage) === value) return
+  syncedRoutes.set(stage, value)
+  void window.moliu.settings?.saveModelRoute({ stage, providerId, model }).catch(() => { syncedRoutes.delete(stage) })
+}
+
 function readStored(key: string): string {
   try {
     return localStorage.getItem(key) ?? ''
@@ -111,5 +128,13 @@ export function useModelTarget(
     setTarget(value)
   }, [effectiveKey])
 
-  return [bindingReady ? target : '', update]
+  // 本环节当前生效的模型（含提示词绑定）同步给主进程，后续一键流水线据此解析各环节默认模型
+  const effective = bindingReady ? target : ''
+  const routeStage = promptKey ?? stageFromStorageKey(effectiveKey)
+  useEffect(() => {
+    const decoded = decodeModelTarget(effective)
+    if (decoded && routeStage) syncModelRoute(routeStage, decoded.providerId, decoded.modelId)
+  }, [effective, routeStage])
+
+  return [effective, update]
 }
