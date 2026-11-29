@@ -276,6 +276,20 @@
   border: 0;
   background: transparent;
 }
+/* 主题卡片沿用参考图中的浅色叠层预览和绿色选中轮廓。 */
+.layouts-page .layout-composer,
+.layouts-page .theme-gallery {
+  border-color: #dfeded;
+  border-radius: 16px;
+  box-shadow: 0 7px 20px rgba(48, 133, 122, .07);
+}
+.layouts-page .theme-gallery { padding: 20px; }
+.layouts-page .theme-gallery-list { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
+.layouts-page .theme-card { border-radius: 12px; box-shadow: 0 4px 12px rgba(48, 92, 115, .07); }
+.layouts-page .theme-card.active { border-color: #11ba73; box-shadow: 0 0 0 1px #11ba73, 0 4px 12px rgba(48, 133, 122, .1); }
+.layouts-page .theme-preview {
+  background: radial-gradient(ellipse 80% 60% at 100% 0%, color-mix(in srgb, var(--theme-accent) 14%, transparent), transparent 80%), var(--theme-surface);
+}
 .modal .field input, .modal .field textarea, .modal .select-trigger {
   border-radius: 10px;
 }

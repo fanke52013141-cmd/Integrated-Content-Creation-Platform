@@ -18,7 +18,7 @@ export function ThemeGallery({ themes, value, onChange, disabled = false }: {
   return (
     <section className="theme-gallery" aria-label="排版主题画廊">
       <header>
-        <div><strong>主题画廊</strong><span>点击应用</span></div>
+        <div><strong>主题画廊</strong></div>
         <label className="search-field"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索主题…" aria-label="搜索排版主题" /></label>
       </header>
       <div className="theme-gallery-list">

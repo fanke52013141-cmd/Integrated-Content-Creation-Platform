@@ -446,7 +446,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
           </label>
           {platform !== 'xiaohongshu' && (
             <details className="layout-plan-editor">
-              <summary>AI 排版方案<span>配图落位 · 导读互动语 · 模板推荐</span></summary>
+              <summary>AI 排版方案</summary>
               <div className="layout-plan-toolbar">
                 <Select
                   value={planModelTarget}
@@ -543,7 +543,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
           )}
           {platform !== 'xiaohongshu' && (
             <details className="layout-style-editor">
-              <summary>固定版式设计<span>正文、标题、引用、图片、品牌首尾组件</span></summary>
+              <summary>固定版式设计</summary>
               <LayoutStyleFields value={styleConfig} onChange={setStyleConfig} disabled={accountLayoutLoading || busy} platform={platform} themes={themes} themeId={themeId} brandSourceHint={accountLayout ? `固定首尾文案已带入${accountName ? `「${accountName}」` : '账号'}版式 V${accountLayout.versionNumber}，可按篇修改` : undefined} />
               <div className="layout-style-toolbar">
                 <p className="micro-copy">{article?.accountId && accountLayout ? `当前默认：${themes.find((theme) => theme.id === accountLayout.themeId)?.name ?? accountLayout.themeId} · V${accountLayout.versionNumber}` : ''}</p>
