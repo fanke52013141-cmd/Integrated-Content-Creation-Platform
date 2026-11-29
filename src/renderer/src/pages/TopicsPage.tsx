@@ -348,7 +348,7 @@ export function TopicsPage({
                         void generate()
                       }
                     }}
-                    placeholder={'输入热点关键词或内容方向，每行一个（Ctrl+Enter 直接生成）\n例如：\nAI 编程\n效率工具'}
+                    placeholder="每行输入一个关键词"
                     rows={4}
                   />
                 </label>

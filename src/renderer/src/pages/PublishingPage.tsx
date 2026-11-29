@@ -275,7 +275,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     </section>
     </div>
     <section id="publish-channel" className="publish-channel">
-      <header className="publish-section-head"><div><h3><KeyRound size={16} />公众号连接</h3><p>{channelReady ? `当前目标：${channel?.appId}` : '连接验证成功后才能推送；也可以在排版页导出文件。'}</p></div>
+      <header className="publish-section-head"><div><h3><KeyRound size={16} />公众号连接</h3>{channelReady && <p>当前目标：{channel?.appId}</p>}</div>
         <span className={`status-pill ${channelReady ? 'success' : 'muted'}`}>{channelReady ? '验证通过' : channel?.lastTestStatus === 'failure' ? '验证失败' : channel?.hasAppSecret ? '待验证' : '未配置'}</span>
         <button className="text-button" onClick={() => setChannelOpen(value => !value)}>{channelOpen ? '收起配置' : '修改连接'}</button></header>
       {channelOpen && <>
