@@ -356,6 +356,8 @@
 .hotspot-summary > .micro-copy { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
 @media (max-width: 1100px) { .hotspot-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .topics-page .topic-generation-layout { counter-reset: topic-step; }
+.topics-page .topic-quantity-field .segmented { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.topics-page .topic-quantity-field .segmented button { min-width: 0; padding-inline: 2px; white-space: nowrap; }
 .topics-page .topic-generation-main > .field,
 .topics-page .topic-generation-main > .topic-favorites-picker,
 .topics-page .topic-generation-settings > .field,

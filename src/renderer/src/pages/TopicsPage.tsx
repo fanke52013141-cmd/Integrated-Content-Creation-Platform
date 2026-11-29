@@ -336,7 +336,7 @@ export function TopicsPage({
                   </div>
                 </div>
                 <label className="field topic-keyword-field">
-                  <span>主题<em>每行一个关键词，多关键词轮换或穷举</em></span>
+                  <span>主题</span>
                   <textarea
                     name="seedKeyword"
                     autoComplete="off"
@@ -386,8 +386,8 @@ export function TopicsPage({
                   <span>模型</span>
                   <Select value={modelTarget} onChange={setModelTarget} placeholder="选择模型" options={models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))} ariaLabel="模型" />
                 </label>
-                <div className="field topic-count-field">
-                  <span className="field-label">数量<em>每组账号×关键词</em></span>
+                <div className="field topic-count-field topic-quantity-field">
+                  <span className="field-label">数量{poolMode === 'exhaustive' && (accountIds.size > 1 || seedKeywords.length > 1) ? '（每组）' : ''}</span>
                   <Segmented ariaLabel="数量" value={String(count)} onChange={(value) => setCount(Number(value))} options={[1, 2, 3, 4, 5].map((value) => ({ value: String(value), label: `${value} 条` }))} />
                 </div>
                 {(accountIds.size > 1 || seedKeywords.length > 1) && (
