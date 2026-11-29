@@ -161,6 +161,9 @@
   background: url('../assets/account-illustration.png') center / contain no-repeat;
 }
 .account-list-page .account-empty-state > strong { font-size: 25px; color: #11243a; }
+.account-editor-page > .editor-heading { padding: 18px 22px; border: 1px solid #dfeef0; border-radius: 16px; background: #fff; box-shadow: 0 7px 20px rgba(48, 133, 122, .07); }
+.account-editor-page .fields-panel .generated-fields { grid-template-columns: minmax(0, 1fr); }
+.account-editor-page .generated-field { border-color: #e0eeeb; border-radius: 12px; background: #f9fdfb; }
 .wizard-page .wizard-topline {
   min-height: 106px; justify-content: flex-start; padding: 16px 24px; margin: -14px -24px 18px;
   background: url('../assets/notebook-illustration.png') no-repeat 68% center / auto 110px,

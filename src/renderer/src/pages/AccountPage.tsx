@@ -68,14 +68,6 @@ type AccountMode = 'list' | 'wizard' | 'editor'
  */
 const CORE_FIELD_NAMES = ['账号名称', '目标受众', '写作风格'] as const
 
-/** 完整度说明：光给百分比不解决问题，用户需要知道「达到多少才够用」 */
-function completenessHint(percent: number): string {
-  if (percent >= 80) return '很好'
-  if (percent >= 40) return '基本够用'
-  if (percent > 0) return '还能用，但成稿会比较泛'
-  return '尚未填写'
-}
-
 interface AccountPageProps {
   accounts: AccountProfileSummary[]
   providers: ProviderSummary[]
@@ -744,7 +736,7 @@ function AccountEditor({
             {locked ? '已锁定' : '草稿'}
           </span>
           <span className={`badge ${loadedAccount.completeness >= 80 ? 'success' : 'neutral'}`}>
-            完整度 {loadedAccount.completeness}% · {completenessHint(loadedAccount.completeness)}
+            完整度 {loadedAccount.completeness}%
           </span>
           {dirty && <span className="unsaved-dot">未保存</span>}
         </div>
@@ -817,10 +809,6 @@ function AccountEditor({
                 </button>
               )}
             </div>
-            {/* 告诉用户最少填哪几个就能开始，避免面对九个空框直接放弃 */}
-            <p className="field-priority-hint" role="note">
-              先填 <strong>账号名称、目标受众、写作风格</strong> 这 3 个就能开始写，其余可以之后补。
-            </p>
             <GeneratedFields
               fields={fields}
               locked={locked}
@@ -855,7 +843,7 @@ function AccountEditor({
                 </button>
               </div>
               <details className="xml-panel-details">
-                <summary>开发者视图（生成时传给模型的结构化资料，含红线、记忆与启用样文）</summary>
+                <summary>查看结构</summary>
                 <pre>{serializeAccountXml(fields, loadedAccount.redlines, {
                   memories: loadedAccount.memories,
                   samples: loadedAccount.styleSamples
@@ -1575,9 +1563,6 @@ function GeneratedFields({
               value={field.value}
               readOnly={locked}
               onChange={(event) => update(field.id, { value: event.target.value })}
-              placeholder={(CORE_FIELD_NAMES as readonly string[]).includes(field.name.trim())
-                ? '这个字段会直接影响成稿，优先填写'
-                : '可稍后补充'}
               aria-label={`${field.name || `字段 ${index + 1}`}内容`}
             />
             {/* 账号名常被整句想法占位：锁定前就地提醒精简，避免后续到处显示一长串 */}
