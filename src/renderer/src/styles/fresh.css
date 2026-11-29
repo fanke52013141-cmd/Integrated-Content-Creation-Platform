@@ -160,6 +160,19 @@
   background: url('../assets/account-illustration.png') center / contain no-repeat;
 }
 .account-list-page .account-empty-state > strong { font-size: 25px; color: #11243a; }
+.wizard-page .wizard-topline {
+  min-height: 106px; justify-content: flex-start; padding: 16px 24px; margin: -14px -24px 18px;
+  background: url('../assets/notebook-illustration.png') no-repeat 68% center / auto 110px,
+    radial-gradient(ellipse 30% 100% at 65% 140%, #c9f4e6, transparent 72%), linear-gradient(110deg, #f3f9fd, #eafaf5);
+}
+.wizard-page .wizard-topline h1 { margin: 0; color: #14243a; font-size: 27px; }
+.wizard-page .wizard-topline > span { margin-left: auto; }
+.wizard-page .wizard-shell { min-height: 570px; border-radius: 16px; box-shadow: 0 8px 22px rgba(38, 134, 119, .07); }
+.wizard-page .wizard-steps { background: #fff; }
+.wizard-page .wizard-steps li.active { border-radius: 10px; background: #e2f8ec; }
+.wizard-page .wizard-workspace { padding: 36px; }
+.wizard-page .question-card textarea { min-height: 260px; border-radius: 12px; }
+@media (max-width: 850px) { .wizard-page .wizard-topline { background-image: linear-gradient(110deg, #f3f9fd, #eafaf5); } .wizard-page .wizard-workspace { padding: 24px; } }
 .material-search-main, .material-saved-rail {
   border-radius: 16px;
   border: 1px solid #dfeef0;

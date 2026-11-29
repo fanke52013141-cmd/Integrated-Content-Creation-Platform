@@ -422,6 +422,7 @@ function AccountWizard({
     <div className="page wizard-page">
       <div className="wizard-topline">
         <button className="back-button" onClick={onCancel}><X size={20} />退出向导</button>
+        <h1>账号定位</h1>
         <span>已回答 {answeredCount} / 7</span>
       </div>
 
@@ -450,7 +451,6 @@ function AccountWizard({
             <div className="question-card">
               <span className="question-number">问题 {String(step + 1).padStart(2, '0')}</span>
               <h3>{currentQuestion.question}</h3>
-              {currentQuestion.hint && <p className="question-hint">{currentQuestion.hint}</p>}
               <label className="textarea-field">
                 <textarea
                   name="wizardAnswer"
@@ -458,7 +458,7 @@ function AccountWizard({
                   autoFocus
                   value={answers[step].answer}
                   onChange={(event) => updateAnswer(event.target.value)}
-                  placeholder={currentQuestion.hint ? `在这里写下你的想法…（${currentQuestion.hint}）` : '在这里写下你的想法…'}
+                  placeholder="在这里写下你的想法…"
                   maxLength={800}
                 />
                 <span>{answers[step].answer.length} / 800</span>

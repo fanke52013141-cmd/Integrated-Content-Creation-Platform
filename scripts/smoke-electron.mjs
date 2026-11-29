@@ -53,6 +53,8 @@ try {
   await capture(window, { path: resolve(artifactDir, 'smoke-debug.png') })
   // F09：启动落在创作台，第一步是连模型而不是配账号
   await window.getByRole('heading', { name: '创作台' }).waitFor({ timeout: 10_000 })
+  const welcomeSkip = window.getByRole('button', { name: '先随便看看' })
+  if (await welcomeSkip.isVisible()) await welcomeSkip.click()
   await window.getByText('需要 AI 写作时，连接文本模型').waitFor()
   await capture(window, { path: resolve(artifactDir, 'dashboard.png') })
 
