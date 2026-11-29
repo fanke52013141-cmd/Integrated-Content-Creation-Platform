@@ -345,6 +345,12 @@
 .modal-overlay { background: rgba(18, 38, 53, .32); }
 .confirm-dialog.modal { border-radius: 18px; border-color: #dcefeb; }
 .confirm-dialog .modal-symbol { border-radius: 12px; }
+.first-creation-modal .first-creation-header { align-items: center; padding: 10px; border-radius: 12px; }
+.first-creation-modal .first-creation-option { border-color: #dceee8; background: #f1fbf5; }
+.first-creation-modal .first-creation-option:nth-child(2) { border-color: #e1eaff; background: #f1f6ff; }
+.first-creation-modal .first-creation-option:nth-child(2) > svg { color: #348df0; }
+.first-creation-modal .first-creation-option:nth-child(3) { border-color: #eee7ff; background: #f6f2ff; }
+.first-creation-modal .first-creation-option:nth-child(3) > svg { color: #8162ee; }
 .task-center-dialog .task-list { display: grid; gap: 10px; }
 .task-center-dialog .task-item { padding: 14px; border: 1px solid #e0eeeb; border-radius: 12px; background: #f9fdfb; }
 .task-center-dialog .task-item-main strong { color: #14243a; }
