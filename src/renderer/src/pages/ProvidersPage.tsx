@@ -724,7 +724,7 @@ export function ProvidersPage({
                 ref={setErrorRef('displayName')}
                 value={form.displayName}
                 onChange={(event) => { setForm({ ...form, displayName: event.target.value }); clearError('displayName') }}
-                placeholder="例如：DeepSeek 主账号…"
+                placeholder="输入名称"
               />
               <FieldError message={errorOf('displayName')} />
             </label>
@@ -750,7 +750,7 @@ export function ProvidersPage({
                       已打开浏览器授权（设备码 {cliLoginInfo.userCode ?? cliLoginInfo.deviceCode ?? '—'}），完成后此处自动更新；浏览器没弹出时可手动访问 {cliLoginInfo.authUrl}
                     </p>
                   )}
-                  <p className="micro-copy">生图使用即梦额度，支持图片 5.0 / 5.0Pro。</p>
+                  <p className="micro-copy">生图使用即梦额度。</p>
                 </div>
                 <div className="cli-access-actions">
                   <button className="button secondary compact" disabled={cliChecking} onClick={() => void refreshCliStatus()}>
@@ -870,7 +870,7 @@ export function ProvidersPage({
                         autoComplete="off"
                         value={model.displayName}
                         onChange={(event) => updateModel(index, { displayName: event.target.value })}
-                        placeholder="GPT-5.4 Mini…"
+                        placeholder="输入别名"
                       />
                     </label>
                     <label className="field">
@@ -886,10 +886,8 @@ export function ProvidersPage({
                         placeholder="gpt-4o / deepseek-chat / doubao-pro"
                         aria-label="模型标识"
                       />
-                      {/* 这是新手最容易填错的字段：它指外部服务商的模型名，不是显示名。
-                          说明填错的后果，避免反复试错。 */}
                       <small className="field-help">
-                        与服务商文档中的模型名一致，填错会导致「测试连接」失败。
+                        填写服务商提供的模型标识。
                       </small>
                     </label>
                   </div>

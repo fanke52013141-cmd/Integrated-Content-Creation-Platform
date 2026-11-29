@@ -227,6 +227,8 @@
 .platforms-page .platform-card-body { padding: 0; }
 .providers-page .provider-layout, .prompts-page .provider-layout { overflow: hidden; }
 .providers-page .provider-list-column, .prompts-page .provider-list-column { background: #f3fbf8; }
+.providers-page .provider-presets, .providers-page .model-editor-card { border-color: #dceee8; border-radius: 14px; background: #f7fcfa; }
+.providers-page .provider-card.selected { background: #e8f9f0; }
 @media (max-width: 1100px) {
   .platforms-page .platform-card { grid-template-columns: minmax(0, 1fr) auto; }
   .platforms-page .platform-card-body { grid-column: 1; }
