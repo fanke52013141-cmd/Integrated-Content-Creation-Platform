@@ -504,16 +504,15 @@ function RoleDialog({ roles, providers, onClose, onSaved, showToast }: { roles: 
           )}
         </div>
       </div>
-      <label className="field"><span>名称</span><input name="roleName" autoComplete="off" value={name} onChange={(event) => setName(event.target.value)} placeholder="例如：标题党猎人" /></label>
+      <label className="field"><span>名称</span><input name="roleName" autoComplete="off" value={name} onChange={(event) => setName(event.target.value)} /></label>
       <label className="field"><span>角色模型</span><Select ariaLabel="评审角色模型" value={modelTarget} onChange={setModelTarget} options={[{value:'',label:'沿用本次评审模型'},...models.map(({provider,model})=>({value:encodeModelTarget(provider.id,model.modelId),label:model.displayName,hint:provider.displayName})),...(modelTarget&&!models.some(({provider,model})=>encodeModelTarget(provider.id,model.modelId)===modelTarget)?[{value:modelTarget,label:'原模型已不可用，请重新选择'}]:[])]} /></label>
-      <label className="field"><span>角色指令<em>下方模板可全删重写</em></span><textarea name="systemPrompt" autoComplete="off" rows={6} value={prompt} onChange={(event) => setPrompt(event.target.value)} /></label>
+      <label className="field"><span>角色指令</span><textarea name="systemPrompt" autoComplete="off" rows={6} value={prompt} onChange={(event) => setPrompt(event.target.value)} /></label>
       <details className="role-extraction-rule">
-        <summary>解析规则<span>模型输出用哪个标签块解析</span></summary>
+        <summary>解析规则</summary>
         <div className="role-extraction-fields">
           <label className="field"><span>标签名</span><input name="extractionTag" autoComplete="off" value={extractionTag} onChange={(event) => setExtractionTag(event.target.value)} placeholder="评审意见" maxLength={50} /></label>
           <label className="field"><span>取第几块</span><Select ariaLabel="取第几块" value={extractionOccurrence} onChange={(value) => setExtractionOccurrence(value as 'first' | 'last')} options={[{value:'first',label:'第一个'},{value:'last',label:'最后一个'}]} /></label>
         </div>
-        <p className="micro-copy">仅在输出标签与默认值不同时修改。</p>
       </details>
       <footer>
         <span className="micro-copy">现有 {roles.length} 个角色</span>

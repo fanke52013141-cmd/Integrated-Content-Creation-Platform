@@ -133,6 +133,14 @@
 .review-results > .empty-state {
   background: radial-gradient(ellipse at 50% 110%, #e9faf3, transparent 52%), #fff;
 }
+.reviews-page .page-intro {
+  background-image: radial-gradient(ellipse 28% 85% at 61% 150%, #c9f4e6, transparent 72%), linear-gradient(110deg, #f3f9fd, #eafaf5) !important;
+}
+.reviews-page .review-task {
+  border-radius: 16px;
+  border-color: #dceeee;
+  box-shadow: 0 8px 22px rgba(38, 134, 119, .07);
+}
 .modal-scroll-frame[role="dialog"] > header h2 { color: #14243a; }
 .modal-scroll-frame[role="dialog"] > footer { background: #fbfefd; }
 .account-list-page .account-empty-state {
