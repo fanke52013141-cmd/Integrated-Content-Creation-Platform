@@ -476,6 +476,10 @@
     radial-gradient(ellipse 28% 85% at 61% 150%, #c9f4e6, transparent 72%),
     linear-gradient(110deg, #f3f9fd, #eafaf5) !important;
 }
+.prompts-page .prompt-card { align-items: center; border-radius: 12px; border-color: #e0efeb; }
+.prompts-page .prompt-card .provider-logo { display: grid; flex: 0 0 34px; width: 34px; height: 34px; place-items: center; border-radius: 10px; color: #00a46c; background: #e5f9ee; }
+.prompts-page .prompt-card.selected { border-color: #82dbb4; background: #eafaf2; }
+.prompts-page .prompt-inspector .version-item { border-radius: 12px; }
 @media (max-width: 1100px) {
   .page-intro:not(.materials-intro),
   .hotspots-page .hotspot-hero {

@@ -155,7 +155,6 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
                 <span className="provider-logo"><Braces size={20} /></span>
                 <span className="prompt-card-copy">
                   <strong>{d.title}</strong>
-                  <small>{d.description}</small>
                 </span>
                 <span className="status-pill">v{d.activeVersion}</span>
               </button>
@@ -198,11 +197,11 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
 
               <label className="field prompt-note">
                 <span>版本说明（可选）</span>
-                <input name="promptNote" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} placeholder="记录本次修改的原因或要点" />
+                <input name="promptNote" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} placeholder="输入版本说明" />
               </label>
               {selected.protocol && (
                 <details className="prompt-advanced">
-                  <summary>系统输出协议（自动拼接，受保护防解析报错）</summary>
+                  <summary>系统输出协议</summary>
                   <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, margin: '8px 0 0', color: 'var(--text-secondary)' }}>{selected.protocol}</pre>
                 </details>
               )}
@@ -247,7 +246,6 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
             <div className="provider-empty">
               <Braces size={28} />
               <strong>暂无提示词</strong>
-              <p>请选择提示词</p>
             </div>
           )}
         </section>
