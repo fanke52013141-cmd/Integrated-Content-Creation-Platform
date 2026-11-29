@@ -206,7 +206,6 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
 
       <div className="import-dialog-body">
         <div className="import-template-bar">
-          <span>标准表格已带表头与示例。</span>
           <button className="button ghost compact" disabled={busy} onClick={() => void downloadTemplate()}><FileDown size={16} />下载标准模板</button>
         </div>
         {kind === 'visual-plan' && <p className="form-hint">本地图片放在 CSV 表格同目录或子目录，表格中填写相对路径；也可填写公网图片地址。</p>}
@@ -245,7 +244,7 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
           </div>
         )}
 
-        <details className="import-format-help"><summary>查看{KIND_LABEL[kind]}导入格式示例</summary><p className="micro-copy">JSON 适合保留完整字段。确认真实内容后再导入；示例不会自动保存。{kind === 'prompt' ? '提示词 key 必须已存在；模型可用 modelBinding: { providerId, modelId } 指定，不含密钥。' : ''}</p><pre>{JSON.stringify(IMPORT_EXAMPLES[kind], null, 2)}</pre></details>
+        <details className="import-format-help"><summary>查看{KIND_LABEL[kind]}导入格式示例</summary>{kind === 'prompt' && <p className="micro-copy">提示词 key 必须已存在；可用 modelBinding 指定模型。</p>}<pre>{JSON.stringify(IMPORT_EXAMPLES[kind], null, 2)}</pre></details>
 
         {associationLabels.length > 0 && <p className="import-association-note">将关联当前{associationLabels.join('、')}。</p>}
 

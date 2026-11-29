@@ -266,8 +266,15 @@
 }
 .modal-overlay { background: rgba(18, 38, 53, .32); }
 .modal-scroll-frame[role="dialog"] > header,
-.article-composer-heading, .first-creation-header {
+.article-composer-heading, .first-creation-header,
+.import-dialog > header, .manual-topic-dialog > header {
   background: linear-gradient(110deg, #f4fcf7, #eff9fc);
+}
+.import-dialog .import-template-bar {
+  justify-content: flex-end;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 .modal .field input, .modal .field textarea, .modal .select-trigger {
   border-radius: 10px;

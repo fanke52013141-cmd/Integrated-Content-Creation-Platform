@@ -45,7 +45,7 @@ export function ManualTopicDialog({ open, schema, accountId, onClose, onSaved, s
         source: 'manual',
         fields
       })
-      showToast({ type: 'success', message: '手动选题已创建，可继续编辑或锁定' })
+      showToast({ type: 'success', message: '选题已创建' })
       onSaved(topic)
       onClose()
     } catch (reason) {
@@ -75,7 +75,7 @@ export function ManualTopicDialog({ open, schema, accountId, onClose, onSaved, s
                 rows={name === '选题主题' ? 2 : 3}
                 value={values[name] ?? ''}
                 onChange={(event) => setValues((current) => ({ ...current, [name]: event.target.value }))}
-                placeholder={name === '选题主题' ? '例如：为什么创作者应该先写框架，再写正文？' : '可以先留空，稍后补充'}
+                placeholder={name === '选题主题' ? '输入选题主题' : ''}
               />
             </label>
           ))}
