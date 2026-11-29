@@ -627,13 +627,18 @@ function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showTo
         </header>
         <div className="selection-revise-body">
           <div className="selection-preset-chips">
-            {['去掉 AI 套话，改得更像真人自然表达', '精简压缩 30% 字数，保留核心信息', '补充更具体的细节或场景感，避免空泛说教', '强化开头钩子与句式节奏，长短句交错'].map((preset) => (
-              <button key={preset} type="button" className="button ghost compact" disabled={selectionBusy} onClick={() => void runSelectionRevise(preset)}>{preset}</button>
+            {[
+              { label: '自然表达', instruction: '去掉 AI 套话，改得更像真人自然表达' },
+              { label: '精简 30%', instruction: '精简压缩 30% 字数，保留核心信息' },
+              { label: '补充细节', instruction: '补充更具体的细节或场景感，避免空泛说教' },
+              { label: '优化节奏', instruction: '强化开头钩子与句式节奏，长短句交错' }
+            ].map((preset) => (
+              <button key={preset.label} type="button" className="button ghost compact" disabled={selectionBusy} onClick={() => void runSelectionRevise(preset.instruction)}>{preset.label}</button>
             ))}
           </div>
           <label className="field">
             <span>自定义改写要求</span>
-            <textarea rows={2} value={selectionInstruction} disabled={selectionBusy} onChange={(event) => setSelectionInstruction(event.target.value)} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); void runSelectionRevise() } }} placeholder="例：保留原意，但把语气改得更克制、拆成两个短段（Ctrl+Enter 生成）" />
+            <textarea rows={2} value={selectionInstruction} disabled={selectionBusy} onChange={(event) => setSelectionInstruction(event.target.value)} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); void runSelectionRevise() } }} placeholder="输入改写要求" />
           </label>
           <div className="selection-compare-grid">
             <section><h3>选中原片段</h3><pre>{draft.slice(selectionRange.start, selectionRange.end)}</pre></section>
@@ -667,7 +672,6 @@ function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showTo
                   <div>
                     <span className="badge neutral">{item.style}</span>
                     <strong>{item.text}</strong>
-                    {item.reason && <small>{item.reason}</small>}
                   </div>
                   <button className="button secondary compact" onClick={() => applyTitleCandidate(item.text)}>设为标题</button>
                 </div>
