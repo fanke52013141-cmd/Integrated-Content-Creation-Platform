@@ -61,7 +61,8 @@ async function metrics(kind, route, name) {
     const overlaps = []
     for (let i = 0; i < interactive.length; i++) for (let j = i + 1; j < interactive.length; j++) {
       const a = interactive[i], b = interactive[j]
-      if (a.contains(b) || b.contains(a) || a.closest('.segmented') === b.closest('.segmented')) continue
+      const group = a.closest('.segmented')
+      if (a.contains(b) || b.contains(a) || (group && group === b.closest('.segmented'))) continue
       const ar = rect(a), br = rect(b)
       const x = Math.min(ar.right, br.right) - Math.max(ar.left, br.left), y = Math.min(ar.bottom, br.bottom) - Math.max(ar.top, br.top)
       if (x > 2 && y > 2) overlaps.push({ a: (a.getAttribute('aria-label') || a.innerText || '').trim().slice(0, 70), b: (b.getAttribute('aria-label') || b.innerText || '').trim().slice(0, 70), x, y })
