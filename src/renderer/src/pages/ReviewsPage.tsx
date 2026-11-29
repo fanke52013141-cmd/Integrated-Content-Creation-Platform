@@ -339,7 +339,6 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
             <EmptyState
               icon={CircleCheckBig}
               title="这篇文章还没有评审记录"
-              description="勾选角色后点击「开始评审」。"
             />
           ) : articleTasks.map((task) => {
             const status = reviewStatusOf(task, reviewRunning)

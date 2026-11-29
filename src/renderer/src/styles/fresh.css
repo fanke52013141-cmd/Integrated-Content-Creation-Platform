@@ -251,3 +251,14 @@
 .modal .field input, .modal .field textarea, .modal .select-trigger {
   border-radius: 10px;
 }
+.visuals-page .page-intro {
+  background-image: url('../assets/visuals-illustration.png'),
+    radial-gradient(ellipse 28% 85% at 61% 150%, #c9f4e6, transparent 72%),
+    linear-gradient(110deg, #f3f9fd, #eafaf5) !important;
+}
+.review-results > .empty-state .empty-state-icon {
+  width: min(280px, 80%);
+  height: 120px;
+  background: url('../assets/review-illustration.png') center / contain no-repeat;
+}
+.review-results > .empty-state .empty-state-icon svg { display: none; }
