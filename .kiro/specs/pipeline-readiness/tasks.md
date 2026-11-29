@@ -117,14 +117,14 @@
   - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8_
   - _Properties: P9, P13_
 
-- [~] 11. Circuit_Breaker 供应商熔断
+- [x] 11. Circuit_Breaker 供应商熔断
   - 新增 CircuitBreaker：guard(providerId) 熔断中抛 CircuitOpenError；onResult(providerId, ok, kind) 成功清零、失败累加、CancelledError 不计；阈值与时长读 Settings_Store（默认 5 次 / 5 分钟）
   - 在 executeOutbound 中于限流之前 guard，在 recordModelCall 附近按成败 onResult；熔断状态进程内 Map 维护
   - 补单测：连续 5 次失败后冷却期拒绝、一次成功清零、到期恢复、Cancelled 不计
   - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5, 11.6_
   - _Properties: P10_
 
-- [~] 12. Usage_Guard 用量上限
+- [x] 12. Usage_Guard 用量上限
   - 新增 UsageGuard：读 Settings_Store 的 usage-limit（启用开关、每日上限、单任务上限、单任务 token 上限、文本参考单价）；默认关闭即全放行
   - precheck(ctx)：基于 model_calls 台账按 provider+model 聚合当日（本地时区自然日）与当前 task_id 的 tokens，乘参考单价估金额；单价缺失改用 token 上限；Background_Task 超限抛 UsageLimitError（Task_Runner 归 failed、detail「因超出用量上限暂停」）
   - 提供 willExceed 供 IPC 层对 UI_Task 做「需确认」而非拦截，用户确认（带 confirmed 标志）后再调用
@@ -139,7 +139,7 @@
   - 把数据页文本参考单价从 localStorage(moliu:ledger-text-pricing:v1) 迁到经 IPC 落 Settings_Store 的 usage-limit.textPricing，数据页界面与估算显示不变
   - 补单测：resolve 的可用性过滤与回退；save/读取往返
   - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5, 12.6_
-- [~] 14. 「挑选与应用」下沉到服务层
+- [x] 14. 「挑选与应用」下沉到服务层
   - TitleDigestService.applyTitleAndDigest({articleId,title,digest,expectedVersionId})：改一级标题并保存（延续 currentVersionId）、写发布表单摘要
   - adoptCandidate(...)：承接现 ipc.ts articles:adopt-candidate 的事务（校验归属与版本、合并、复制证据、adoptReviewCandidate）
   - ArticleLayoutService.create 内置主题存在性校验（从 layouts:create handler 下沉）
@@ -149,32 +149,32 @@
   - 补单测：各方法的版本冲突拒绝、主题校验、推送前检测拦截；对应 IPC 行为回归
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7_
 
-- [~] 15. 补齐取消信号并把选区改写/标题摘要纳入 Task_Runner
+- [x] 15. 补齐取消信号并把选区改写/标题摘要纳入 Task_Runner
   - LayoutPlanService.generate 首轮 gateway.chat 补传 signal；FrameworkGenerator 预研 search 增加并透传 signal；确认 ModelGateway.chat 全程遵守 UnifiedRequest.signal
   - articles:revise-selection、articles:generate-titles 改为经 Task_Runner.run 运行，Lock_Key 用 selection:<id>、titles:<id>（与 article:<id> 不同键），占 text 槽位、具备取消与台账
   - 补单测：各路径取消后不再发起新模型请求并释放锁
   - _Requirements: 15.1, 15.2, 15.3, 15.4, 15.5_
   - _Properties: P13_
 
-- [~] 16. App_Shell 托盘与关窗驻留
+- [x] 16. App_Shell 托盘与关窗驻留
   - 主窗口 close：hasActiveWork 为真则 preventDefault 并 hide，保持进程与任务；否则沿用现状退出（macOS 分支不变）
   - 首次进入后台创建 Tray（图标用应用图标 nativeImage；若无合适小图标则在 build 资源新增 32x32 PNG），菜单含「显示窗口」「退出」；点击托盘或「显示窗口」show+focus
   - 「退出」：hasActiveWork 为真先弹原生确认，确认后 cancelAllGenerations 再 quit；否则直接退出；引入 app.isQuitting 区分驻留与退出，before-quit 清理顺序不变
   - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 13.7_
 
-- [~] 17. 备份恢复与后台任务互斥
+- [x] 17. 备份恢复与后台任务互斥
   - Task_Runner.run 的任务体经 Operation_Gate.run(op,false,channel) 登记，使其感知后台任务与界面任务；恢复进行中仍阻止新任务开始
   - app:backup-restore 流程：hasActiveWork 为真时先返回「需确认」，确认后取消全部 Active_Work、await 结束，再调 restoreBackup；restoreFrom 的 .pre-restore 回退不变；备份继续用 VACUUM INTO 一致性快照可与任务并存
   - 补单测：恢复期间拒绝新任务；备份与任务并存不损坏
   - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5_
 
-- [~] 18. 无人值守兜底：渲染检测与进程级异常
+- [x] 18. 无人值守兜底：渲染检测与进程级异常
   - Render_Checker 改串行队列（一次一个），单次 30s 超时包裹 executeJavaScript，检测前若测量窗口已销毁或上次加载失败则重建；阻止推送判定不变
   - App_Shell 在 whenReady 前注册 process.on(unhandledRejection) 与 process.on(uncaughtException)：写 Main_Log（<userData>/logs/main.log 追加），不退出；可归属任务由 Task_Runner 归 failed 并释放锁
   - 补单测：渲染检测串行与超时、窗口销毁后重建
   - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5, 17.6, 17.7_
 
-- [~] 19. 收尾与全量验收
+- [x] 19. 收尾与全量验收
   - 更新 Handoff_Doc：批次 E 数据库版本改为 v8、批次 F 改为 v9
   - 跑全量验收命令并确保零回归：npm.cmd run typecheck; npm.cmd test; npm.cmd run build; node scripts/smoke-workflow.mjs
   - _Requirements: 5.5_

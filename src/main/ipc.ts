@@ -11,11 +11,12 @@ import { checkLayoutRendering } from './services/layout-render-check.js'
 import { validateWechatLayout } from './services/layout-validator.js'
 import {
   beginGenerationChild,
+  cancelAllGenerations,
   endGenerationChild,
   type GenerationDomain
 } from './services/generation-registry.js'
 import type { AppContainer } from './composition-root.js'
-import { OperationGate } from './services/operation-gate.js'
+import { coordinateBackupRestore } from './services/restore-coordinator.js'
 import { registerPublishingIpc } from './ipc-publishing.js'
 import { registerImportsIpc } from './ipc-imports.js'
 import { registerSettingsIpc } from './ipc-settings.js'
@@ -190,7 +191,22 @@ const favoriteTagsSchema = z.array(z.string().trim().min(1).max(10)).max(10)
 
 export function registerIpc(container: AppContainer): void {
   // 全部服务实例由组合根创建（Req 6.1）；IPC 层只注册通道，不再自行创建服务
-  const { database, keyStore, gateway, modelRoutes, taskRunner, dataPath } = container
+  const { database, keyStore, gateway, modelRoutes, operationGate, taskRunner, dataPath } = container
+
+  function handle(
+    channel: string,
+    listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown
+  ): void {
+    // 备份（app:backup-create）基于 VACUUM INTO 一致性快照，允许与任务并存（Req 14.5）；
+    // 恢复（app:backup-restore）走 coordinateBackupRestore 独占门闩（Req 14.2, 14.3）。
+    ipcMain.handle(channel, (event, ...args) => operationGate.run(async () => {
+      try {
+        return await listener(event, ...args)
+      } catch (error) {
+        throw toFriendlyIpcError(error)
+      }
+    }, ['app:backup-export-portable', 'app:backup-select-portable'].includes(channel), channel))
+  }
   const {
     accountGenerator,
     hotspotFilter,
@@ -222,11 +238,12 @@ export function registerIpc(container: AppContainer): void {
   async function runGeneration<T>(
     _event: IpcMainInvokeEvent,
     domain: GenerationDomain,
-    task: (signal: AbortSignal) => Promise<T>
+    task: (signal: AbortSignal) => Promise<T>,
+    spec?: { lockKey?: string; label?: string }
   ): Promise<T> {
     // 加锁、任务台账、事件广播、取消与结果归类统一由 Task_Runner 负责（Req 6.5）；
     // 界面任务仍按模块互斥（锁键缺省为 domain），与原有行为一致
-    return taskRunner.run({ domain, origin: 'ui' }, (signal) => task(signal))
+    return taskRunner.run({ domain, origin: 'ui', ...spec }, (signal) => task(signal))
   }
 
   handle('app:bootstrap', () => {
@@ -279,9 +296,19 @@ export function registerIpc(container: AppContainer): void {
     const input = z.object({ targetDir: z.string().min(1).max(1_000).optional() }).optional().parse(raw)
     return workspace.createBackup(input)
   })
-  handle('app:backup-restore', (_event, raw: { bundleDir: string }) => {
-    const input = z.object({ bundleDir: z.string().min(1).max(1_000) }).parse(raw)
-    return workspace.restoreBackup(input)
+  ipcMain.handle('app:backup-restore', async (_event, raw: { bundleDir: string; confirmed?: boolean }) => {
+    try {
+      const input = z.object({ bundleDir: z.string().min(1).max(1_000), confirmed: z.boolean().optional() }).parse(raw)
+      return await coordinateBackupRestore(input, {
+        operationGate,
+        hasActiveWork: () => container.hasActiveWork(),
+        cancelAllWork: () => { cancelAllGenerations() },
+        waitForIdle: () => taskRunner.waitForIdle(),
+        restoreBackup: (params) => workspace.restoreBackup(params)
+      })
+    } catch (error) {
+      throw toFriendlyIpcError(error)
+    }
   })
   handle('app:backup-list', () => workspace.listBackupBundles())
   handle('app:backup-inspect', (_event, raw: unknown) => workspace.inspectBackup(z.object({ bundleDir: z.string().min(1).max(4096) }).parse(raw)))
@@ -918,7 +945,7 @@ export function registerIpc(container: AppContainer): void {
     return runGeneration(event, 'articles', (signal) =>
       articleGenerator.revise(input, (streamEvent) => sendToStream(event, 'articles:stream', streamEvent), signal))
   })
-  handle('articles:revise-selection', (_event, raw: ReviseSelectionInput) => {
+  handle('articles:revise-selection', (event, raw: ReviseSelectionInput) => {
     const input = z.object({
       articleId: articleIdSchema,
       baseMarkdown: z.string().max(200_000).optional(),
@@ -928,34 +955,24 @@ export function registerIpc(container: AppContainer): void {
       providerId: providerIdSchema,
       model: z.string().trim().min(1).max(160)
     }).refine((value) => value.selectionEnd > value.selectionStart, { message: '请先选中需要改写的正文片段' }).parse(raw)
-    return articleGenerator.reviseSelection(input)
+    // 独立锁键：与整篇生成（锁键 articles）互不阻塞，同一篇文章的选区改写互斥；占文本槽位、可取消、记台账
+    return runGeneration(event, 'articles', (signal) => articleGenerator.reviseSelection(input, signal), { lockKey: `selection:${input.articleId}`, label: '选区改写' })
   })
-  handle('articles:generate-titles', (_event, raw: GenerateTitlesDigestInput) => {
+  handle('articles:generate-titles', (event, raw: GenerateTitlesDigestInput) => {
     const input = z.object({
       articleId: articleIdSchema,
       baseMarkdown: z.string().max(200_000).optional(),
       providerId: providerIdSchema,
       model: z.string().trim().min(1).max(160)
     }).parse(raw)
-    return titleDigestService.generate(input)
+    return runGeneration(event, 'articles', (signal) => titleDigestService.generate(input, signal), { lockKey: `titles:${input.articleId}`, label: '标题摘要' })
   })
   handle('articles:requests', () => articleGenerator.listRequests())
   handle('articles:summary', (_event, id: string) => database.workflow.getSummary(requireId(id)))
   handle('visuals:manual-pack', (_event, raw: string) => database.createManualVisualPack(requireId(raw)))
   handle('articles:adopt-candidate', (_event, raw: unknown) => {
     const input = z.object({ articleId: z.string().uuid(), candidateId: z.string().uuid(), expectedVersionId: z.string().uuid(), expectedCandidateVersionId: z.string().uuid() }).parse(raw)
-    database.workflow.assertSaved(input.articleId)
-    const original = database.getArticle(input.articleId), candidate = database.getArticle(input.candidateId)
-    if (!original || !candidate) throw new Error('原文章或候选已删除')
-    if (candidate.currentVersionId !== input.expectedCandidateVersionId) throw new Error('候选已有新版本，请重新比较后采纳')
-    if (!candidate.references.some(ref => ref.sourceType === 'article' && ref.sourceId === original.id)) throw new Error('该候选不属于原文章')
-    return database.atomic(() => {
-      const result = database.saveArticle({ ...original, rawMarkdown: candidate.rawMarkdown, providerId: candidate.providerId, model: candidate.model, source: 'revise', instruction: `采纳备选稿 ${candidate.id}`, expectedVersionId: input.expectedVersionId })
-      const evidence = database.workflow.getEvidence(candidate.currentVersionId)
-      if (evidence) database.workflow.saveEvidence(result.currentVersionId, evidence)
-      database.workflow.adoptReviewCandidate(candidate.id)
-      return result
-    })
+    return titleDigestService.adoptCandidate(input)
   })
   handle('articles:retry-request', (event, raw: string) => runGeneration(event, 'articles', signal => articleGenerator.retry(requireId(raw), stream => sendToStream(event, 'articles:stream', stream), signal)))
   handle('articles:continue-result', (event, raw: unknown) => {
@@ -1076,7 +1093,6 @@ export function registerIpc(container: AppContainer): void {
   })
   handle('layouts:create',(_e,raw:unknown)=>{
     const input=z.object({articleId:z.string().uuid(),platform:z.enum(['wechat','xiaohongshu','web']),themeId:z.string().trim().min(1).max(60).optional(),customCss:z.string().max(20_000).optional(),styleConfig:layoutStyleConfigSchema.optional(),plan:layoutPlanSchema.optional()}).parse(raw)
-    if(input.themeId&&input.themeId!=='custom'&&!listLayoutThemes().some((theme)=>theme.id===input.themeId))throw new Error('排版主题不存在')
     return articleLayoutService.create(input)
   })
   handle('layouts:plan',(event,raw:unknown)=>{
@@ -1084,21 +1100,6 @@ export function registerIpc(container: AppContainer): void {
     return runGeneration(event,'layouts',(signal)=>layoutPlanService.generate(input,undefined,signal))
   })
   handle('layouts:remove',(_e,id:string)=>database.removeArticleLayout(requireId(id)))
-}
-
-const operationGate = new OperationGate()
-
-function handle(
-  channel: string,
-  listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown
-): void {
-  ipcMain.handle(channel, (event, ...args) => operationGate.run(async () => {
-    try {
-      return await listener(event, ...args)
-    } catch (error) {
-      throw toFriendlyIpcError(error)
-    }
-  }, ['app:backup-create', 'app:backup-restore', 'app:backup-export-portable', 'app:backup-select-portable'].includes(channel), channel))
 }
 
 function requireId(value: string): string {

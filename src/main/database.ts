@@ -5,6 +5,7 @@ import { applyPendingMigrations, BASELINE_VERSION, latestVersion, recordVersion 
 import { VisualStudioRepository } from './repositories/visual-studio-repository.js'
 import { WorkflowRepository } from './repositories/workflow-repository.js'
 import { SettingsRepository } from './repositories/settings-repository.js'
+import { currentTaskContext } from './services/task-runner.js'
 import { MaterialRepository } from './repositories/material-repository.js'
 import { AccountRepository } from './repositories/account-repository.js'
 import { PublishingRepository } from './repositories/publishing-repository.js'
@@ -2182,9 +2183,20 @@ export class AppDatabase {
       input.errorKind ?? null,
       input.errorMessage ? input.errorMessage.slice(0, 2_000) : null,
       input.costUsd ?? null,
-      input.taskId ?? null,
+      // 未显式指定时归属当前 Task_Runner 任务，供单任务用量统计（Usage_Guard）使用
+      input.taskId ?? currentTaskContext()?.taskId ?? null,
       new Date().toISOString()
     )
+  }
+
+  /** 按 provider+model 聚合 token 用量；since 为 ISO 时间下界，taskId 限定单个任务 */
+  aggregateModelUsage(filter: { since?: string; taskId?: string }): Array<{ providerId: string | null; model: string; promptTokens: number; completionTokens: number }> {
+    const where: string[] = []
+    const args: string[] = []
+    if (filter.since) { where.push('created_at >= ?'); args.push(filter.since) }
+    if (filter.taskId) { where.push('task_id = ?'); args.push(filter.taskId) }
+    const rows = this.db.prepare(`SELECT provider_id, model, COALESCE(SUM(prompt_tokens), 0) AS p, COALESCE(SUM(completion_tokens), 0) AS c FROM model_calls ${where.length ? 'WHERE ' + where.join(' AND ') : ''} GROUP BY provider_id, model`).all(...args) as unknown as Array<{ provider_id: string | null; model: string; p: number; c: number }>
+    return rows.map(row => ({ providerId: row.provider_id, model: row.model, promptTokens: Number(row.p), completionTokens: Number(row.c) }))
   }
 
   listModelCalls(providerId?: string, limit = 60): ModelCallLog[] {

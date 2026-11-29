@@ -72,7 +72,7 @@ export class LayoutPlanService {
       ]
     }
     onStream?.({ phase: 'start', index: 0, total: 1 })
-    const response = await this.gateway.chat(request)
+    const response = await this.gateway.chat(request, { signal })
     const raw = typeof response.extracted === 'string' ? response.extracted : Array.isArray(response.extracted) ? response.extracted.join('\n') : response.content
     if (!response.extractionMatched) {
       // 模型没按约定输出 <排版方案>：返回空方案走人工模式，不阻断排版本身

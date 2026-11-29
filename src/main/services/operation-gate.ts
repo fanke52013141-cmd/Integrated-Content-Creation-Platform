@@ -4,6 +4,10 @@ export class OperationGate {
   private exclusive = false
   private sequence = 0
 
+  get isExclusive(): boolean {
+    return this.exclusive
+  }
+
   async run<T>(operation: () => T | Promise<T>, exclusive = false, channel = ''): Promise<T> {
     if (this.exclusive) throw new Error('正在备份或恢复数据，请稍后再操作')
     if (exclusive && this.activeChannels.size > 0) {
@@ -41,7 +45,15 @@ const CHANNEL_LABELS: Record<string, string> = {
   'materials:search': '素材搜索',
   'app:backup-create': '数据备份',
   'app:backup-restore': '数据恢复',
-  'app:backup-export-portable': '备份导出'
+  'app:backup-export-portable': '备份导出',
+  'task:account': '账号定位任务',
+  'task:hotspot-filter': '热点筛选任务',
+  'task:topics': '选题任务',
+  'task:frameworks': '框架任务',
+  'task:articles': '文章任务',
+  'task:reviews': '评审任务',
+  'task:visuals': '配图任务',
+  'task:layouts': '排版方案任务'
 }
 
 function describeChannel(channel: string): string {

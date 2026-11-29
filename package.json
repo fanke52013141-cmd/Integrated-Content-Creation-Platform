@@ -83,6 +83,7 @@
     },
     "files": [
       "out/**/*",
+      "build/tray-icon.png",
       "package.json",
       "THIRD_PARTY_NOTICES.md"
     ],

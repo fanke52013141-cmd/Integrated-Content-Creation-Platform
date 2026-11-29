@@ -76,7 +76,7 @@ export class WechatPublishService {
     try { return await operation() } finally { this.configurationBusy = false }
   }
 
-  constructor(private readonly database: AppDatabase, private readonly keyStore: KeyStore, private readonly visualAssets: VisualAssetService, private readonly apiBase = 'https://api.weixin.qq.com') {}
+  constructor(private readonly database: AppDatabase, private readonly keyStore: KeyStore, private readonly visualAssets: VisualAssetService, private readonly apiBase = 'https://api.weixin.qq.com', private readonly renderCheck?: (html: string) => Promise<Array<{ message: string }>>) {}
 
   async test(input?: SaveWechatPublishChannelInput): Promise<{ ok: true; latencyMs: number; message: string }> {
     const started = performance.now()
@@ -137,6 +137,12 @@ export class WechatPublishService {
     if (this.pushing || this.configurationBusy) throw new Error('已有公众号操作进行中，请等待完成')
     this.pushing = true
     try {
+      // 推送前渲染级检测：真实浏览器测量溢出/叠字，这类问题发到微信无法修复；只挂在推送时机，预览与复制不受影响
+      const target = this.database.getArticleLayout(input.layoutId)
+      if (this.renderCheck && target?.platform === 'wechat') {
+        const issues = await this.renderCheck(target.html)
+        if (issues.length) throw new Error(`渲染级检测未通过（真实浏览器测量）：${issues.map(issue => issue.message).join('；')}。请调整版式后重新排版，或在发布页手动运行渲染检测复核。`)
+      }
       const check = await this.preflight(input)
       if (!check.ready) throw new Error(check.issues.join('；'))
       const layout = this.database.getArticleLayout(input.layoutId)!

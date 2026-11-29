@@ -5,6 +5,7 @@ import type {
   MaterialSearchWebResult
 } from '../../shared/contracts.js'
 import type { AppDatabase } from '../database.js'
+import { GatewayError } from '../gateway/types.js'
 import type { KeyStore } from '../security/key-store.js'
 
 export const DOUBAO_SEARCH_ENDPOINT = 'https://open.feedcoopapi.com/search_api/web_search'
@@ -64,7 +65,8 @@ export class MaterialSearchService {
     return { providerId: provider.id, endpoint: resolveSearchEndpoint(provider.baseUrl.trim(), this.fallbackEndpoint) }
   }
 
-  async search(input: MaterialSearchInput): Promise<MaterialSearchResult> {
+  async search(input: MaterialSearchInput, signal?: AbortSignal): Promise<MaterialSearchResult> {
+    throwIfCancelled(signal)
     const searchProvider = this.resolveSearchProvider()
     if (!searchProvider) throw new Error('尚未配置搜索模型：到「AI 服务」添加「豆包搜索」供应商并保存密钥后可联网搜索素材')
     const apiKey = this.keyStore.read(searchProvider.providerId)
@@ -91,7 +93,7 @@ export class MaterialSearchService {
           Count: count
         }
     const startedAt = performance.now()
-    const response = await this.request(searchProvider.endpoint, apiKey, payload)
+    const response = await this.request(searchProvider.endpoint, apiKey, payload, signal)
     const latencyMs = Math.round(performance.now() - startedAt)
     const metadata = response.ResponseMetadata
     if (metadata?.Error) throw searchError(metadata.Error.Code ?? String(metadata.Error.CodeN ?? ''), metadata.Error.Message)
@@ -146,9 +148,10 @@ export class MaterialSearchService {
     }
   }
 
-  private async request(endpoint: string, apiKey: string, payload: Record<string, unknown>): Promise<DoubaoSearchResponse> {
+  private async request(endpoint: string, apiKey: string, payload: Record<string, unknown>, signal?: AbortSignal): Promise<DoubaoSearchResponse> {
     const elapsed = Date.now() - this.lastRequestAt
-    if (elapsed < 250) await delay(250 - elapsed)
+    if (elapsed < 250) await cancellableDelay(250 - elapsed, signal)
+    throwIfCancelled(signal)
     this.lastRequestAt = Date.now()
 
     let lastError: Error | undefined
@@ -156,6 +159,8 @@ export class MaterialSearchService {
       try {
         const controller = new AbortController()
         const timeout = setTimeout(() => controller.abort(), 30_000)
+        const onExternalAbort = () => controller.abort()
+        signal?.addEventListener('abort', onExternalAbort, { once: true })
         try {
           const response = await fetch(endpoint, {
             method: 'POST',
@@ -174,18 +179,20 @@ export class MaterialSearchService {
             throw new Error(`搜索服务请求失败（HTTP ${response.status}）`)
           }
           if (body.ResponseMetadata?.Error?.Code === '10500' && attempt < 2) {
-            await delay(500)
+            await cancellableDelay(500, signal)
             continue
           }
           return body
         } finally {
           clearTimeout(timeout)
+          signal?.removeEventListener('abort', onExternalAbort)
         }
       } catch (error) {
+        throwIfCancelled(signal)
         lastError = error instanceof DOMException && error.name === 'AbortError'
           ? new Error('豆包搜索请求超过 30 秒')
           : error instanceof Error ? error : new Error('豆包搜索请求失败')
-        if (attempt < 2) await delay(500)
+        if (attempt < 2) await cancellableDelay(500, signal)
       }
     }
     throw lastError ?? new Error('豆包搜索请求失败')
@@ -223,6 +230,21 @@ export function doubaoSearchErrorMessage(code: string, message?: string): string
     '700429': '豆包搜索请求过快，请稍后重试'
   }
   return known[code] ?? message?.slice(0, 300) ?? '豆包搜索服务暂不可用'
+}
+
+function throwIfCancelled(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new GatewayError('CancelledError', '已取消本次搜索')
+}
+
+/** 可取消的等待：取消时立即以 CancelledError 结束 */
+function cancellableDelay(milliseconds: number, signal?: AbortSignal): Promise<void> {
+  if (!signal) return delay(milliseconds)
+  throwIfCancelled(signal)
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve() }, milliseconds)
+    const onAbort = () => { clearTimeout(timer); reject(new GatewayError('CancelledError', '已取消本次搜索')) }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
 function delay(milliseconds: number): Promise<void> {

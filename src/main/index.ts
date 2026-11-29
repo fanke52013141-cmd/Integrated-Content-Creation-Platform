@@ -6,12 +6,36 @@ import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, Menu, dialog, protocol, shell } from 'electron'
 import { net } from 'electron'
 import { createAppContainer, type AppContainer } from './composition-root.js'
-import { configureMainLog } from './main-log.js'
+import { configureMainLog, writeMainLog } from './main-log.js'
 import { registerIpc } from './ipc.js'
+import { AppTrayController } from './app-tray.js'
+import { cancelAllGenerations } from './services/generation-registry.js'
+import { currentTaskContext } from './services/task-runner.js'
+
+type AppWithQuitState = typeof app & { isQuitting?: boolean }
+const appState = app as AppWithQuitState
+appState.isQuitting = false
 
 let container: AppContainer | undefined
 /** 加载应用界面的窗口：生成事件只发给它们，不发给渲染检测的测量窗口和第三方登录窗口 */
 const appWindows = new Set<BrowserWindow>()
+
+function getPrimaryWindow(): BrowserWindow | undefined {
+  for (const window of appWindows) {
+    if (!window.isDestroyed()) return window
+  }
+  return undefined
+}
+
+const trayController = new AppTrayController({
+  hasActiveWork: () => container?.hasActiveWork() ?? false,
+  cancelAllWork: () => { cancelAllGenerations() },
+  getMainWindow: getPrimaryWindow,
+  createWindow: () => createWindow(),
+  isQuitting: () => Boolean(appState.isQuitting),
+  markQuitting: () => { appState.isQuitting = true },
+  quitApp: () => app.quit()
+})
 
 function broadcast(channel: string, payload: unknown): void {
   for (const window of appWindows) {
@@ -22,6 +46,20 @@ function broadcast(channel: string, payload: unknown): void {
 if (process.env.MOLIU_USER_DATA_DIR) {
   app.setPath('userData', process.env.MOLIU_USER_DATA_DIR)
 }
+
+// 在 app.whenReady 前即配置主进程日志并注册进程级异常兜底（Req 17.1–17.3）：
+// 写入 <userData>/logs/main.log 并保持进程不退出；若异常可归属到正在运行的任务，则将其标为 failed 并释放锁。
+configureMainLog(join(app.getPath('userData'), 'logs', 'main.log'))
+
+function handleUnhandledProcessError(kind: 'unhandledRejection' | 'uncaughtException', error: unknown): void {
+  const detail = error instanceof Error ? (error.stack || error.message) : String(error)
+  writeMainLog('error', `[${kind}] ${detail}`)
+  const activeTask = currentTaskContext()
+  if (activeTask) container?.taskRunner.failTask(activeTask.taskId, error)
+}
+
+process.on('unhandledRejection', (reason) => handleUnhandledProcessError('unhandledRejection', reason))
+process.on('uncaughtException', (error) => handleUnhandledProcessError('uncaughtException', error))
 
 // 生成图片等本地资源通过自定义协议暴露给渲染层（需在 app ready 前注册）
 protocol.registerSchemesAsPrivileged([
@@ -50,6 +88,9 @@ function createWindow(): void {
     }
   })
   appWindows.add(window)
+  window.on('close', (event) => {
+    trayController.handleWindowClose(event, window)
+  })
   window.on('closed', () => appWindows.delete(window))
 
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -75,11 +116,7 @@ if (!hasLock) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    const window = BrowserWindow.getAllWindows()[0]
-    if (window) {
-      if (window.isMinimized()) window.restore()
-      window.focus()
-    }
+    trayController.showWindow()
   })
 
   app.whenReady().then(() => {
@@ -118,7 +155,8 @@ if (!hasLock) {
     })
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      if (getPrimaryWindow()) trayController.showWindow()
+      else if (BrowserWindow.getAllWindows().length === 0) createWindow()
     })
   }).catch((readyError) => {
     console.error('[main] app.whenReady failed:', readyError)
@@ -130,6 +168,8 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  appState.isQuitting = true
+  trayController.dispose()
   // 中止在途任务、释放测量窗口、停止内嵌热点服务、关闭数据库（顺序与改造前一致）
   container?.dispose()
   container = undefined

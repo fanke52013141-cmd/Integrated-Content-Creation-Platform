@@ -1,4 +1,5 @@
 import type {
+  Article,
   GenerateTitlesDigestInput,
   GenerateTitlesDigestResult,
   TitleCandidate
@@ -59,6 +60,60 @@ export class TitleDigestService {
       model: response.model,
       latencyMs: response.latencyMs
     }
+  }
+  /**
+   * 把选中的标题写回正文一级标题并保存新版本（沿用 expectedVersionId 的乐观并发），
+   * 同时把摘要同步到发布表单（保留表单其它字段）。标题与摘要都可单独提供。
+   */
+  applyTitleAndDigest(input: { articleId: string; title?: string; digest?: string; expectedVersionId: string }): { article: Article; digestSaved: boolean } {
+    const title = (input.title ?? '').replace(/^#+\s*/, '').trim()
+    const digest = (input.digest ?? '').trim().slice(0, 120)
+    if (!title && !digest) throw new Error('标题与摘要都为空，没有需要应用的内容')
+    this.database.workflow.assertSaved(input.articleId)
+    const article = this.database.getArticle(input.articleId)
+    if (!article) throw new Error('文章不存在')
+    return this.database.atomic(() => {
+      let saved = article
+      if (title) {
+        const next = /^#\s+.+/m.test(article.rawMarkdown)
+          ? article.rawMarkdown.replace(/^#\s+.+/m, `# ${title}`)
+          : `# ${title}\n\n${article.rawMarkdown}`
+        saved = this.database.saveArticle({ ...article, rawMarkdown: next, source: 'manual', instruction: `应用标题「${title}」`, expectedVersionId: input.expectedVersionId })
+      } else if (article.currentVersionId !== input.expectedVersionId) {
+        throw new Error('文章已有新版本，请刷新后再应用摘要')
+      }
+      if (digest) {
+        const existing = this.database.workflow.getForm(article.id)
+        this.database.workflow.saveForm({
+          articleId: article.id,
+          layoutId: existing?.layoutId ?? '',
+          appId: existing?.appId ?? '',
+          coverAssetId: existing?.coverAssetId ?? '',
+          thumbMediaId: existing?.thumbMediaId ?? '',
+          author: existing?.author ?? '',
+          digest,
+          contentSourceUrl: existing?.contentSourceUrl ?? ''
+        })
+      }
+      return { article: saved, digestSaved: Boolean(digest) }
+    })
+  }
+
+  /** 采纳备选稿：校验归属与版本后合并为原文章的新版本，复制证据并标记候选已采纳 */
+  adoptCandidate(input: { articleId: string; candidateId: string; expectedVersionId: string; expectedCandidateVersionId: string }): Article {
+    this.database.workflow.assertSaved(input.articleId)
+    const original = this.database.getArticle(input.articleId)
+    const candidate = this.database.getArticle(input.candidateId)
+    if (!original || !candidate) throw new Error('原文章或候选已删除')
+    if (candidate.currentVersionId !== input.expectedCandidateVersionId) throw new Error('候选已有新版本，请重新比较后采纳')
+    if (!candidate.references.some(ref => ref.sourceType === 'article' && ref.sourceId === original.id)) throw new Error('该候选不属于原文章')
+    return this.database.atomic(() => {
+      const result = this.database.saveArticle({ ...original, rawMarkdown: candidate.rawMarkdown, providerId: candidate.providerId, model: candidate.model, source: 'revise', instruction: `采纳备选稿 ${candidate.id}`, expectedVersionId: input.expectedVersionId })
+      const evidence = this.database.workflow.getEvidence(candidate.currentVersionId)
+      if (evidence) this.database.workflow.saveEvidence(result.currentVersionId, evidence)
+      this.database.workflow.adoptReviewCandidate(candidate.id)
+      return result
+    })
   }
 }
 

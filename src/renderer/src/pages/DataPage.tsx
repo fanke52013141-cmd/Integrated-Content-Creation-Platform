@@ -88,6 +88,21 @@ export function DataPage({ showToast }: { showToast(toast: ToastState): void }):
     catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
     finally { setBusy(false) }
   }
+  const runRestore = async (bundleDir: string): Promise<boolean> => {
+    const first = await window.moliu.app.restoreBackup({ bundleDir })
+    if (first.needsConfirmation) {
+      const ok = await confirm({
+        title: '取消在途任务并恢复备份？',
+        message: first.message || '当前有任务正在运行，恢复备份将取消全部在途任务后再继续。',
+        danger: true,
+        confirmLabel: '取消任务并恢复'
+      })
+      if (!ok) return false
+      await window.moliu.app.restoreBackup({ bundleDir, confirmed: true })
+    }
+    reloadAfterRestore()
+    return true
+  }
   const portable = async (importing: boolean): Promise<void> => {
     setBusy(true)
     try {
@@ -95,7 +110,7 @@ export function DataPage({ showToast }: { showToast(toast: ToastState): void }):
         const selected = await window.moliu.app.selectPortableBackup()
         if (!selected) return
         if (await confirm({ title: '核对外部备份并恢复？', message: selected.summary + ' 当前数据将被替换，恢复前自动保留副本。', danger: true, confirmLabel: '恢复备份' })) {
-          await window.moliu.app.restoreBackup({ bundleDir: selected.bundleDir }); reloadAfterRestore()
+          await runRestore(selected.bundleDir)
         }
       } else { const result = await window.moliu.app.exportPortableBackup(); if (result.path) showToast({ type: 'success', message: `可携带备份已导出：${result.path}（不含密钥）` }) }
       await load()
@@ -109,7 +124,10 @@ export function DataPage({ showToast }: { showToast(toast: ToastState): void }):
   const restore = async (bundleDir: string): Promise<void> => {
     if (!(await confirm({ title: '恢复这份备份？', message: '当前数据会被备份内容替换（失败自动回退，恢复前保留副本）。请先保存正在编辑的正文。', danger: true, confirmLabel: '恢复备份' }))) return
     setBusy(true)
-    try { await window.moliu.app.restoreBackup({ bundleDir }); reloadAfterRestore() }
+    try {
+      const restored = await runRestore(bundleDir)
+      if (!restored) setBusy(false)
+    }
     catch (error) { showToast({ type: 'error', message: errorMessage(error) }); setBusy(false) }
   }
   const inspect = async (bundleDir: string): Promise<void> => {

@@ -287,7 +287,7 @@ function createMockBridge(): MoliuApi {
       importLayoutPreset: () => Promise.resolve(null),
       createBackup: (): Promise<{ path: string; checksum: string }> =>
         Promise.resolve({ path: '/demo/workspace/backups/moliu-backup-demo', checksum: 'demo' }),
-      restoreBackup: (): Promise<{ restoredImages: number }> => Promise.resolve({ restoredImages: 0 }),
+      restoreBackup: (): Promise<{ restoredImages: number; needsConfirmation?: boolean; message?: string }> => Promise.resolve({ restoredImages: 0 }),
       listBackups: (): Promise<string[]> => Promise.resolve(fixtures?.backups ?? []),
       inspectBackup: () => Promise.reject(new Error('演示模式无法检查本地备份')),
       exportPortableBackup: () => Promise.resolve({ path: null }),

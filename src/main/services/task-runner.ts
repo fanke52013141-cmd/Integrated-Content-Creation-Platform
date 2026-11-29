@@ -4,6 +4,7 @@ import { GENERATION_DOMAIN_LABELS, type GenerationDomain, type GenerationEvent }
 import type { AppDatabase } from '../database.js'
 import { writeMainLog } from '../main-log.js'
 import { generationOutcome } from './generation-outcome.js'
+import type { OperationGate } from './operation-gate.js'
 import {
   acquireGeneration,
   activeGenerationDomains,
@@ -52,34 +53,79 @@ export function currentTaskContext(): TaskContext | undefined {
  * 界面发起的任务与主进程直接发起的后台任务走同一条路径，共用锁、槽位、台账与事件。
  */
 export class TaskRunner {
+  private readonly runningTasks = new Set<Promise<unknown>>()
+  private readonly activeFailers = new Map<string, (error: unknown) => void>()
+
   constructor(
     private readonly database: AppDatabase,
-    private readonly broadcast: Broadcaster
+    private readonly broadcast: Broadcaster,
+    private readonly operationGate?: OperationGate
   ) {}
 
   async run<T>(spec: TaskRunSpec, task: (signal: AbortSignal, context: TaskContext) => Promise<T>): Promise<T> {
-    // 锁键冲突在这里立即抛出 GenerationConflictError；槽位已满时排队，排队中被取消抛 CancelledError。
-    // 两种情况都没有登记台账，也没有占用任何资源。
-    const lease = await acquireGeneration(spec)
-    const { taskId, domain } = lease
-    const context: TaskContext = { taskId, domain, origin: spec.origin ?? 'background', signal: lease.signal }
-    let registered = false
+    const execute = async (): Promise<T> => {
+      // 锁键冲突在这里立即抛出 GenerationConflictError；槽位已满时排队，排队中被取消抛 CancelledError。
+      // 两种情况都没有登记台账，也没有占用任何资源。
+      const lease = await acquireGeneration(spec)
+      const { taskId, domain } = lease
+      const context: TaskContext = { taskId, domain, origin: spec.origin ?? 'background', signal: lease.signal }
+      let registered = false
+      let externalFailed = false
+      let triggerExternalFailure!: (error: unknown) => void
+      const externalFailure = new Promise<never>((_resolve, reject) => { triggerExternalFailure = reject })
+      externalFailure.catch(() => undefined)
+      this.activeFailers.set(taskId, (error) => {
+        externalFailed = true
+        triggerExternalFailure(error)
+        cancelGenerationTask(taskId)
+      })
+      try {
+        this.database.beginGenerationTask({ id: taskId, domain, label: spec.label || GENERATION_DOMAIN_LABELS[domain] })
+        registered = true
+        this.emit({ id: taskId, domain, status: 'started', at: new Date().toISOString() })
+        const result = await Promise.race([
+          taskContextStore.run(context, () => task(lease.signal, context)),
+          externalFailure
+        ])
+        const outcome = generationOutcome(result, lease.signal.aborted)
+        this.database.workflow.saveTaskResults(taskId, outcome.articleId, outcome.resultIds)
+        this.database.finishGenerationTask(taskId, outcome.status, outcome.detail)
+        this.emit({ id: taskId, domain, status: outcome.status === 'failed' ? 'failed' : 'done', outcome: outcome.status, message: outcome.detail, at: new Date().toISOString() })
+        return result
+      } catch (error) {
+        if (registered) this.settleFailure(taskId, domain, error, !externalFailed && lease.signal.aborted)
+        throw error
+      } finally {
+        this.activeFailers.delete(taskId)
+        // 无论成功、失败、取消还是登记台账时就出错，锁与槽位都在这里释放（Req 7.8）
+        lease.release()
+      }
+    }
+
+    // 经 Operation_Gate 登记为非独占活动操作，使门闩能感知后台任务与界面任务，且在恢复期间阻止新任务开始（Req 14.1, 14.2）
+    const promise = this.operationGate
+      ? this.operationGate.run(execute, false, `task:${spec.domain}`)
+      : execute()
+    this.runningTasks.add(promise)
     try {
-      this.database.beginGenerationTask({ id: taskId, domain, label: spec.label || GENERATION_DOMAIN_LABELS[domain] })
-      registered = true
-      this.emit({ id: taskId, domain, status: 'started', at: new Date().toISOString() })
-      const result = await taskContextStore.run(context, () => task(lease.signal, context))
-      const outcome = generationOutcome(result, lease.signal.aborted)
-      this.database.workflow.saveTaskResults(taskId, outcome.articleId, outcome.resultIds)
-      this.database.finishGenerationTask(taskId, outcome.status, outcome.detail)
-      this.emit({ id: taskId, domain, status: outcome.status === 'failed' ? 'failed' : 'done', outcome: outcome.status, message: outcome.detail, at: new Date().toISOString() })
-      return result
-    } catch (error) {
-      if (registered) this.settleFailure(taskId, domain, error, lease.signal.aborted)
-      throw error
+      return await promise
     } finally {
-      // 无论成功、失败、取消还是登记台账时就出错，锁与槽位都在这里释放（Req 7.8）
-      lease.release()
+      this.runningTasks.delete(promise)
+    }
+  }
+
+  /** 将进程级漏网异常归属到正在运行的任务：标记为 failed 并释放锁与槽位（Req 17.3） */
+  failTask(taskId: string, error: unknown): boolean {
+    const failer = this.activeFailers.get(taskId)
+    if (!failer) return false
+    failer(error)
+    return true
+  }
+
+  /** 等待当前已进入 TaskRunner 的全部任务结束（无论成功、失败还是取消） */
+  async waitForIdle(): Promise<void> {
+    while (this.runningTasks.size > 0) {
+      await Promise.allSettled([...this.runningTasks])
     }
   }
 

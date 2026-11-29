@@ -19,7 +19,7 @@ import { callModelWithFallback } from '../gateway/stream-helper.js'
 import { extractTaggedBlock } from '../gateway/extract-block.js'
 import type { UnifiedRequest } from '../gateway/types.js'
 import type { PromptRegistry } from '../gateway/prompt-registry.js'
-import { GatewayError } from '../gateway/types.js'
+import { GatewayError, isCancelledError } from '../gateway/types.js'
 import type { MaterialSearchService } from './material-search-service.js'
 import { runControlledSkillLoop } from './skill-runner.js'
 
@@ -52,7 +52,7 @@ export class FrameworkGenerator {
 
     // 深度预研（借鉴 STORM 多视角提问）：整批候选共用一次搜索，失败不阻塞框架生成
     const researchResult = input.research !== false
-      ? await this.researchContext(topic, manualTopic)
+      ? await this.researchContext(topic, manualTopic, signal)
       : { xml: '', status: { status: 'disabled', count: 0, message: '本次生成已关闭深度预研' } satisfies FrameworkResearchStatus }
     const researchXml = researchResult.xml
 
@@ -90,7 +90,7 @@ export class FrameworkGenerator {
   }
 
   /** 抓取选题相关公开资料摘要作为预研上下文；失败时返回明确状态，不阻塞框架生成 */
-  private async researchContext(topic: Topic | null, manualTopic: string): Promise<{ xml: string; status: FrameworkResearchStatus }> {
+  private async researchContext(topic: Topic | null, manualTopic: string, signal?: AbortSignal): Promise<{ xml: string; status: FrameworkResearchStatus }> {
     if (!this.materialSearch) {
       return { xml: '', status: { status: 'skipped', count: 0, message: '未配置搜索模型，已跳过深度预研' } }
     }
@@ -99,7 +99,7 @@ export class FrameworkGenerator {
       return { xml: '', status: { status: 'skipped', count: 0, message: '没有可用于预研的选题主题' } }
     }
     try {
-      const result = await this.materialSearch.search({ type: 'web', query, count: 8 })
+      const result = await this.materialSearch.search({ type: 'web', query, count: 8 }, signal)
       const webResults = result.results.filter((item): item is import('../../shared/contracts.js').MaterialSearchWebResult => 'summary' in item)
       if (!webResults.length) {
         return { xml: '', status: { status: 'empty', count: 0, message: '预研搜索未返回可用资料，本次按原始选题生成' } }
@@ -112,6 +112,8 @@ export class FrameworkGenerator {
         status: { status: 'used', count: Math.min(webResults.length, 8), message: `已使用 ${Math.min(webResults.length, 8)} 条公开资料进行深度预研` }
       }
     } catch (error) {
+      // 取消不是预研失败：直接向上抛出，不再继续生成框架
+      if (signal?.aborted || isCancelledError(error)) throw error
       const message = error instanceof Error ? error.message.slice(0, 120) : '未知错误'
       return { xml: '', status: { status: 'failed', count: 0, message: `深度预研失败，已跳过：${message}` } }
     }

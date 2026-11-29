@@ -1244,7 +1244,7 @@ export interface MoliuApi {
     importLayoutPreset(): Promise<LayoutPresetPackage | null>
     /** 整库备份：数据库快照 + 图片目录 + 校验清单 */
     createBackup(input?: { targetDir?: string }): Promise<{ path: string; checksum: string }>
-    restoreBackup(input: { bundleDir: string }): Promise<{ restoredImages: number }>
+    restoreBackup(input: { bundleDir: string; confirmed?: boolean }): Promise<{ restoredImages: number; needsConfirmation?: boolean; message?: string }>
     listBackups(): Promise<string[]>
     inspectBackup(input: { bundleDir: string }): Promise<{ createdAt?: string; articles?: number; images: number; credentialsIncluded: boolean }>
     exportPortableBackup(): Promise<LocalFileResult>

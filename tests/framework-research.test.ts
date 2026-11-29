@@ -67,7 +67,7 @@ describe('框架生成深度预研', () => {
     const { generator, captured, templateId } = await setup(search)
     const result = await generator.generate({ ...baseInput, templateId, research: true })
     expect(result.failed).toEqual([])
-    expect(search.search).toHaveBeenCalledWith(expect.objectContaining({ type: 'web', count: 8 }))
+    expect(search.search).toHaveBeenCalledWith(expect.objectContaining({ type: 'web', count: 8 }), undefined)
     const userContent = String(captured[0]!.messages[1]!.content)
     expect(userContent).toContain('<预研资料>')
     expect(userContent).toContain('资料一')

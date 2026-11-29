@@ -2,7 +2,7 @@
 
 > **交接日期**：2026-11-28  
 > **当前基线**：批次 A / B / C / D 全部完成并通过全量回归  
-> **数据库版本**：`v6`（`v5` = `account_style_samples`，`v6` = `skill_profiles`）  
+> **数据库版本**：`v7`（`v5` = `account_style_samples`，`v6` = `skill_profiles`，`v7` = `app_settings` 一键生成前置改造）  
 > **自动化验证基线**：`npm run typecheck` PASS · `vitest` 65 文件 / 574 单测全绿 · `npm run build` PASS · `node scripts/smoke-workflow.mjs` PASS  
 > **下一阶段前提**：先按 [real-world-checklist.md](./real-world-checklist.md) 真机单号试跑若干篇文章，验证真实模型语感、多轮 Skill 效果、微信排版保真度与单篇成本后，再启动批次 E 与批次 F。
 
@@ -37,9 +37,9 @@
 ## 三、批次 E：任务级并发 + 账号级配方 + 确定性「一键生成」编排器
 
 > **目标**：从“单篇逐环手动点击”升级为“后台并发批量生产 + 关键审批闸门（HITL）集中人工拍板”，实现单人日产 1~3 篇乃至矩阵放量的提效。  
-> **预估工期**：3~4 天 · **数据库迁移**：`v7`
+> **预估工期**：3~4 天 · **数据库迁移**：`v8`
 
-### 1. 数据库迁移 `v7`（`src/main/db/migrations.ts`）
+### 1. 数据库迁移 `v8`（`src/main/db/migrations.ts`）
 
 新增三张表：
 
@@ -138,9 +138,9 @@ CREATE INDEX IF NOT EXISTS idx_pipeline_run_steps_run ON pipeline_run_steps(run_
 ## 四、批次 F：矩阵号多公众号通道 + 跨号防撞车
 
 > **目标**：解除当前 `publish_channels` 单例限制（`CHECK(id='wechat-official')`），让每个矩阵号绑定自己的公众号凭证并防推错号，同时在选题阶段自动规避矩阵号间同质化撞车。  
-> **预估工期**：2~3 天 · **数据库迁移**：`v8`
+> **预估工期**：2~3 天 · **数据库迁移**：`v9`
 
-### 1. 数据库迁移 `v8`（`src/main/db/migrations.ts`）
+### 1. 数据库迁移 `v9`（`src/main/db/migrations.ts`）
 
 - **重建 `publish_channels` 表**（SQLite 改 `CHECK` 约束需建新表 → 迁数据 → 删旧表 → 改名，务必在事务内执行并关闭/恢复外键检查）：
   - 移除 `CHECK(id='wechat-official')`，允许任意 UUID 或 `'wechat-official'`；
@@ -176,7 +176,7 @@ CREATE INDEX IF NOT EXISTS idx_pipeline_run_steps_run ON pipeline_run_steps(run_
 
 ### 5. 批次 F 验收标准
 - 新增 `tests/multi-wechat-channels.test.ts`：
-  1. 存量单通道旧库执行 `v8` 迁移后，原有 `wechat-official` 配置、加密密钥与历史 `publications` 零丢失；
+  1. 存量单通道旧库执行 `v9` 迁移后，原有 `wechat-official` 配置、加密密钥与历史 `publications` 零丢失；
   2. 多通道独立 `appId` / `encryptedSecret` / `tokenCache` / 验证状态互不串扰；
   3. 不同账号的文章自动路由到各自绑定的公众号通道；
   4. 跨矩阵号选题去重：A 号已写过的角度自动注入到 B 号选题上下文的 `<其他矩阵号已写角度>` 中。

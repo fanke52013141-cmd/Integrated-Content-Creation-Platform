@@ -16,11 +16,12 @@ import { HotspotFilter } from './services/hotspot-filter.js'
 import { HotspotService } from './services/hotspot-service.js'
 import { KuaishouCookieService } from './services/kuaishou-cookie-service.js'
 import { LayoutPlanService } from './services/layout-plan-service.js'
-import { disposeLayoutRenderChecker } from './services/layout-render-check.js'
+import { checkLayoutRendering, disposeLayoutRenderChecker } from './services/layout-render-check.js'
 import { MaterialSearchService } from './services/material-search-service.js'
 import { ModelRouteStore } from './services/model-route-store.js'
 import { ReviewService } from './services/review-service.js'
 import { TaskRunner, type Broadcaster } from './services/task-runner.js'
+import { OperationGate } from './services/operation-gate.js'
 import { TitleDigestService } from './services/title-digest-service.js'
 import { TopicGenerator } from './services/topic-generator.js'
 import { UrlMaterialService } from './services/url-material-service.js'
@@ -77,6 +78,7 @@ export interface AppContainer {
   gateway: ModelGateway
   prompts: PromptRegistry
   modelRoutes: ModelRouteStore
+  operationGate: OperationGate
   taskRunner: TaskRunner
   services: AppServices
   /** 是否仍有在途工作：运行或排队中的生成任务、配图子任务与配图队列作业、进行中的公众号操作 */
@@ -108,7 +110,7 @@ export function createAppContainer(options: AppContainerOptions): AppContainer {
     const articleGenerator = new ArticleGenerator(database, gateway, prompts)
     const visualAssets = new VisualAssetService(database, gateway, imagesDir)
     const visualStudio = new VisualStudioService(database, gateway, visualAssets, imagesDir)
-    const wechatPublishService = new WechatPublishService(database, keyStore, visualAssets, options.wechatApiBase || 'https://api.weixin.qq.com')
+    const wechatPublishService = new WechatPublishService(database, keyStore, visualAssets, options.wechatApiBase || 'https://api.weixin.qq.com', checkLayoutRendering)
     const services: AppServices = {
       accountGenerator: new AccountGenerator(gateway, prompts),
       embeddedHotService,
@@ -134,7 +136,8 @@ export function createAppContainer(options: AppContainerOptions): AppContainer {
       visualStudio,
       visualStudioQueue: new VisualStudioQueue(database, visualStudio, visualAssets, (event) => broadcast('generation:events', event))
     }
-    const taskRunner = new TaskRunner(database, broadcast)
+    const operationGate = new OperationGate()
+    const taskRunner = new TaskRunner(database, broadcast, operationGate)
     let disposed = false
     return {
       dataPath,
@@ -144,6 +147,7 @@ export function createAppContainer(options: AppContainerOptions): AppContainer {
       gateway,
       prompts,
       modelRoutes,
+      operationGate,
       taskRunner,
       services,
       hasActiveWork: () => taskRunner.hasActive() || wechatPublishService.busy,

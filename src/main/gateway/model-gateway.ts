@@ -4,8 +4,11 @@ import type { ImageQuality, ImageResolution } from '../../shared/contracts.js'
 import { dreaminaGenerateImage, dreaminaPollResult, dreaminaStatus, downloadReferenceImage } from './dreamina-cli.js'
 import { doubaoSearchErrorMessage, resolveSearchEndpoint } from '../services/material-search-service.js'
 import { extractTaggedBlock } from './extract-block.js'
-import { ProviderLimiter } from './provider-limiter.js'
-import { PROVIDER_CONCURRENCY_SETTING } from '../repositories/settings-catalog.js'
+import { ProviderLimiter, type LimiterCategory } from './provider-limiter.js'
+import { CircuitBreaker } from './circuit-breaker.js'
+import { UsageGuard } from './usage-guard.js'
+import { currentTaskContext } from '../services/task-runner.js'
+import { CIRCUIT_BREAKER_SETTING, PROVIDER_CONCURRENCY_SETTING, USAGE_LIMIT_SETTING } from '../repositories/settings-catalog.js'
 import {
   GatewayError,
   isCancelledError,
@@ -98,6 +101,10 @@ export interface ChatStreamOptions extends ChatOptions {
 export class ModelGateway {
   /** 按供应商限制同时在途请求数（Req 9.1/9.2）；上限实时读取 Settings_Store，读取失败回退默认值 */
   private readonly limiter: ProviderLimiter
+  /** 供应商熔断（Req 11）：在限流之前拦截，按调用结果累计 */
+  private readonly breaker: CircuitBreaker
+  /** 用量上限（Req 10）：默认关闭；后台任务超限在出站最前拒绝 */
+  readonly usageGuard: UsageGuard
 
   constructor(
     private readonly database: AppDatabase,
@@ -107,6 +114,24 @@ export class ModelGateway {
       const limits = this.database.settings?.read(PROVIDER_CONCURRENCY_SETTING)
       return limits ? limits[category] : Number.NaN
     })
+    this.usageGuard = new UsageGuard(this.database, () => this.database.settings?.read(USAGE_LIMIT_SETTING) ?? USAGE_LIMIT_SETTING.fallback)
+    this.breaker = new CircuitBreaker(() => this.database.settings?.read(CIRCUIT_BREAKER_SETTING) ?? CIRCUIT_BREAKER_SETTING.fallback)
+  }
+
+  /** 出站统一入口：熔断 guard → 限流排队 → 执行，并按结果更新熔断状态 */
+  private async executeOutbound<T>(providerId: string, category: LimiterCategory, run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const task = currentTaskContext()
+    this.usageGuard.precheck({ taskId: task?.taskId, origin: task?.origin })
+    this.breaker.guard(providerId)
+    try {
+      const result = await this.limiter.run(providerId, category, run, signal)
+      this.breaker.onResult(providerId, true)
+      return result
+    } catch (error) {
+      const kind = error instanceof GatewayError ? error.kind : undefined
+      this.breaker.onResult(providerId, false, kind)
+      throw error
+    }
   }
 
   /**
@@ -288,7 +313,8 @@ export class ModelGateway {
   }
 
   async chat(request: UnifiedRequest, options?: ChatOptions): Promise<UnifiedResponse> {
-    return this.limiter.run(request.providerId, 'text', () => this.chatDirect(request, options), options?.signal)
+    options = withRequestSignal(request, options)
+    return this.executeOutbound(request.providerId, 'text', () => this.chatDirect(request, options), options?.signal)
   }
 
   private async chatDirect(request: UnifiedRequest, options?: ChatOptions): Promise<UnifiedResponse> {
@@ -392,7 +418,8 @@ export class ModelGateway {
     onDelta: (delta: string) => void,
     options?: ChatStreamOptions
   ): Promise<UnifiedResponse> {
-    return this.limiter.run(request.providerId, 'text', () => this.chatStreamDirect(request, onDelta, options), options?.signal)
+    options = withRequestSignal(request, options)
+    return this.executeOutbound(request.providerId, 'text', () => this.chatStreamDirect(request, onDelta, options), options?.signal)
   }
 
   private async chatStreamDirect(
@@ -500,7 +527,7 @@ export class ModelGateway {
    * 所以像素尺寸在这里一律换算成最简比例，真正需要精确像素时由调用层本地缩放。
    */
   generateImage(input: Parameters<ModelGateway['generateImageDirect']>[0]): ReturnType<ModelGateway['generateImageDirect']> {
-    return this.limiter.run(input.providerId, 'image', () => this.generateImageDirect(input), input.signal)
+    return this.executeOutbound(input.providerId, 'image', () => this.generateImageDirect(input), input.signal)
   }
 
   private async generateImageDirect(input: {
@@ -721,7 +748,7 @@ export class ModelGateway {
    * 只支持公网图片 URL（供应商服务端需要能取到图），本地文件必须先换成 URL。
    */
   editImage(input: Parameters<ModelGateway['editImageDirect']>[0]): ReturnType<ModelGateway['editImageDirect']> {
-    return this.limiter.run(input.providerId, 'image', () => this.editImageDirect(input), input.signal)
+    return this.executeOutbound(input.providerId, 'image', () => this.editImageDirect(input), input.signal)
   }
 
   private async editImageDirect(input: {
@@ -894,7 +921,7 @@ export class ModelGateway {
    * 完成的直接返回图片数据，由调用层落成资产。
    */
   resumeImageTask(input: Parameters<ModelGateway['resumeImageTaskDirect']>[0]): ReturnType<ModelGateway['resumeImageTaskDirect']> {
-    return this.limiter.run(input.providerId, 'image', () => this.resumeImageTaskDirect(input), input.signal)
+    return this.executeOutbound(input.providerId, 'image', () => this.resumeImageTaskDirect(input), input.signal)
   }
 
   private async resumeImageTaskDirect(input: {
@@ -1582,4 +1609,12 @@ function parseSseLine(line: string): OpenAiStreamChunk | null {
   } catch {
     return null
   }
+}
+
+/** 请求自带的取消信号与调用选项里的信号合并：任一触发即取消，保证 UnifiedRequest.signal 全程生效 */
+function withRequestSignal<T extends ChatOptions>(request: UnifiedRequest, options: T | undefined): T | undefined {
+  if (!request.signal) return options
+  if (!options?.signal) return { ...(options ?? {}), signal: request.signal } as T
+  if (options.signal === request.signal) return options
+  return { ...options, signal: AbortSignal.any([options.signal, request.signal]) }
 }

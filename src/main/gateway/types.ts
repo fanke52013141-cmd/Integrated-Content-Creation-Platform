@@ -8,6 +8,8 @@ export type GatewayErrorKind =
   | 'ProviderConfigError'
   | 'ConflictError'
   | 'CancelledError'
+  | 'CircuitOpenError'
+  | 'UsageLimitError'
 
 export class GatewayError extends Error {
   /** 供应商通过 Retry-After 要求的等待时长（毫秒）；只有限流与服务不可用错误可能携带 */

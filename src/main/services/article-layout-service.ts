@@ -147,6 +147,7 @@ export class ArticleLayoutService {
   }
 
   create(input: CreateArticleLayoutInput) {
+    if (input.themeId && input.themeId !== 'custom' && !listLayoutThemes().some((theme) => theme.id === input.themeId)) throw new Error('排版主题不存在')
     const article = this.database.getArticle(input.articleId)
     if (!article) throw new Error('文章不存在')
     this.database.workflow.assertSaved(input.articleId)

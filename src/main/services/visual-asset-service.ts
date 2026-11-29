@@ -118,6 +118,78 @@ export class VisualAssetService {
   }
 
   /**
+   * 按方案批量补齐未出图的插图与封面（封面 → 文内 → 发布），已有图片的槽位自动跳过，
+   * 默认 2 路并发（生图以网络等待为主）。单张失败不影响其它张；取消即停止后续并返回已完成部分。
+   * 补齐后若发布表单尚未选定有效封面，则选定本方案的封面资产。
+   */
+  async generatePackImages(input: {
+    packId: string
+    providerId: string
+    model: string
+    quality?: GenerateVisualAssetInput['quality']
+    resolution?: GenerateVisualAssetInput['resolution']
+    background?: GenerateVisualAssetInput['background']
+    concurrency?: number
+    signal?: AbortSignal
+  }): Promise<{ generated: number; skipped: number; failed: string[]; cancelled: boolean; coverAssetId?: string }> {
+    const pack = this.database.listVisualPacks().find((item) => item.id === input.packId)
+    if (!pack) throw new Error('配图方案不存在，请先创建手动配图或生成方案')
+    const slots = [
+      { kind: 'cover' as const, slot: 0, prompt: pack.cover.prompt, ratio: '21:9' },
+      ...pack.inlineImages.map((item, index) => ({ kind: 'inline' as const, slot: index, prompt: item.prompt, ratio: item.ratio })),
+      ...pack.releaseImages.map((item, index) => ({ kind: 'release' as const, slot: index, prompt: item.prompt, ratio: item.ratio }))
+    ].filter((item) => item.prompt.trim())
+    const existing = new Set(this.database.listVisualAssets(pack.id).map((asset) => `${asset.kind}:${asset.slot}`))
+    const todo = slots.filter((item) => !existing.has(`${item.kind}:${item.slot}`))
+    const result = { generated: 0, skipped: slots.length - todo.length, failed: [] as string[], cancelled: false, coverAssetId: undefined as string | undefined }
+    const queue = [...todo]
+    const label = (kind: VisualAssetKind) => (kind === 'cover' ? '封面' : kind === 'inline' ? '文内图' : '发布图')
+    const worker = async (): Promise<void> => {
+      for (;;) {
+        if (input.signal?.aborted || result.cancelled) { result.cancelled = true; return }
+        const item = queue.shift()
+        if (!item) return
+        try {
+          await this.generate({
+            packId: pack.id, kind: item.kind, slot: item.slot, prompt: item.prompt,
+            providerId: input.providerId, model: input.model,
+            ratio: item.ratio || (item.kind === 'cover' ? '21:9' : '1:1'),
+            quality: input.quality ?? 'low',
+            resolution: input.resolution ?? '1k',
+            background: input.background
+          }, input.signal)
+          result.generated += 1
+        } catch (error) {
+          if (isCancelledError(error) || input.signal?.aborted) { result.cancelled = true; return }
+          result.failed.push(`第 ${item.slot + 1} 张${label(item.kind)}：${(error instanceof Error ? error.message : String(error)).slice(0, 60)}`)
+        }
+      }
+    }
+    const limit = Math.max(1, Math.min(4, Math.floor(input.concurrency ?? 2)))
+    await Promise.all(Array.from({ length: Math.min(limit, queue.length) }, () => worker()))
+
+    const assets = this.database.listVisualAssets(pack.id)
+    const cover = assets.filter((asset) => asset.kind === 'cover').sort((a, b) => a.slot - b.slot)[0]
+    if (cover) {
+      const form = this.database.workflow.getForm(pack.articleId)
+      const selectedValid = Boolean(form?.coverAssetId && this.database.getVisualAsset(form.coverAssetId))
+      if (!selectedValid) {
+        this.database.workflow.saveForm({
+          articleId: pack.articleId,
+          layoutId: form?.layoutId ?? '',
+          appId: form?.appId ?? '',
+          coverAssetId: cover.id,
+          thumbMediaId: form?.thumbMediaId ?? '',
+          author: form?.author ?? '',
+          digest: form?.digest ?? '',
+          contentSourceUrl: form?.contentSourceUrl ?? ''
+        })
+      }
+      result.coverAssetId = (form?.coverAssetId && selectedValid ? form.coverAssetId : cover.id)
+    }
+    return result
+  }
+  /**
    * 参考图编辑：把公网图片 URL 与修改提示词交给 /images/edits，
    * 结果与普通生成一样落成本地资产（并记录远端 URL，便于继续改图）。
    */
