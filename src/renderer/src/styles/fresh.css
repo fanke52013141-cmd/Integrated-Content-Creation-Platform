@@ -488,3 +488,7 @@
   background: #fff;
 }
 .framework-wall > .large-empty > svg { color: #00a96c; }
+.framework-composer header h3, .framework-wall > header h3 { display: flex; align-items: center; gap: 9px; }
+.framework-heading-icon { display: grid; width: 36px; height: 36px; flex: 0 0 36px; place-items: center; border-radius: 50%; color: #00a46c; background: #e1f9eb; }
+.framework-wall > header h3 small { color: #267bee; }
+.framework-cards .framework-card { border-color: #dceeee; border-radius: 14px; box-shadow: 0 5px 15px rgba(38, 134, 119, .06); }
