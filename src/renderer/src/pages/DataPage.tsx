@@ -257,13 +257,13 @@ export function DataPage({ showToast }: { showToast(toast: ToastState): void }):
         )}
       </section>
       <section className="panel data-history">
-        <header className="data-section-heading"><div><h3>本地备份</h3></div><span className="badge neutral">{bundles.length} 份</span></header>
-        {bundles.length ? <div className="data-backup-list">{bundles.map(bundle => <article key={bundle} className="data-backup-row"><span className="data-file-icon"><DatabaseBackup size={20} /></span><div><strong>{bundle.split(/[\\/]/).pop()}</strong><small>本地备份{inspection?.bundle === bundle && <span role="status"> · {inspection.message}</span>}</small></div><button className="button ghost compact" disabled={busy} onClick={() => void inspect(bundle)}>检查</button><button className="button secondary compact" disabled={busy} onClick={() => void restore(bundle)}><RotateCcw size={16} />恢复</button></article>)}</div> : <div className="data-empty"><DatabaseBackup size={32} /><h3>还没有备份</h3><button className="button secondary" disabled={busy} onClick={() => void backup()}>创建第一份备份</button></div>}
+        <header className="data-section-heading"><div><h3><DatabaseBackup size={18} />本地备份</h3></div><span className="badge neutral">{bundles.length} 份</span></header>
+        {bundles.length ? <div className="data-backup-list">{bundles.map(bundle => <article key={bundle} className="data-backup-row"><span className="data-file-icon"><DatabaseBackup size={20} /></span><div><strong>{bundle.split(/[\\/]/).pop()}</strong>{inspection?.bundle === bundle && <small role="status">{inspection.message}</small>}</div><button className="button ghost compact" disabled={busy} onClick={() => void inspect(bundle)}>检查</button><button className="button secondary compact" disabled={busy} onClick={() => void restore(bundle)}><RotateCcw size={16} />恢复</button></article>)}</div> : <div className="data-empty"><DatabaseBackup size={32} /><h3>还没有备份</h3><button className="button secondary" disabled={busy} onClick={() => void backup()}>创建第一份备份</button></div>}
       </section>
       <aside className="data-sidebar">
         <section className="panel data-storage"><h3><HardDrive size={20} />本地存储</h3><code>{path || '正在读取…'}</code></section>
         <section className="panel data-transfer"><h3><FolderArchive size={20} />备份迁移</h3><button className="button secondary" disabled={busy} onClick={() => void portable(false)}><Download size={16} />导出到外部目录</button><small>导出文件不包含密钥。</small><div className="data-transfer-divider" /><button className="button secondary" disabled={busy} onClick={() => void portable(true)}><FolderArchive size={16} />选择外部备份并核对</button></section>
-        <p className="data-note">备份包含 AI 服务与公众号配置等全部数据，请妥善保存。</p>
+        <p className="data-note">本地备份可能包含加密凭证，请妥善保存。</p>
       </aside>
     </div>
     {ConfirmPortal}
