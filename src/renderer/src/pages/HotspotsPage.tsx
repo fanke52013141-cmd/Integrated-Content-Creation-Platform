@@ -638,15 +638,6 @@ export function HotspotsPage({
                 ? '热点收藏'
                 : '智能筛选'}
           </h1>
-          {view === 'wall' && (
-            <p className="hotspot-hero-meta micro-copy">
-              <span><Flame size={16} />显示 {visibleSources.length} / {sources.length || '—'} 个平台</span>
-              <span className="success"><CheckCircle2 size={16} />{readyCount} 个已加载</span>
-              <span><BookmarkCheck size={16} />{favorites.length} 条已收藏</span>
-              {errorCount > 0 && <span className="warning"><AlertTriangle size={16} />{errorCount} 个暂不可用</span>}
-              {refreshingAll && <span><LoaderCircle size={16} className="spin" />后台分批加载中</span>}
-            </p>
-          )}
         </div>
         <div className="hotspot-hero-actions">
           {view === 'wall' && (
@@ -690,6 +681,16 @@ export function HotspotsPage({
           )}
         </div>
       </section>
+
+      {view === 'wall' && (
+        <div className="hotspot-summary" aria-label="热点概览">
+          <div><Flame size={20} /><span>显示平台<strong>{visibleSources.length} / {sources.length || '—'}</strong></span></div>
+          <div><CheckCircle2 size={20} /><span>已加载<strong>{readyCount}</strong></span></div>
+          <div><BookmarkCheck size={20} /><span>已收藏<strong>{favorites.length}</strong></span></div>
+          <div><AlertTriangle size={20} /><span>暂不可用<strong>{errorCount}</strong></span></div>
+          {refreshingAll && <span className="micro-copy"><LoaderCircle size={16} className="spin" />后台分批加载中</span>}
+        </div>
+      )}
 
       <div className="hotspot-view-tabs" role="tablist" aria-label="热点视图">
         <button role="tab" aria-selected={view === 'wall'} onClick={() => setView('wall')}>实时热榜</button>

@@ -281,3 +281,24 @@
   background: #f8fdfb;
 }
 .visuals-page .studio-stages button { border-radius: 10px; }
+.hotspot-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #dfeef0;
+  border-radius: 16px;
+  background: white;
+  box-shadow: 0 7px 20px rgba(48, 133, 122, .07);
+}
+.hotspot-summary > div {
+  display: flex; align-items: center; gap: 12px; min-width: 0;
+  padding: 14px; border-radius: 12px; background: #effaf5; color: #009b65;
+}
+.hotspot-summary > div:nth-child(2) { background: #eff6ff; color: #2789e9; }
+.hotspot-summary > div:nth-child(3) { background: #fff8ee; color: #dd8500; }
+.hotspot-summary > div:nth-child(4) { background: #f4f1ff; color: #8066dc; }
+.hotspot-summary > div > span { display: grid; gap: 4px; color: #536578; font-size: 12px; }
+.hotspot-summary strong { color: #13233b; font-size: 19px; }
+.hotspot-summary > .micro-copy { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
+@media (max-width: 1100px) { .hotspot-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

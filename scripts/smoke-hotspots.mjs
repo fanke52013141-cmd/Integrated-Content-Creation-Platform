@@ -98,7 +98,7 @@ try {
     throw new Error(`平台顺序或显隐未按拖拽结果保存：期望 ${expectedOrder.slice(0, 3).map((row) => `${row.id}${row.hidden ? '·隐藏' : ''}`).join(' | ')}，实际 ${observed.order}`)
   }
 
-  await window.locator('.hotspot-source-rail').getByRole('button', { name: '知乎', exact: true }).click()
+  await window.locator('.hotspot-source-rail').getByRole('button', { name: /^知乎/ }).click()
   await window.locator('.hotspot-feed > ol').waitFor({ timeout: 90_000 })
   const readyCount = await window.locator('.hotspot-feed > ol').count()
   if (!readyCount) throw new Error('No embedded hotspot source loaded successfully')
