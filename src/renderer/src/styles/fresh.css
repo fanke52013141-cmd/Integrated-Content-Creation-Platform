@@ -222,6 +222,27 @@
   vertical-align: -4px; border-radius: 8px; background: linear-gradient(#60dfa1, #00a26a);
 }
 .hotspots-page .hotspot-hero-actions { position: relative; z-index: 1; }
+.hotspots-page .hotspot-radar-layout {
+  gap: 14px;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.hotspots-page .hotspot-source-rail,
+.hotspots-page .hotspot-feed,
+.hotspots-page .hotspot-insight-rail {
+  min-width: 0;
+  border: 1px solid #dceeee;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .94);
+  box-shadow: 0 8px 22px rgba(38, 134, 119, .07);
+}
+.hotspots-page .hotspot-insight-rail { align-self: start; }
+.hotspots-page .hot-item-list > li { border-radius: 8px; }
+.hotspots-page .hot-item-list > li:nth-child(1) { background: #fff9ef; }
+.hotspots-page .hot-item-list > li:nth-child(2) { background: #f4f7fb; }
+.hotspots-page .hot-item-list > li:nth-child(3) { background: #f1faf6; }
 .page:not(.home-page):not(.materials-page) .page-intro,
 .hotspots-page .hotspot-hero {
   background-image: url('../assets/notebook-illustration.png'),
