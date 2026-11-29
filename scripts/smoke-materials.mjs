@@ -99,13 +99,26 @@ try {
   await window.locator('.image-material-result').getByRole('button', { name: '已入库' }).first().waitFor()
   await capture(window, { path: resolve(artifactDir, 'material-search.png'), fullPage: false, animations: 'disabled' })
 
+  // 人为延迟弹窗的自动聚焦，模拟用户先切换到另一个字段的竞态。
+  await window.evaluate(() => {
+    window.__auditOriginalRaf = window.requestAnimationFrame
+    window.requestAnimationFrame = callback => window.setTimeout(() => callback(performance.now()), 150)
+  })
   await window.getByRole('button', { name: '导入文字 / 研究报告' }).click()
   const dialog = window.locator('.manual-material-dialog')
   await dialog.getByLabel('标题').fill('访谈摘录')
   await dialog.getByLabel('摘要 / 摘录').fill('创作者应该先定义问题，再让 AI 帮助整理材料。')
+  await window.waitForTimeout(250)
+  const activeField = await window.evaluate(() => document.activeElement?.getAttribute('name'))
+  await window.evaluate(() => { window.requestAnimationFrame = window.__auditOriginalRaf; delete window.__auditOriginalRaf })
+  if (activeField !== 'summary') throw new Error(`弹窗自动聚焦抢走了用户焦点：${activeField}`)
   await dialog.getByLabel('来源说明（可选）').fill('个人访谈整理')
   await dialog.getByRole('button', { name: '加入素材库' }).click()
-  await window.getByText('文字素材已加入可复用集合').waitFor()
+  try { await dialog.waitFor({ state: 'hidden', timeout: 30_000 }) }
+  catch (error) {
+    const state = await dialog.evaluate(el => ({ text: el.innerText, values: [...el.querySelectorAll('input,textarea')].map(input => ({ name: input.name, value: input.value })) })).catch(() => null)
+    throw new Error(`文字素材未保存：${JSON.stringify(state)}`, { cause: error })
+  }
   await window.getByRole('button', { name: /我的素材/ }).click()
   await window.getByText('访谈摘录').waitFor()
   await capture(window, { path: resolve(artifactDir, 'material-collection.png'), fullPage: false, animations: 'disabled' })

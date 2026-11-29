@@ -85,6 +85,8 @@ export function ModalBase({
     syncModalStack()
     const frame = requestAnimationFrame(() => {
       if (modalStack.at(-1) !== dialog) return
+      // 用户可能已在下一帧之前点选或输入到另一个字段；不要抢回焦点。
+      if (document.activeElement !== dialog && dialog.contains(document.activeElement)) return
       const candidates = focusableElements(dialog)
       const preferred = candidates.find(element => element.hasAttribute('data-autofocus')) ??
         candidates.find(element => element.matches('input, textarea, select, [contenteditable="true"]')) ??
