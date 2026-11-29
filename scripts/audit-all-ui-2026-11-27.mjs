@@ -58,7 +58,13 @@ async function metrics(kind, route, name) {
       }
       return { left, top, right, bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top) }
     }
-    const visible = (el) => { const s = getComputedStyle(el), r = clippedRect(el); return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0 && r.width > 0 && r.height > 0 }
+    const visible = (el) => {
+      for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+        if (parent.tagName === 'DETAILS' && !parent.open && !parent.querySelector(':scope > summary')?.contains(el)) return false
+      }
+      const s = getComputedStyle(el), r = clippedRect(el)
+      return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0 && r.width > 0 && r.height > 0
+    }
     const horizontalOverflow = document.documentElement.scrollWidth - document.documentElement.clientWidth
     const popovers = [...document.querySelectorAll('.select-popover')].filter(visible).map((el) => {
       const r = rect(el), s = getComputedStyle(el)

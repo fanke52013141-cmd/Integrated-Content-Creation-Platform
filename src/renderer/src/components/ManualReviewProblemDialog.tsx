@@ -51,13 +51,13 @@ export function ManualReviewProblemDialog({ taskId, onClose, onSaved, showToast 
           <label className="field"><span>严重度</span>
             <Select ariaLabel="严重度" value={severity} onChange={(value) => setSeverity(value as ReviewSeverity)} options={[{value:'high',label:'高'},{value:'medium',label:'中'},{value:'low',label:'低'}]} />
           </label>
-          <label className="field"><span>问题</span><textarea data-autofocus name="manualReviewIssue" autoComplete="off" rows={3} value={issue} maxLength={5000} onChange={(event) => setIssue(event.target.value)} placeholder="具体哪里有问题、读者会怎么误解…" /></label>
-          <label className="field"><span>建议（可选）</span><textarea name="manualReviewSuggestion" autoComplete="off" rows={3} value={suggestion} maxLength={5000} onChange={(event) => setSuggestion(event.target.value)} placeholder="希望怎么改；留空时使用通用建议" /></label>
+          <label className="field"><span>问题</span><textarea data-autofocus name="manualReviewIssue" autoComplete="off" rows={3} value={issue} maxLength={5000} onChange={(event) => setIssue(event.target.value)} placeholder="输入问题" /></label>
+          <label className="field"><span>建议（可选）</span><textarea name="manualReviewSuggestion" autoComplete="off" rows={3} value={suggestion} maxLength={5000} onChange={(event) => setSuggestion(event.target.value)} placeholder="留空使用通用建议" /></label>
         </div>
         {error && <p className="inline-alert" role="alert">{error}</p>}
       </div>
       <footer>
-        <span className="micro-copy">保存后不会自动采纳，可在结果里勾选。</span>
+        <span className="micro-copy">需在结果中勾选</span>
         <div>
           <button className="button secondary" onClick={onClose} disabled={busy}>取消</button>
           <button className="button primary" onClick={() => void save()} disabled={busy}>

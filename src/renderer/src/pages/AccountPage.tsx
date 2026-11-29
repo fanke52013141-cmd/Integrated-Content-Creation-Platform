@@ -763,7 +763,7 @@ function AccountEditor({
 
       {locked && (
         <NextStepBar
-          text="账号定位已锁定，可以开始寻找内容方向"
+          text="账号已锁定"
           actionLabel="下一步：找热点"
           icon={<Flame size={16} />}
           onAction={() => onNavigate('hotspots')}
