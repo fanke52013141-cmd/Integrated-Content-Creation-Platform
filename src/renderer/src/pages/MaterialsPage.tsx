@@ -261,6 +261,7 @@ export function MaterialsPage({
       <section className="page-intro materials-intro">
         <div>
           {returnTo && <button className="button ghost compact" onClick={() => onNavigate(returnTo as RouteId)}><ArrowLeft size={16} />返回上一步</button>}
+          <span className="page-title-icon" aria-hidden="true"><LibraryBig size={24} /></span>
           <h2>素材库</h2>
         </div>
         <div className="page-intro-actions">

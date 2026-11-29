@@ -125,6 +125,7 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
     <div className="page prompts-page">
       <section className="page-intro">
         <div>
+          <span className="page-title-icon" aria-hidden="true"><Braces size={24} /></span>
           <h1>提示词 <SourceBadge source={selected?.importSource} /></h1>
         </div>
         <div className="page-intro-actions">

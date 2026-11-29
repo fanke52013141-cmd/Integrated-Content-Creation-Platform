@@ -585,6 +585,7 @@ export function ProvidersPage({
     <div className="page providers-page">
       <section className="page-intro">
         <div>
+          <span className="page-title-icon" aria-hidden="true"><KeyRound size={24} /></span>
           <h1>AI 服务</h1>
         </div>
         <div className="page-intro-actions">

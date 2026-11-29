@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ChevronRight, FileText, Flame, FolderOpen, Image, Layers, LayoutDashboard, Palette, PenLine, Send, Sparkles, UserRound } from 'lucide-react'
+import { ChevronRight, FileText, Flame, FolderOpen, Image, KeyRound, Layers, LayoutDashboard, Palette, PenLine, Send, Sparkles, UserRound } from 'lucide-react'
 import type { RouteId } from './Layout'
 import { PipelineSteps } from './PipelineSteps'
 
@@ -26,7 +26,8 @@ export function PageHeader({ route, showPipeline = false, title, actions, onNavi
   const icons: Record<string, typeof PenLine> = {
     创作台: PenLine, 账号定位: UserRound, 热点洞察: Flame, 选题生成: Sparkles,
     内容框架: Layers, 文章创作: PenLine, 内容评审: FileText, 智能配图: Image,
-    文章排版: Palette, 发布管理: Send, 素材库: FolderOpen, 数据与备份: LayoutDashboard
+    文章排版: Palette, 发布管理: Send, 素材库: FolderOpen, 数据与备份: LayoutDashboard,
+    平台授权: KeyRound
   }
   const Icon = icons[title]
   return (

@@ -302,3 +302,30 @@
 .hotspot-summary strong { color: #13233b; font-size: 19px; }
 .hotspot-summary > .micro-copy { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
 @media (max-width: 1100px) { .hotspot-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.topics-page .topic-generation-layout { counter-reset: topic-step; }
+.topics-page .topic-generation-main > .field,
+.topics-page .topic-generation-main > .topic-favorites-picker,
+.topics-page .topic-generation-settings > .field,
+.topics-page .topic-template-summary {
+  counter-increment: topic-step;
+  position: relative;
+  margin-left: 30px;
+}
+.topics-page .topic-generation-main > .field::before,
+.topics-page .topic-generation-main > .topic-favorites-picker::before,
+.topics-page .topic-generation-settings > .field::before,
+.topics-page .topic-template-summary::before {
+  content: counter(topic-step);
+  position: absolute;
+  left: -30px;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #d9f8e6;
+  color: #008f60;
+  font-weight: 700;
+  font-size: 12px;
+}
