@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  AlertTriangle, ArrowRight, Clock3, Flame, Gauge, Image, Import, Layers,
+  AlertTriangle, ArrowRight, Clock3, Database, Flame, Gauge, Image, Import, Layers,
   ListChecks, Newspaper, PenLine, Send, Sparkles
 } from 'lucide-react'
 import type { AccountProfileSummary, ArticleSummary, GenerationTask, ProviderSummary } from '../../../shared/contracts'
@@ -133,7 +133,7 @@ export function HomePage({ accounts, providers, onNavigate, onShowTasks, showToa
           </section>
 
           <section className="home-start">
-            <header><h3>开始新的创作</h3></header>
+            <header><h3><Sparkles size={18} />开始新的创作</h3></header>
             <div className="home-entry-bar" role="group" aria-label="新建内容">
               {entryPoints.map((entry) => {
                 const Icon = entry.icon
@@ -186,7 +186,7 @@ export function HomePage({ accounts, providers, onNavigate, onShowTasks, showToa
             </>}
           </ul>
         </section>
-        <section className="home-note"><h3>数据备份</h3><p className="micro-copy">{backupError ? '备份列表暂时无法读取。' : !backupPaths ? '正在读取备份记录…' : latestBackup ? `最近本地备份：${formatDate(latestBackup.toISOString())}${Date.now() - latestBackup.getTime() > 7 * 86400000 ? '，建议更新备份。' : ''}` : backupPaths.length ? '已有本地备份' : '暂无本地备份'}</p><button className="button ghost compact" onClick={() => onNavigate('data')}>查看备份</button></section>
+        <section className="home-note"><h3><Database size={18} />数据备份</h3><p className="micro-copy">{backupError ? '备份列表暂时无法读取。' : !backupPaths ? '正在读取备份记录…' : latestBackup ? `最近本地备份：${formatDate(latestBackup.toISOString())}${Date.now() - latestBackup.getTime() > 7 * 86400000 ? '，建议更新备份。' : ''}` : backupPaths.length ? '已有本地备份' : '暂无本地备份'}</p><button className="button ghost compact" onClick={() => onNavigate('data')}>查看备份</button></section>
       </aside>
       </div>
     </div>

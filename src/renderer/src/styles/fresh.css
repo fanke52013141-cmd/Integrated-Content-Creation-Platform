@@ -45,6 +45,7 @@
 .home-entry-chip:nth-child(4n+3) { background: #f1efff; }
 .home-entry-chip:nth-child(4n+4) { background: #fff5e9; }
 .home-entry-chip > svg:first-child, .home-studio-grid h3 svg { color: var(--primary); }
+.home-start h3, .home-work-board h3, .home-note h3 { display: flex; align-items: center; gap: 9px; }
 .modal { border-radius: 18px; border: 1px solid #dcefeb; box-shadow: 0 20px 60px rgba(30, 84, 85, .2); }
 .modal-scroll-frame[role="dialog"] > header { background: linear-gradient(110deg, #f2fcf7, #f4fafc); }
 .empty-state-icon { color: var(--primary); background: #def7eb; }
