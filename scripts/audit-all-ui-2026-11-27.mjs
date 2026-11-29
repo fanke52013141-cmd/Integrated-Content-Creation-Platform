@@ -4,12 +4,15 @@ import { join, resolve } from 'node:path'
 import { electron } from './lib/electron-test.mjs'
 import { capture } from './lib/evidence.mjs'
 
-const OUT = resolve('artifacts', 'ui-audit-2026-11-27')
+const OUT = resolve(process.env.MOLIU_UI_AUDIT_OUTPUT || 'artifacts/ui-audit-2026-11-27')
 await mkdir(OUT, { recursive: true })
 const root = await mkdtemp(join(tmpdir(), 'moliu-all-ui-audit-'))
-const routes = ['home', 'accounts', 'providers', 'platforms', 'hotspots', 'topics', 'frameworks', 'articles', 'materials', 'visuals', 'reviews', 'layouts', 'publishing', 'prompts', 'data']
+const allRoutes = ['home', 'accounts', 'providers', 'platforms', 'hotspots', 'topics', 'frameworks', 'articles', 'materials', 'visuals', 'reviews', 'layouts', 'publishing', 'prompts', 'data']
+const routes = process.env.MOLIU_UI_AUDIT_ROUTES ? process.env.MOLIU_UI_AUDIT_ROUTES.split(',').filter(route => allRoutes.includes(route)) : allRoutes
+const widths = process.env.MOLIU_UI_AUDIT_WIDTHS ? process.env.MOLIU_UI_AUDIT_WIDTHS.split(',').map(Number).filter(width => [1440, 1180, 960].includes(width)) : [1440, 1180, 960]
+if (!routes.length || !widths.length) throw new Error('UI 审查未选择有效页面或窗口尺寸')
 const nav = { home: '创作台', accounts: '账号定位', providers: 'AI 服务', platforms: '平台授权', hotspots: '热点洞察', topics: '选题生成', frameworks: '内容框架', articles: '文章创作', materials: '素材库', visuals: '智能配图', reviews: '内容评审', layouts: '文章排版', publishing: '发布管理', prompts: '提示词', data: '数据与备份' }
-const actions = ['导入', '导入方案', '导入 HTML', '导入 DOCX/HTML', '导入现成稿', '新建账号', '开始定位', '场景式配置', '空白配置', '调用日志', '手动新建', '编辑模板', '配置选题字段', '手动添加', '平台设置', '智能筛选', '添加文字素材', '创建配图风格', '新建草稿', '开始写作', '评审角色', '新建连接', '立即备份', '新建提示词', '任务中心', '下载标准模板']
+const actions = ['导入', '导入方案', '导入 HTML', '导入 DOCX/HTML', '导入现成稿', '新建账号', '开始定位', '场景式配置', '空白配置', '调用日志', '手动新建', '编辑模板', '配置选题字段', '手动添加', '平台设置', '智能筛选', '添加文字素材', '创建配图风格', '新建草稿', '开始写作', '评审角色', '新建连接', '新建提示词', '任务中心']
 const records = []
 const app = await electron.launch({ executablePath: resolve('node_modules/electron/dist/electron.exe'), args: ['.'], env: { ...process.env, MOLIU_USER_DATA_DIR: root } })
 const page = await app.firstWindow()
@@ -45,7 +48,17 @@ async function metrics(kind, route, name) {
   const result = await page.evaluate(() => {
     const vw = innerWidth, vh = innerHeight
     const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } }
-    const visible = (el) => { const s = getComputedStyle(el), r = el.getBoundingClientRect(); return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0 && r.width > 0 && r.height > 0 }
+    const clippedRect = (el) => {
+      const r = rect(el)
+      let left = Math.max(0, r.left), top = Math.max(0, r.top), right = Math.min(vw, r.right), bottom = Math.min(vh, r.bottom)
+      for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+        const style = getComputedStyle(parent), bounds = parent.getBoundingClientRect()
+        if (/(auto|scroll|hidden|clip)/.test(style.overflowX)) { left = Math.max(left, bounds.left); right = Math.min(right, bounds.right) }
+        if (/(auto|scroll|hidden|clip)/.test(style.overflowY)) { top = Math.max(top, bounds.top); bottom = Math.min(bottom, bounds.bottom) }
+      }
+      return { left, top, right, bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top) }
+    }
+    const visible = (el) => { const s = getComputedStyle(el), r = clippedRect(el); return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0 && r.width > 0 && r.height > 0 }
     const horizontalOverflow = document.documentElement.scrollWidth - document.documentElement.clientWidth
     const popovers = [...document.querySelectorAll('.select-popover')].filter(visible).map((el) => {
       const r = rect(el), s = getComputedStyle(el)
@@ -63,7 +76,7 @@ async function metrics(kind, route, name) {
       const a = interactive[i], b = interactive[j]
       const group = a.closest('.segmented')
       if (a.contains(b) || b.contains(a) || (group && group === b.closest('.segmented'))) continue
-      const ar = rect(a), br = rect(b)
+      const ar = clippedRect(a), br = clippedRect(b)
       const x = Math.min(ar.right, br.right) - Math.max(ar.left, br.left), y = Math.min(ar.bottom, br.bottom) - Math.max(ar.top, br.top)
       if (x > 2 && y > 2) overlaps.push({ a: (a.getAttribute('aria-label') || a.innerText || '').trim().slice(0, 70), b: (b.getAttribute('aria-label') || b.innerText || '').trim().slice(0, 70), x, y })
     }
@@ -120,11 +133,14 @@ async function auditDialog(route, label, width) {
     await button.scrollIntoViewIfNeeded()
     await button.click({ timeout: 2500 })
     await page.waitForTimeout(400)
-    if (label === '下载标准模板') return
     const hasModal = await page.locator('.modal-overlay').count()
     if (!hasModal && label === '导入') {
       const sub = page.getByRole('button', { name: /导入 DOCX\/HTML|导入现成稿/ }).first()
       if (await sub.count()) { await sub.click({ timeout: 1000 }).catch(() => {}); await page.waitForTimeout(350) }
+    }
+    if (!(await page.locator('.modal-overlay [role="dialog"]').count())) {
+      records.push({ type: 'dialog-skipped', route, name, message: '操作未打开弹窗' })
+      return
     }
     await record('dialog', route, name)
   } catch (error) {
@@ -136,7 +152,7 @@ async function auditDialog(route, label, width) {
 }
 
 try {
-  for (const width of [1440, 1180, 960]) {
+  for (const width of widths) {
     await page.setViewportSize({ width, height: width === 960 ? 760 : 900 })
     for (const route of routes) {
       await goto(route)

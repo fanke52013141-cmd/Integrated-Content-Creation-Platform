@@ -29,6 +29,13 @@ try {
   await record('global-first-guide-1440')
   await page.setViewportSize({width:960,height:760})
   await record('global-first-guide-960')
+  const guideCards = await page.locator('.first-creation-option').evaluateAll(nodes => nodes.map(node => {
+    const rect = node.getBoundingClientRect()
+    return { top: rect.top, left: rect.left, right: rect.right }
+  }))
+  if (guideCards.length !== 3 || guideCards.some(card => Math.abs(card.top - guideCards[0].top) > 1) || guideCards[0].right > guideCards[1].left || guideCards[1].right > guideCards[2].left) {
+    throw new Error(`960px 创作入口未按三列排列：${JSON.stringify(guideCards)}`)
+  }
   await page.setViewportSize({width:1440,height:900})
   await close()
   await page.evaluate(() => localStorage.setItem('moliu:first-creation-guide:v1','done'))

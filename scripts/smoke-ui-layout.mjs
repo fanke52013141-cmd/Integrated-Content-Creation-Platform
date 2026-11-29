@@ -317,6 +317,12 @@ try {
   await page.goto('http://127.0.0.1:5176/#/home')
   const guide = page.getByRole('dialog', {name:'开始创作'})
   await guide.waitFor()
+  const guideCards = await guide.locator('.first-creation-option').evaluateAll(nodes => nodes.map(node => {
+    const rect = node.getBoundingClientRect()
+    return { top: rect.top, left: rect.left, right: rect.right }
+  }))
+  assert.equal(guideCards.length, 3, 'First-creation guide has three choices')
+  assert.ok(guideCards.every(card => Math.abs(card.top - guideCards[0].top) <= 1) && guideCards[0].right <= guideCards[1].left && guideCards[1].right <= guideCards[2].left, 'First-creation choices stay in three columns at 960px')
   await guide.getByRole('button', {name:'导入或新建草稿'}).click()
   await page.getByRole('dialog', {name:'导入现成文章'}).getByRole('button', {name:'从空白稿开始写'}).waitFor()
   assert.equal(await page.evaluate(() => localStorage.getItem('moliu:first-creation-guide:v1')), 'done', 'First-creation choice persists')

@@ -349,6 +349,12 @@
 .first-creation-modal .first-creation-option { align-items: center; justify-content: center; min-height: 112px; border-color: #dceee8; background: #f4faf9; text-align: center; }
 .first-creation-modal .first-creation-option > svg { width: 25px; height: 25px; }
 .first-creation-modal .first-creation-footer { justify-content: flex-end; }
+@media (min-width: 601px) {
+  .first-creation-modal .first-creation-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .first-creation-modal .first-creation-option { flex-direction: column; }
+  .first-creation-modal .first-creation-option > span:not(.first-creation-option-tag) { flex: initial; }
+  .first-creation-modal .first-creation-footer { align-items: center; flex-direction: row; }
+}
 @media (max-width: 600px) { .first-creation-modal .first-creation-option { min-height: 64px; justify-content: flex-start; text-align: left; } .first-creation-modal .first-creation-footer { align-items: flex-end; } }
 .task-center-dialog .task-list { display: grid; gap: 10px; }
 .task-center-dialog .task-item { padding: 14px; border: 1px solid #e0eeeb; border-radius: 12px; background: #f9fdfb; }
