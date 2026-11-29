@@ -349,3 +349,10 @@
     radial-gradient(ellipse 28% 85% at 61% 150%, #c9f4e6, transparent 72%),
     linear-gradient(110deg, #f3f9fd, #eafaf5) !important;
 }
+@media (max-width: 1100px) {
+  .page-intro:not(.materials-intro),
+  .hotspots-page .hotspot-hero {
+    background-image: radial-gradient(ellipse 35% 100% at 65% 140%, #d6f6ed, transparent 70%),
+      linear-gradient(110deg, #f3f9fd, #eafaf5) !important;
+  }
+}
