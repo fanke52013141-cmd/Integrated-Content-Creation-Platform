@@ -31,7 +31,7 @@
   vertical-align: -4px; border-radius: 8px; background: linear-gradient(#60dfa1, #00a26a);
 }
 .button { border-radius: 10px; }
-.button.primary { background: linear-gradient(125deg, #22bd7c, #00935f); box-shadow: 0 5px 12px rgba(0, 153, 100, .14); }
+.button.primary { background: linear-gradient(125deg, #008f60, #007a50); box-shadow: 0 5px 12px rgba(0, 153, 100, .14); }
 .button.primary:hover:not(:disabled) { background: #008b5c; }
 .button.primary:disabled { background: #d6e9e3; box-shadow: none; }
 .panel, .home-studio-main > section, .home-pending, .home-recent, .home-note {
@@ -328,4 +328,24 @@
   color: #008f60;
   font-weight: 700;
   font-size: 12px;
+}
+.data-page .page-intro {
+  background-image: url('../assets/backup-illustration.png'),
+    radial-gradient(ellipse 28% 85% at 61% 150%, #c9f4e6, transparent 72%),
+    linear-gradient(110deg, #f3f9fd, #eafaf5) !important;
+}
+.data-page .data-empty > svg { display: none; }
+.data-page .data-empty::before {
+  content: ''; display: block; width: min(220px, 80%); height: 115px;
+  background: url('../assets/backup-illustration.png') center / contain no-repeat;
+}
+.platforms-page .page-intro {
+  background-image: url('../assets/platform-illustration.png'),
+    radial-gradient(ellipse 28% 85% at 61% 150%, #c9f4e6, transparent 72%),
+    linear-gradient(110deg, #f3f9fd, #eafaf5) !important;
+}
+.providers-page .page-intro {
+  background-image: url('../assets/providers-illustration.png'),
+    radial-gradient(ellipse 28% 85% at 61% 150%, #c9f4e6, transparent 72%),
+    linear-gradient(110deg, #f3f9fd, #eafaf5) !important;
 }
