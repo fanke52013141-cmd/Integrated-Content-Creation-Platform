@@ -315,9 +315,9 @@ try {
     }
   }
   await page.goto('http://127.0.0.1:5176/#/home')
-  const guide = page.getByRole('dialog', {name:'从哪里开始创作？'})
+  const guide = page.getByRole('dialog', {name:'开始创作'})
   await guide.waitFor()
-  await guide.getByRole('button', {name:'直接写草稿'}).click()
+  await guide.getByRole('button', {name:'导入或新建草稿'}).click()
   await page.getByRole('dialog', {name:'导入现成文章'}).getByRole('button', {name:'从空白稿开始写'}).waitFor()
   assert.equal(await page.evaluate(() => localStorage.getItem('moliu:first-creation-guide:v1')), 'done', 'First-creation choice persists')
   assert.deepEqual(errors, [])

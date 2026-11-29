@@ -30,28 +30,28 @@ export function FirstCreationGuide({
     <ModalBase open={open} onClose={() => finish()} titleId="first-creation-guide-title" className="first-creation-modal" closeOnOverlay>
       <header className="first-creation-header">
         <span className="first-creation-mark"><Lightbulb size={22} /></span>
-        <div><h2 id="first-creation-guide-title">从哪里开始创作？</h2></div>
+        <div><h2 id="first-creation-guide-title">开始创作</h2></div>
         <button className="icon-button" aria-label="稍后再说" title="稍后再说" onClick={() => finish()}><X size={18} /></button>
       </header>
       <div className="first-creation-options">
         <button className="first-creation-option" onClick={() => finish('articles', { import: '1' })}>
           <FileText size={20} aria-hidden />
-          <span><strong>我已有一篇文章</strong></span>
+          <span><strong>导入文章</strong></span>
         </button>
         <button className="first-creation-option" onClick={() => finish('materials', { returnTo: 'articles' })}>
           <BookOpenText size={20} aria-hidden />
-          <span><strong>我有资料或素材</strong></span>
+          <span><strong>选择素材</strong></span>
         </button>
         <button className="first-creation-option" onClick={() => finish(textReady ? 'topics' : 'providers', textReady ? undefined : { returnTo: 'topics' })}>
           <Lightbulb size={20} aria-hidden />
-          <span><strong>我只有一个想法</strong></span>
+          <span><strong>生成选题</strong></span>
           {!textReady && <span className="first-creation-option-tag"><Settings2 size={14} />需配置</span>}
         </button>
       </div>
       <footer className="first-creation-footer">
         <span className="first-creation-footer-actions">
-          <button className="button ghost compact" onClick={() => finish()}>先随便看看</button>
-          <button className="button secondary compact" onClick={() => finish('articles', { import: '1' })}>直接写草稿</button>
+          <button className="button secondary compact" onClick={() => finish()}>关闭</button>
+          <button className="button primary compact" onClick={() => finish('articles', { import: '1' })}>导入或新建草稿</button>
         </span>
       </footer>
     </ModalBase>
