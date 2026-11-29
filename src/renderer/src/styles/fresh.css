@@ -238,6 +238,27 @@
 .article-library, .article-history, .article-revision {
   background: linear-gradient(160deg, #f9fffc, #f4fafb);
 }
+/* 文章库、正文和改稿栏分别成卡，与参考图的工作区结构保持一致。 */
+.articles-page .article-workbench {
+  gap: 10px;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.articles-page .article-editor.layout-desk.two-col { gap: 10px; }
+.articles-page .article-list,
+.articles-page .article-canvas,
+.articles-page .article-rail,
+.articles-page .article-empty {
+  min-width: 0;
+  border: 1px solid #dfeded;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .94);
+  box-shadow: 0 7px 20px rgba(48, 133, 122, .07);
+}
+.articles-page .article-list,
+.articles-page .article-rail { background: linear-gradient(160deg, #f9fffc, #f4fafb); }
 .saved-version-gate {
   border-radius: 16px;
   border-color: #cfece8;
