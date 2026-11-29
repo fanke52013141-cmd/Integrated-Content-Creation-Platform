@@ -222,3 +222,32 @@
   vertical-align: -4px; border-radius: 8px; background: linear-gradient(#60dfa1, #00a26a);
 }
 .hotspots-page .hotspot-hero-actions { position: relative; z-index: 1; }
+.page:not(.home-page):not(.materials-page) .page-intro,
+.hotspots-page .hotspot-hero {
+  background-image: url('../assets/notebook-illustration.png'),
+    radial-gradient(ellipse 28% 85% at 61% 150%, #c9f4e6, transparent 72%),
+    linear-gradient(110deg, #f3f9fd, #eafaf5);
+}
+.articles-page .article-workbench,
+.visual-composer, .visual-studio > section,
+.publication-workspace .panel, .layout-studio > .panel {
+  border-radius: 16px;
+  border-color: #dfeded;
+  box-shadow: 0 7px 20px rgba(48, 133, 122, .07);
+}
+.article-library, .article-history, .article-revision {
+  background: linear-gradient(160deg, #f9fffc, #f4fafb);
+}
+.saved-version-gate {
+  border-radius: 16px;
+  border-color: #cfece8;
+  background: linear-gradient(110deg, #f3fcf8, #eaf7fc);
+}
+.modal-overlay { background: rgba(18, 38, 53, .32); }
+.modal-scroll-frame[role="dialog"] > header,
+.article-composer-heading, .first-creation-header {
+  background: linear-gradient(110deg, #f4fcf7, #eff9fc);
+}
+.modal .field input, .modal .field textarea, .modal .select-trigger {
+  border-radius: 10px;
+}
