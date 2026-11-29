@@ -133,13 +133,13 @@ export function TaskCenterDialog({ open, onClose, onNavigate }: { open: boolean;
                         ? { topicId: task.resultIds[0] }
                         : undefined
                   onNavigate(task.articleId ? DOMAIN_ROUTE[task.domain] : task.domain === 'frameworks' && target ? 'articles' : DOMAIN_ROUTE[task.domain], target); onClose()
-                }}>{task.status === 'failed' || task.status === 'partial' ? '查看结果与失败原因' : '打开结果'}</button>
+                }}>{task.status === 'failed' || task.status === 'partial' ? '查看详情' : '打开结果'}</button>
               </li>
             )
           })}
         </ul>
       ) : <EmptyState icon={CircleDashed} title="还没有生成任务" />}
-      <footer><span className="micro-copy">任务台账保留最近 40 条，重启后仍能看到上次运行的真实结果。</span><button className="button secondary compact" onClick={onClose}>关闭</button></footer>
+      <footer><span className="micro-copy">最近 40 条</span><button className="button secondary compact" onClick={onClose}>关闭</button></footer>
     </ModalBase>
   )
 }
