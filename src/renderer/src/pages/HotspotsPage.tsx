@@ -86,6 +86,7 @@ export function HotspotsPage({
   // 所以判断依据同步写进 ref，state 只留着画"正在拖拽"的样式。
   const draggingSourceIdRef = useRef<string | undefined>(undefined)
   const [activeSourceId, setActiveSourceId] = useState<string>()
+  const [selectedHotKey, setSelectedHotKey] = useState<string>()
   const [sourceQuery, setSourceQuery] = useState('')
   const [weiboDialogOpen, setWeiboDialogOpen] = useState(false)
   const [weiboConfigured, setWeiboConfigured] = useState(false)
@@ -144,6 +145,9 @@ export function HotspotsPage({
   )
   const activeSource = visibleSources.find((source) => source.id === activeSourceId) ?? visibleSources[0]
   const activeResult = activeSource ? results[activeSource.id] : undefined
+  const selectedHot = activeResult?.status === 'ready'
+    ? activeResult.items.find(item => hotItemKey(item) === selectedHotKey) ?? activeResult.items[0]
+    : undefined
   useEffect(() => {
     if (!activeSourceId && visibleSources[0]) setActiveSourceId(visibleSources[0].id)
     if (activeSourceId && !visibleSources.some((source) => source.id === activeSourceId)) {
@@ -749,9 +753,9 @@ export function HotspotsPage({
                     const key = hotItemKey(item)
                     const favorited = favoriteKeys.has(key)
                     return (
-                      <li key={item.id}>
+                      <li key={item.id} className={selectedHot && hotItemKey(selectedHot) === key ? 'selected' : ''}>
                         <span className={`hot-rank rank-${item.rank}`}>{item.rank}</span>
-                        <button className="hot-item-link" disabled={!item.url} onClick={() => void openSource(item.url)}>
+                        <button className="hot-item-link" aria-pressed={selectedHot ? hotItemKey(selectedHot) === key : false} onClick={() => setSelectedHotKey(key)}>
                           <span>{item.title}</span>
                         </button>
                         {item.surging && <span className="hot-surge" title="排名较此前快照跃升 10 位以上">飙升</span>}
@@ -777,6 +781,26 @@ export function HotspotsPage({
               )}
             </main>
             <aside className="hotspot-insight-rail">
+              {selectedHot && <section className="hotspot-selected">
+                <span className="hotspot-selected-label"><CheckCircle2 size={14} />当前热点</span>
+                <h3>{selectedHot.title}</h3>
+                <div className="hotspot-selected-metrics">
+                  <span>来源<strong>{selectedHot.sourceTitle}</strong></span>
+                  <span>排名<strong>{selectedHot.rank}</strong></span>
+                  {selectedHot.hotValue && <span>热度<strong>{selectedHot.hotValue}</strong></span>}
+                </div>
+                {selectedHot.desc && <div className="hotspot-selected-description"><strong>热点摘要</strong><p>{selectedHot.desc}</p></div>}
+                <div className="hotspot-selected-actions">
+                  <button className="button secondary compact" disabled={!selectedHot.url} onClick={() => void openSource(selectedHot.url)}><ArrowUpRight size={16} />查看原文</button>
+                  <button className="button secondary compact" disabled={favoriteKeys.has(hotItemKey(selectedHot)) || savingFavoriteKeys.has(hotItemKey(selectedHot))} onClick={() => void addFavorite(selectedHot)}><Bookmark size={16} />{favoriteKeys.has(hotItemKey(selectedHot)) ? '已收藏' : '收藏'}</button>
+                  <button className="button primary compact" onClick={() => {
+                    const favorite = favorites.find(item => hotItemKey(item.hotItem) === hotItemKey(selectedHot))
+                    localStorage.setItem('moliu:topic-favorite-ids', JSON.stringify(favorite ? [favorite.id] : []))
+                    localStorage.setItem('moliu:topic-seed-keyword', selectedHot.title.slice(0, 200))
+                    onNavigate('topics')
+                  }}><Sparkles size={16} />生成选题</button>
+                </div>
+              </section>}
               <header><strong>收藏 {favorites.length}</strong></header>
               <div className="hotspot-mini-favorites">
                 {favorites.slice(0, 5).map((favorite) => (
