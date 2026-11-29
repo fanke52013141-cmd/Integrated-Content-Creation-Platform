@@ -680,7 +680,6 @@ export function ProvidersPage({
               <div className="provider-empty">
                 <Unplug size={24} />
                 <strong>暂无供应商</strong>
-                <p className="micro-copy">从右侧预设选择供应商并填入密钥，或使用「空白配置」。</p>
               </div>
             )}
           </div>
@@ -750,7 +749,7 @@ export function ProvidersPage({
                       已打开浏览器授权（设备码 {cliLoginInfo.userCode ?? cliLoginInfo.deviceCode ?? '—'}），完成后此处自动更新；浏览器没弹出时可手动访问 {cliLoginInfo.authUrl}
                     </p>
                   )}
-                  <p className="micro-copy">登录态由即梦 CLI 持久化在本机，应用不接触 token；生图按即梦会员额度计费，仅开放图片 5.0 / 5.0Pro。</p>
+                  <p className="micro-copy">生图使用即梦额度，支持图片 5.0 / 5.0Pro。</p>
                 </div>
                 <div className="cli-access-actions">
                   <button className="button secondary compact" disabled={cliChecking} onClick={() => void refreshCliStatus()}>
@@ -1051,7 +1050,7 @@ export function ProvidersPage({
             <div>
               
               <h2 id="provider-logs-title">调用日志 · {logsTarget?.name}</h2>
-              <p>最近 100 条记录，包含内容生成、连接测试与保存前测试。</p>
+              <p>最近 100 条</p>
             </div>
             <button className="icon-button" aria-label="关闭" onClick={() => setLogsOpen(false)}>
               <X size={20} />

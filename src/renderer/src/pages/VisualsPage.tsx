@@ -317,7 +317,6 @@ export function VisualsPage({ providers, onNavigate, focusArticleId, showToast }
       route="visuals"
       onNavigate={onNavigate}
       title="智能配图"
-      description="可直接导入自己的封面与正文图，也可选用 AI 生成配图方案"
       actions={articleId && <div className="page-intro-actions">
         <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入方案</button>
         <button className="button secondary" onClick={() => onNavigate('layouts', { articleId })}><LayoutTemplate size={16} />去排版</button>
@@ -418,7 +417,7 @@ export function VisualsPage({ providers, onNavigate, focusArticleId, showToast }
             <EmptyState
               icon={ImageIcon}
               title="暂无配图方案"
-              description="可直接导入封面与正文图，也可用 AI 生成配图方案。"
+
             />
           )}
         </section>
@@ -653,12 +652,12 @@ function EditImageDialog({ target, imageTarget, onClose, onDone }: {
       <header>
         <div>
           <h2 id="edit-image-title">参考图编辑</h2>
-          <p>保留主体、按提示词修改。参考图必须是供应商能访问的 http(s) 地址。</p>
+          <p>参考图须使用供应商可访问的 HTTP(S) 地址。</p>
         </div>
         <button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button>
       </header>
       {target.transparent && (
-        <p className="inline-alert">这张图是透明背景，供应商可能拒绝把它当参考图（实测会失败）。建议先生成一张不透明图再改，或换一个参考图地址。</p>
+        <p className="inline-alert">透明图可能被供应商拒绝。请换用不透明参考图。</p>
       )}
       <label className="field">
         <span>参考图地址{target.assetId ? '（留空则自动上传当前图片）' : ''}</span>

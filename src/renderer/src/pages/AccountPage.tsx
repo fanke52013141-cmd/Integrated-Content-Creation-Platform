@@ -196,7 +196,6 @@ function AccountList({
         route="accounts"
         onNavigate={onNavigate}
         title="账号定位"
-        description="先定人群与表达方式，后续选题与成稿都会据此调整"
         actions={<div className="page-intro-actions">
           <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button>
           <button className="button primary" onClick={onCreate}><Plus size={16} />新建账号</button>
@@ -260,7 +259,6 @@ function AccountList({
           <section className="account-empty-state">
             <CircleUserRound size={30} />
             <strong>还没有账号定位</strong>
-            <p>新建账号并完成定位填写，会生成一张对应的账号卡片。</p>
             <div className="article-empty-actions">
               <button className="button primary large" onClick={onCreate}>
                 <WandSparkles size={20} />新建账号
@@ -1231,7 +1229,6 @@ function AccountMemoriesPanel({ account, onChanged, showToast }: {
       <div className="section-heading">
         <div>
           <h3>长期记忆</h3>
-          <p className="micro-copy">只记录可复用的经验，重复内容会自动去重。</p>
         </div>
       </div>
       <div className="dimension-add-column">
@@ -1284,7 +1281,7 @@ function AccountMemoriesPanel({ account, onChanged, showToast }: {
             </button>
           </div>
         ))}
-        {!account.memories.length && <p className="micro-copy">发布复盘的经验会记到这里</p>}
+        {!account.memories.length && <p className="micro-copy">暂无复盘经验</p>}
       </div>
       {ConfirmPortal}
     </section>
@@ -1415,7 +1412,7 @@ function AccountStyleSamplesPanel({ account, onChanged, showToast }: {
       <div className="section-heading">
         <div>
           <h3>标杆样文库</h3>
-          <p className="micro-copy">放 2~3 篇最满意的代表作或经典段落，写作与框架生成时自动注入语感参考（仅学风格，不复用事实）。</p>
+          <p className="micro-copy">写作与框架生成会参考样文风格。</p>
         </div>
         <span className={`badge ${overBudget ? 'warning' : 'neutral'}`}>
           已启用 {enabledSamples.length} 篇 · {enabledChars} / {DEFAULT_STYLE_SAMPLE_CHAR_BUDGET} 字
@@ -1518,7 +1515,7 @@ function AccountStyleSamplesPanel({ account, onChanged, showToast }: {
             </div>
           </div>
         ))}
-        {!account.styleSamples.length && <p className="micro-copy">还没有标杆样文；放 2~3 篇你最满意的代表作片段，AI 写作会立刻更贴近你的口吻。</p>}
+        {!account.styleSamples.length && <p className="micro-copy">暂无标杆样文</p>}
       </div>
       {ConfirmPortal}
     </section>
@@ -1585,7 +1582,7 @@ function GeneratedFields({
             />
             {/* 账号名常被整句想法占位：锁定前就地提醒精简，避免后续到处显示一长串 */}
             {field.name.trim() === '账号名称' && !locked && field.value.trim().length > 20 && (
-              <p className="field-name-hint" role="note">账号名较长，建议精简成好记的名字再锁定，它会显示在创作和发布各处。</p>
+              <p className="field-name-hint" role="note">账号名较长，建议缩短。</p>
             )}
           </div>
           {!locked && (

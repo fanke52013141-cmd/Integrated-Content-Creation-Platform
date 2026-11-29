@@ -118,11 +118,11 @@ describe('供应商模型类型化（同一供应商可同时挂文本与生图�
     database.saveProvider(mixedProviderInput(), Buffer.from('encrypted'))
     database.close()
 
-    // 模拟迁移前的旧库状态：模型类型全部退回 text、每供应商只保留一个默认、旧版单默认索引
+    // 模拟迁移前的旧库状态：没有 kind 列，每供应商只保留一个默认
     const raw = new DatabaseSync(dbPath)
     raw.exec('DROP INDEX idx_provider_models_one_default')
     raw.exec("UPDATE provider_models SET is_default = 0 WHERE provider_id = 'relay-1' AND model_id = 'gpt-image-2'")
-    raw.exec("UPDATE provider_models SET kind = 'text'")
+    raw.exec('ALTER TABLE provider_models DROP COLUMN kind')
     raw.exec('CREATE UNIQUE INDEX idx_provider_models_one_default ON provider_models(provider_id) WHERE is_default = 1')
     raw.close()
 

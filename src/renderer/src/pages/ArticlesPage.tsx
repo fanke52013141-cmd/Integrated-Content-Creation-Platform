@@ -342,7 +342,6 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
       route="articles"
       onNavigate={onNavigate}
       title="文章创作"
-      description="按框架扩写成稿，改稿打磨后锁定进入评审与发布"
       actions={<>
         {compactLibrary && <button className="button secondary" aria-haspopup="dialog" aria-expanded={libraryOpen} onClick={() => setLibraryOpen(true)}><LibraryBig size={16} />切换文章 · {total}</button>}
         {/* 两个导入入口合并为一个菜单（原「导入现成稿」「导入 DOCX/HTML」并排语义重复） */}
@@ -612,7 +611,7 @@ function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showTo
       <ModalBase open={Boolean(compareVersion)} onClose={() => setCompareId('')} titleId="article-diff-title" scrollBody className="version-diff-dialog article-diff-dialog">
         {compareVersion && <>
           <h2 id="article-diff-title">{compareVersion.label || `第 ${compareVersion.versionNumber} 版`} ↔ 屏幕上的正文</h2>
-          <p className="micro-copy">{addedCount || removedCount ? `新增 ${addedCount} 行、删除 ${removedCount} 行。` : '两边逐字相同。'}比较不会改动内容，要换回去点「恢复此版本」。</p>
+          <p className="micro-copy">{addedCount || removedCount ? `新增 ${addedCount} 行、删除 ${removedCount} 行。` : '两边逐字相同。'}</p>
           <div className="version-comparison"><section><h3>{compareVersion.label || `第 ${compareVersion.versionNumber} 版`}</h3><pre>{compareVersion.rawMarkdown}</pre></section><section><h3>屏幕上的正文</h3><pre>{draft}</pre></section></div>
           <details className="comparison-changes"><summary>逐行差异 · 新增 {addedCount} 行 / 删除 {removedCount} 行</summary><div className="article-diff">{diffRows.map((row, index) => <span key={`${row.kind}:${index}`} className={`article-diff-row ${row.kind}`}><em>{row.kind === 'added' ? '+' : row.kind === 'removed' ? '-' : ''}</em>{row.text || ' '}</span>)}</div></details>
           <div className="modal-actions">
@@ -623,7 +622,7 @@ function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showTo
       </ModalBase>
       <ModalBase open={selectionDialogOpen} onClose={() => { if (!selectionBusy) setSelectionDialogOpen(false) }} titleId="selection-revise-title" scrollBody className="selection-revise-dialog">
         <header className="article-composer-heading">
-          <div><h2 id="selection-revise-title">局部选区 AI 改写</h2><p>只改写选中片段，保留文章其余部分不动。</p></div>
+          <div><h2 id="selection-revise-title">局部选区 AI 改写</h2></div>
           <button className="icon-button" disabled={selectionBusy} aria-label="关闭" onClick={() => setSelectionDialogOpen(false)}><X size={20} /></button>
         </header>
         <div className="selection-revise-body">
@@ -638,7 +637,7 @@ function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showTo
           </label>
           <div className="selection-compare-grid">
             <section><h3>选中原片段</h3><pre>{draft.slice(selectionRange.start, selectionRange.end)}</pre></section>
-            <section><h3>改写结果</h3>{selectionBusy ? <p className="micro-copy"><LoaderCircle size={16} className="spin" /> 正在改写选中片段…</p> : selectionResult ? <pre>{selectionResult.revisedText}</pre> : <p className="micro-copy">点击上方预设或「生成改写」查看对比。</p>}</section>
+            <section><h3>改写结果</h3>{selectionBusy ? <p className="micro-copy"><LoaderCircle size={16} className="spin" /> 正在改写选中片段…</p> : selectionResult ? <pre>{selectionResult.revisedText}</pre> : <p className="micro-copy">暂无改写结果</p>}</section>
           </div>
         </div>
         <footer className="article-composer-footer">
@@ -651,7 +650,7 @@ function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showTo
       </ModalBase>
       <ModalBase open={titleDialogOpen} onClose={() => { if (!titleBusy) setTitleDialogOpen(false) }} titleId="title-workshop-title" scrollBody className="title-workshop-dialog">
         <header className="article-composer-heading">
-          <div><h2 id="title-workshop-title">标题与摘要工坊</h2><p>基于当前正文一键生成多风格候选标题与 ≤120 字公众号摘要。</p></div>
+          <div><h2 id="title-workshop-title">标题与摘要工坊</h2></div>
           <button className="icon-button" disabled={titleBusy} aria-label="关闭" onClick={() => setTitleDialogOpen(false)}><X size={20} /></button>
         </header>
         <div className="title-workshop-body">

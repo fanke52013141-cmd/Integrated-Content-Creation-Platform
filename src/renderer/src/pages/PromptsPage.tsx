@@ -202,7 +202,6 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
               {selected.protocol && (
                 <details className="prompt-advanced">
                   <summary>系统输出协议（自动拼接，受保护防解析报错）</summary>
-                  <p className="micro-copy">生成时会自动追加在上方业务要求之后，修改业务要求不会破坏 JSON/XML 解析。</p>
                   <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, margin: '8px 0 0', color: 'var(--text-secondary)' }}>{selected.protocol}</pre>
                 </details>
               )}
@@ -210,7 +209,7 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
               <aside className="prompt-inspector">
               <details className="prompt-advanced">
                 <summary>变量与接入信息</summary>
-                <p className="micro-copy">接入标识：<code>{selected.key}</code>。变量由对应生成环节提供，保留已有变量可确保上下文正常传入。</p>
+                <p className="micro-copy">接入标识：<code>{selected.key}</code> · 请保留已有变量。</p>
               <div className="prompt-vars">
                 <h3>当前使用的变量</h3>
                 {variables.length
@@ -247,7 +246,7 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
             <div className="provider-empty">
               <Braces size={28} />
               <strong>暂无提示词</strong>
-              <p>选择一个左侧提示词进行编辑</p>
+              <p>请选择提示词</p>
             </div>
           )}
         </section>

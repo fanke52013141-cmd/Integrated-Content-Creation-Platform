@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, FileText, Flame, FolderOpen, Image, Layers, LayoutDashboard, Palette, PenLine, Send, Sparkles, UserRound } from 'lucide-react'
 import type { RouteId } from './Layout'
 import { PipelineSteps } from './PipelineSteps'
 
@@ -23,11 +23,18 @@ interface PageHeaderProps {
 }
 
 export function PageHeader({ route, showPipeline = false, title, actions, onNavigate }: PageHeaderProps): React.JSX.Element {
+  const icons: Record<string, typeof PenLine> = {
+    创作台: PenLine, 账号定位: UserRound, 热点洞察: Flame, 选题生成: Sparkles,
+    内容框架: Layers, 文章创作: PenLine, 内容评审: FileText, 智能配图: Image,
+    文章排版: Palette, 发布管理: Send, 素材库: FolderOpen, 数据与备份: LayoutDashboard
+  }
+  const Icon = icons[title]
   return (
     <>
       {showPipeline && route && onNavigate && <PipelineSteps current={route} onNavigate={onNavigate} />}
       <section className="page-intro">
         <div>
+          {Icon && <span className="page-title-icon" aria-hidden="true"><Icon size={24} /></span>}
           <h1>{title}</h1>
         </div>
         {actions && <div className="page-intro-actions">{actions}</div>}

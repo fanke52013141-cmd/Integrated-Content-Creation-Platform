@@ -270,7 +270,6 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
       route="reviews"
       onNavigate={onNavigate}
       title="内容评审"
-      description="多角色交叉评审文章，采纳问题后一键生成改稿"
       actions={<div className="page-intro-actions">
         <button className="button secondary" disabled={!selectedArticle} onClick={() => void openManualProblem()} title={selectedArticle ? undefined : '先选择一篇文章'}><Plus size={16} />手动加问题</button>
         <button className="button secondary" disabled={!selectedArticle} onClick={() => setImportOpen(true)} title={selectedArticle ? undefined : '先选择一篇文章'}><FileUp size={16} />导入评审</button>
@@ -387,7 +386,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
               {task.opinions.map((opinion) => (
                 <div className="review-opinion" key={opinion.id}>
                   <h3>{opinion.roleName}{!opinion.extractionMatched && <span className="badge warning">解析未命中，仅保留原文</span>}</h3>
-                  {!opinion.extractionMatched && <p className="micro-copy">模型未按约定输出可解析的评审区块，以下内容是整段回复的兜底，不能当作已核对的结论。</p>}
+                  {!opinion.extractionMatched && <p className="micro-copy">评审解析失败。以下为模型原文，请人工核对。</p>}
                   {opinion.overallSuggestion && <p className="review-overall">{opinion.overallSuggestion}</p>}
                   {opinion.problems.length ? opinion.problems.map((problem) => (
                     <label className={`review-problem ${problem.adopted ? 'adopted' : ''}`} key={problem.id}>
@@ -515,7 +514,7 @@ function RoleDialog({ roles, providers, onClose, onSaved, showToast }: { roles: 
           <label className="field"><span>标签名</span><input name="extractionTag" autoComplete="off" value={extractionTag} onChange={(event) => setExtractionTag(event.target.value)} placeholder="评审意见" maxLength={50} /></label>
           <label className="field"><span>取第几块</span><Select ariaLabel="取第几块" value={extractionOccurrence} onChange={(value) => setExtractionOccurrence(value as 'first' | 'last')} options={[{value:'first',label:'第一个'},{value:'last',label:'最后一个'}]} /></label>
         </div>
-        <p className="micro-copy">默认取输出中最后一个「评审意见」块，抗模型先写思考再写结论。仅当角色指令改用了别的输出标签时才需要调整。</p>
+        <p className="micro-copy">仅在输出标签与默认值不同时修改。</p>
       </details>
       <footer>
         <span className="micro-copy">现有 {roles.length} 个角色</span>

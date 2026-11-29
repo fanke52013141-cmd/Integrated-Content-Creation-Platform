@@ -355,7 +355,7 @@ export function Layout({
                     <span className="avatar"><CircleUserRound size={16} /></span>
                     <span className="account-menu-item-main">
                       <strong>管理账号</strong>
-                      <small>新建、编辑与切换定位</small>
+
                     </span>
                   </button>
                 </div>

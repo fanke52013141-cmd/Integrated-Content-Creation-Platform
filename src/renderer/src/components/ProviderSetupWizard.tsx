@@ -195,7 +195,7 @@ export function ProviderSetupWizard({ open, onClose, onSaved, showToast }: {
   return (
     <ModalBase open onClose={() => { if (!savingKind) onClose() }} titleId="provider-wizard-title" className="provider-wizard" scrollBody>
       <header className="provider-wizard-head">
-        <div><span className="eyebrow">SCENARIO SETUP</span><h2 id="provider-wizard-title">场景式配置向导</h2><p>按创作场景一次配齐文本、搜索与生图模型</p></div>
+        <div><h2 id="provider-wizard-title">场景式配置向导</h2></div>
         <button className="icon-button" aria-label="关闭配置向导" disabled={Boolean(savingKind)} onClick={onClose}><X size={20} /></button>
       </header>
 
@@ -238,7 +238,7 @@ export function ProviderSetupWizard({ open, onClose, onSaved, showToast }: {
                     {!isCli && <><label className="field"><span>接口地址</span><input value={currentDraft.baseUrl} onChange={(event) => updateDraft(currentKind, { baseUrl: event.target.value })} placeholder="https://api.example.com/v1" /></label><label className="field"><span>API Key</span><input type="password" value={currentDraft.apiKey} onChange={(event) => updateDraft(currentKind, { apiKey: event.target.value })} placeholder="sk-…" autoComplete="off" /></label></>}
                   </div>
                   {isCli && <p className="inline-alert"><KeyRound size={16} />即梦使用本机 CLI 登录态，无需 Base URL 与 API Key；保存时会检测 CLI 状态。</p>}
-                  <p className="micro-copy">点击下一步后会测试连接，测试通过才会加密保存。</p>
+                  <p className="micro-copy">连接测试通过后加密保存。</p>
                 </section>
               )
             })()}
@@ -251,7 +251,7 @@ export function ProviderSetupWizard({ open, onClose, onSaved, showToast }: {
                   const Icon = KIND_META[kind].icon
                   return <div key={kind} className="wizard-review-row"><span>{savedKinds.has(kind) ? <CheckCircle2 size={18} /> : <Icon size={18} />}</span><div><strong>{KIND_META[kind].title}</strong><small>{draft.displayName} · {draft.modelId}</small></div><em>{savedKinds.has(kind) ? '已保存' : '待测试并保存'}</em></div>
                 })}
-                <p className="micro-copy">文本模型用于生成内容，搜索模型用于联网资料，生图模型用于配图。生图调用可能产生费用。</p>
+                <p className="micro-copy">生图可能产生费用。</p>
               </section>
             )}
 

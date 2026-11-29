@@ -293,7 +293,6 @@ export function TopicsPage({
         route="topics"
         onNavigate={onNavigate}
         title="选题生成"
-        description="根据主题与热点生成选题，可选使用已锁定的账号定位"
         actions={<div className="page-intro-actions">
           <button className="button secondary" onClick={() => setManualOpen(true)}><Plus size={16} />手动新建</button>
           <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button>
@@ -333,7 +332,7 @@ export function TopicsPage({
                         {account.name}
                       </label>
                     ))}
-                    {!lockedAccounts.length && <p className="micro-copy">还没有已锁定的账号定位，当前为通用创作。</p>}
+                    {!lockedAccounts.length && <p className="micro-copy">暂无已锁定账号</p>}
                   </div>
                 </div>
                 <label className="field topic-keyword-field">

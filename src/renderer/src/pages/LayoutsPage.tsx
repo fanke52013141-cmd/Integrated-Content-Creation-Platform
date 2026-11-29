@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Code2, Copy, FileDown, FileText, FileUp, ImageDown, Moon, Save, Send, Smartphone, Sparkles, Trash2, X } from 'lucide-react'
+import { Code2, Copy, FileDown, FileText, FileUp, ImageDown, Moon, Save, Send, Sparkles, Trash2, X } from 'lucide-react'
 import type { AccountLayoutVersion, AccountProfileSummary, LayoutPreviewResult, LayoutStyleConfig, ArticleGenre, ArticleLayout, ArticleSummary, LayoutGenreInfo, LayoutPlan, LayoutPlatform, LayoutThemeInfo, ProviderSummary, SkillRoundTrace } from '../../../shared/contracts'
 import type { RouteId } from '../components/Layout'
 import type { ToastState } from '../components/Toast'
@@ -389,7 +389,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
       route="layouts"
       onNavigate={onNavigate}
       title="文章排版"
-      description="把成稿渲染为平台格式，直接推送公众号草稿箱"
       actions={articleId ? <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入 HTML</button> : undefined}
     />
     {selectionError && <p className="inline-alert" role="alert">{selectionError}</p>}
@@ -411,7 +410,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
           </label>
           <div className="field"><span className="field-label">平台</span>
             <Segmented ariaLabel="平台" value={platform} onChange={(value) => { setShowingSamplePreview(false); setPlatform(value) }} options={(Object.keys(platformNames) as LayoutPlatform[]).map((key) => ({ value: key, label: platformNames[key], title: platformHints[key] }))} />
-            {platform !== 'wechat' && <small className="micro-copy">{platform === 'xiaohongshu' ? '小红书不走公众号推送，生成后可直接「复制纯文本」或「导出长图 PNG」。' : '通用网页不走公众号推送，生成后可直接「导出单文件 HTML」。'}</small>}
           </div>
           <div className="field"><span className="field-label">文章类型<em>选类型即装配版式</em></span>
             <Segmented
@@ -468,7 +466,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               </div>
               {plan && planMeta && (
                 <div className="layout-plan-card">
-                  {!planMeta.extractionMatched && <p className="inline-alert">模型未按约定输出方案区块，以下为空方案；可直接排版（无轻编排），或换模型重试。</p>}
+                  {!planMeta.extractionMatched && <p className="inline-alert">方案解析失败。可直接排版，或换模型重试。</p>}
                   {planMeta.warnings.length > 0 && (
                     <ul className="layout-plan-warnings">
                       {planMeta.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
@@ -618,13 +616,12 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                   <div>
                     <span className="badge success">固定版式校准样稿</span>
                     <h3>{samplePreview.title}</h3>
-                    <p>包含标题层级、段落、图片说明、引用、列表、表格、代码和外链脚注。仅预览，不保存排版稿。</p>
                   </div>
                   <button className="button ghost compact" onClick={() => setShowingSamplePreview(false)}>返回文章</button>
                 </header>
                 <div className="layout-device-wrap">
                   {darkAccent && <p className="inline-alert" role="status">强调色 {darkAccent.from} 在微信暗色模式下对比度不足（≈{darkAccent.original.toFixed(1)}:1），预览已自动换用更亮的 {darkAccent.to}（≈{darkAccent.contrast.toFixed(1)}:1）；正式排版稿保持原色，微信端按自己的算法转换。</p>}
-                  <p className="layout-device-hint micro-copy"><Smartphone size={13} />样稿会随当前参数自动更新；品牌首尾文字也会同步展示
+                  <p className="layout-device-hint micro-copy">
                     <button type="button" className="text-button" onClick={() => setDarkPreview(value => !value)}>
                       <Moon size={13} />{darkPreview ? '切回浅色' : '预览暗色'}
                     </button>
@@ -635,7 +632,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                 </div>
               </div>
             ) : (
-              <EmptyState icon={FileText} title="正在生成版式样稿" description="样稿预览不会保存成正式排版稿。" />
+              <EmptyState icon={FileText} title="正在生成版式样稿" />
             ) : selected ? (
               <div className="layout-preview">
                 <header className="layout-preview-head">
@@ -670,7 +667,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                 {selected.platform === 'wechat' ? (
                   <div className="layout-device-wrap">
                     <p className="layout-device-hint micro-copy">
-                      <Smartphone size={16} />按手机宽度（375px）预览，与实际发布使用同一套排版结果
                       <button type="button" className="text-button" onClick={() => setDarkPreview(value => !value)}>
                         <Moon size={13} />{darkPreview ? '切回浅色' : '预览暗色'}
                       </button>
@@ -681,7 +677,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                   </div>
                 ) : selected.platform === 'xiaohongshu' ? (
                   <div className="layout-device-wrap">
-                    <p className="layout-device-hint micro-copy"><Smartphone size={16} />小红书为纯文本，复制后在 App 内粘贴使用</p>
                     <div className="layout-device">
                       <pre className="layout-plain-text">{selected.plainText}</pre>
                     </div>

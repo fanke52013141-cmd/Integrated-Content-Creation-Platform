@@ -30,8 +30,8 @@ export function FactCheckPanel({ article, dirty, onLocate }: { article: Article;
   }
   return <details className="fact-check-panel" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>事实核对 · 数字与日期</summary>
-    <p className="micro-copy">仅从已保存正文识别数字线索，结果供核对参考、不代表内容已证实。修改正文后须保存版本再核对。</p>
-    {dirty && <p className="inline-alert" role="status">当前有未保存修改，下面显示已保存版本；保存后才能定位或确认。</p>}
+    <p className="micro-copy">依据已保存的正文提取数字线索，请人工核对。</p>
+    {dirty && <p className="inline-alert" role="status">请保存正文后再定位或确认。</p>}
     {error && <p className="inline-alert" role="alert">{error}</p>}
     {reviewError && <p className="inline-alert" role="alert">评审事实意见未能读取：{reviewError}</p>}
     {data && reviewFacts.length > 0 && <div className="fact-check-list"><strong>当前版本的事实评审意见</strong>{reviewFacts.map(problem => { const key = `review:${problem.id}`; const start = problem.anchor ? article.rawMarkdown.indexOf(problem.anchor) : -1; return <article key={key}><p>{problem.issue}</p><p className="micro-copy">{problem.evidence?.status === 'source-matched' ? '评审依据与资料片段匹配，仍需人工判断。' : '评审未提供可匹配依据，需自行核查。'}</p>{problem.evidence?.excerpt && <div className="fact-check-source"><strong>{problem.evidence.title ?? '资料片段'}</strong><p>{problem.evidence.excerpt}</p>{problem.evidence.sourceUrl && isSafeUrl(problem.evidence.sourceUrl) && <button className="text-button" onClick={() => void window.moliu.app.openExternal(problem.evidence!.sourceUrl!)}>打开来源</button>}</div>}<div className="fact-check-actions"><button className="button ghost compact" disabled={dirty || start < 0} onClick={() => onLocate(start, start + (problem.anchor?.length ?? 0))}>定位正文</button><label><input type="checkbox" disabled={dirty || Boolean(busyKey)} checked={data.confirmed.includes(key)} onChange={event => void toggle(key, event.target.checked)} />我已人工核对</label></div></article> })}</div>}

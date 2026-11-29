@@ -281,7 +281,6 @@ export function MaterialsPage({
             <div className="material-search-disabled">
               <Search size={24} />
               <div><strong>搜索服务未配置</strong></div>
-              <p className="form-hint">配置搜索密钥后可联网搜索素材。</p>
               <button className="button primary compact" onClick={() => onNavigate('providers')}>去配置搜索密钥</button>
             </div>
           ) : (
@@ -368,7 +367,7 @@ export function MaterialsPage({
       {ConfirmPortal}
       <ModalBase open={urlOpen} onClose={() => { if (!clipping) setUrlOpen(false) }} titleId="url-material-title" className="manual-material-dialog">
         <header>
-          <div><h3 id="url-material-title">抓取网页正文入素材库</h3><p className="micro-copy">粘贴外部 Deep Research 公开页或深度参考文章链接，自动提取正文全文并保留出处。</p></div>
+          <div><h3 id="url-material-title">导入网页正文</h3></div>
           <button className="icon-button" disabled={clipping} aria-label="关闭" onClick={() => setUrlOpen(false)}><X size={18} /></button>
         </header>
         <label className="field">

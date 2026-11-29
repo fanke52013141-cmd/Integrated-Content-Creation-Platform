@@ -1423,7 +1423,7 @@ function LabelsManagerDialog({ labels, onClose, onChanged, showToast }: {
         <div><h2 id="labels-manager-title">管理标签</h2></div>
         <button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button>
       </header>
-      <p className="micro-copy">标签用于收藏夹分类与筛选；删除标签不会删除收藏本体。预置的「待选题 / 已用」也可重命名或删除。</p>
+      <p className="micro-copy">删除标签会保留收藏。</p>
       <div className="labels-manager-list">
         {labels.map((label) => (
           <div className="labels-manager-row" key={label.id}>

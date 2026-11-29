@@ -80,11 +80,11 @@ export function HomePage({ accounts, providers, onNavigate, onShowTasks, showToa
   const unlockedDrafts = useMemo(() => articles.filter((article) => article.status === 'draft').length, [articles])
   const latestBackup = useMemo(() => (backupPaths ?? []).map(path => path.split(/[\\/]/).pop()?.match(/^moliu-backup-(\d{4})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-/)).filter((match): match is RegExpMatchArray => Boolean(match)).map(match => new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]), Number(match[6]))).filter(date => Number.isFinite(date.getTime())).sort((a, b) => b.getTime() - a.getTime())[0], [backupPaths])
 
-  const entryPoints: Array<{ label: string; hint: string; icon: typeof PenLine; route: RouteId; params?: Record<string, string> }> = [
-    { label: '从主题开始', hint: '已有明确主题，直接想框架再成稿', icon: Sparkles, route: 'frameworks' },
-    { label: '从热点开始', hint: '看看今天有什么可写的角度', icon: Flame, route: 'hotspots' },
-    { label: '从资料开始', hint: '先整理手头的素材与参考', icon: Newspaper, route: 'materials' },
-    { label: '导入现成文章', hint: '粘贴或导入 Markdown，只做润色排版', icon: Import, route: 'articles', params: { import: '1' } }
+  const entryPoints: Array<{ label: string; icon: typeof PenLine; route: RouteId; params?: Record<string, string> }> = [
+    { label: '从主题开始', icon: Sparkles, route: 'frameworks' },
+    { label: '从热点开始', icon: Flame, route: 'hotspots' },
+    { label: '从资料开始', icon: Newspaper, route: 'materials' },
+    { label: '导入现成文章', icon: Import, route: 'articles', params: { import: '1' } }
   ]
 
   return (
@@ -100,7 +100,6 @@ export function HomePage({ accounts, providers, onNavigate, onShowTasks, showToa
             <section className="home-setup">
               <div>
                 <h3><Gauge size={16} /> 需要 AI 写作时，连接文本模型</h3>
-                <p className="micro-copy">填一次接口地址和密钥即可开始写作。</p>
               </div>
               <button className="button secondary compact" onClick={() => onNavigate('providers')}><ArrowRight size={16} />去 AI 服务</button>
             </section>
@@ -108,7 +107,7 @@ export function HomePage({ accounts, providers, onNavigate, onShowTasks, showToa
 
           <section className="home-resume">
             <header><h3><Layers size={16} /> 继续上次作品</h3></header>
-            {loading ? <p className="micro-copy">正在读取本地作品…</p> : articleError ? <p className="micro-copy">作品数据暂时不可用。重试成功后会显示最近作品。</p> : resume ? (
+            {loading ? <p className="micro-copy">正在读取本地作品…</p> : articleError ? <p className="micro-copy">作品读取失败。</p> : resume ? (
               <div className="home-resume-card">
                 <div className="home-resume-main">
                   <strong>{resume.title}</strong>
@@ -127,7 +126,7 @@ export function HomePage({ accounts, providers, onNavigate, onShowTasks, showToa
             ) : (
               <div className="home-empty-card">
                 <span className="home-empty-icon" aria-hidden="true"><PenLine size={24} /></span>
-                <strong>{work ? '上次打开的作品已被删除。' : '下一篇好内容，从这里开始'}</strong>
+                <strong>{work ? '上次打开的作品已被删除。' : '暂无作品'}</strong>
                 {configured && !verified && <p className="inline-alert"><AlertTriangle size={16} /> AI 服务尚未验证连通。<button className="text-button" onClick={() => onNavigate('providers')}>去验证</button></p>}
               </div>
             )}
@@ -139,9 +138,9 @@ export function HomePage({ accounts, providers, onNavigate, onShowTasks, showToa
               {entryPoints.map((entry) => {
                 const Icon = entry.icon
                 return (
-                  <button key={entry.label} className="home-entry-chip" onClick={() => onNavigate(entry.route, entry.params)} title={entry.hint}>
+                  <button key={entry.label} className="home-entry-chip" onClick={() => onNavigate(entry.route, entry.params)}>
                     <Icon size={20} />
-                    <span><strong>{entry.label}</strong><small>{entry.hint}</small></span>
+                    <span><strong>{entry.label}</strong></span>
                     <ArrowRight size={16} />
                   </button>
                 )
@@ -180,14 +179,14 @@ export function HomePage({ accounts, providers, onNavigate, onShowTasks, showToa
           <header><h3><Clock3 size={16} />需要处理</h3>{stuckTasks.length > 0 && <button className="text-button" onClick={onShowTasks}>任务中心</button>}</header>
           <ul className="home-pending-list">
             {loading ? <li className="micro-copy">正在读取待处理事项…</li> : <>
-              {!taskError && !draftError && !articleError && stuckTasks.length === 0 && unlockedDrafts === 0 && pendingDrafts === 0 && <li className="home-pending-clear"><ListChecks size={20} /><strong>一切就绪</strong><span>没有卡住的任务或待保存修改。</span></li>}
-              {taskError ? <li className="inline-alert" role="alert">任务未能读取：{taskError}<button className="text-button" onClick={() => void load()}>重试</button></li> : stuckTasks.length > 0 && <li><span><strong>{stuckTasks.length} 个任务需要检查</strong><small>生成结果未全部完成</small></span><button className="text-button" onClick={onShowTasks}>查看</button></li>}
-              {draftError ? <li className="inline-alert" role="alert">未保存修改未能读取：{draftError}<button className="text-button" onClick={() => void load()}>重试</button></li> : pendingDrafts > 0 && <li><span><strong>{pendingDrafts} 篇修改待保存</strong><small>本地修改尚未保存为版本</small></span><button className="text-button" onClick={() => onNavigate('articles', { dirty: '1' })}>查看</button></li>}
-              {!articleError && unlockedDrafts > 0 && <li><span><strong>{unlockedDrafts} 篇草稿待完善</strong><small>继续打磨后再交付</small></span><button className="text-button" onClick={() => onNavigate('articles')}>打开</button></li>}
+              {!taskError && !draftError && !articleError && stuckTasks.length === 0 && unlockedDrafts === 0 && pendingDrafts === 0 && <li className="home-pending-clear"><ListChecks size={20} /><strong>暂无待处理事项</strong></li>}
+              {taskError ? <li className="inline-alert" role="alert">任务未能读取：{taskError}<button className="text-button" onClick={() => void load()}>重试</button></li> : stuckTasks.length > 0 && <li><span><strong>{stuckTasks.length} 个任务需要检查</strong></span><button className="text-button" onClick={onShowTasks}>查看</button></li>}
+              {draftError ? <li className="inline-alert" role="alert">未保存修改未能读取：{draftError}<button className="text-button" onClick={() => void load()}>重试</button></li> : pendingDrafts > 0 && <li><span><strong>{pendingDrafts} 篇修改待保存</strong></span><button className="text-button" onClick={() => onNavigate('articles', { dirty: '1' })}>查看</button></li>}
+              {!articleError && unlockedDrafts > 0 && <li><span><strong>{unlockedDrafts} 篇草稿待完善</strong></span><button className="text-button" onClick={() => onNavigate('articles')}>打开</button></li>}
             </>}
           </ul>
         </section>
-        <section className="home-note"><h3>数据备份</h3><p className="micro-copy">{backupError ? '备份列表暂时无法读取。' : !backupPaths ? '正在读取备份记录…' : latestBackup ? `最近本地备份：${formatDate(latestBackup.toISOString())}${Date.now() - latestBackup.getTime() > 7 * 86400000 ? '，建议更新备份。' : ''}` : backupPaths.length ? '已有备份，可到备份页核对时间。' : '还没有本地备份，建议保存一份数据副本。'}</p><button className="button ghost compact" onClick={() => onNavigate('data')}>查看与检查备份</button></section>
+        <section className="home-note"><h3>数据备份</h3><p className="micro-copy">{backupError ? '备份列表暂时无法读取。' : !backupPaths ? '正在读取备份记录…' : latestBackup ? `最近本地备份：${formatDate(latestBackup.toISOString())}${Date.now() - latestBackup.getTime() > 7 * 86400000 ? '，建议更新备份。' : ''}` : backupPaths.length ? '已有本地备份' : '暂无本地备份'}</p><button className="button ghost compact" onClick={() => onNavigate('data')}>查看备份</button></section>
       </aside>
       </div>
     </div>

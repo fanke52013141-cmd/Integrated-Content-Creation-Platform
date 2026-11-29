@@ -138,7 +138,7 @@ export function TaskCenterDialog({ open, onClose, onNavigate }: { open: boolean;
             )
           })}
         </ul>
-      ) : <EmptyState icon={CircleDashed} title="还没有生成任务" description="生成选题、框架或文章后，这里会留下每次运行的结果。" />}
+      ) : <EmptyState icon={CircleDashed} title="还没有生成任务" />}
       <footer><span className="micro-copy">任务台账保留最近 40 条，重启后仍能看到上次运行的真实结果。</span><button className="button secondary compact" onClick={onClose}>关闭</button></footer>
     </ModalBase>
   )

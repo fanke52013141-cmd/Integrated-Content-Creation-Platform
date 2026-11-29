@@ -61,7 +61,7 @@ try {
   await page.locator('.home-board-list').getByText('演示稿：一次清楚的创作流程').waitFor()
   await page.waitForFunction(() => document.querySelectorAll('.home-board-list article').length === 1)
   assert.equal(await page.locator('.home-board-list article').count(), 1, 'Board searches persisted summaries')
-  for (const [route, name] of [['frameworks','编辑模板'],['materials','添加文字'],['articles','导入现成稿']]) {
+  for (const [route, name] of [['frameworks','编辑模板'],['materials','导入文字 / 研究报告'],['articles','导入现成稿']]) {
     await page.goto(`http://127.0.0.1:5176/?ui-fixtures=1#/${route}`)
     if (route === 'articles') {
       // 2026-11-06 审查：两个导入入口合并为「导入 ▾」菜单（summary 不暴露 button role，用 locator）
@@ -141,8 +141,8 @@ try {
   assert.equal(await importDialog.locator('textarea[name="importContent"]').evaluate(el => el === document.activeElement), true, 'Tab from a portalled menu advances within the dialog')
   assert.equal(await page.locator('.select-popover').count(), 0, 'Tab closes the menu')
   await formatSelect.click()
-  await page.getByRole('option', {name:'CSV',exact:true}).click()
-  assert.equal(await formatSelect.innerText(), 'CSV', 'Import format selection updates the trigger')
+  await page.getByRole('option', {name:'CSV 标准表格',exact:true}).click()
+  assert.equal(await formatSelect.innerText(), 'CSV 标准表格', 'Import format selection updates the trigger')
   await page.keyboard.press('Escape')
   await page.goto('http://127.0.0.1:5176/?ui-fixtures=1#/reviews')
   await page.getByRole('button', {name:'手动加问题'}).first().click()
