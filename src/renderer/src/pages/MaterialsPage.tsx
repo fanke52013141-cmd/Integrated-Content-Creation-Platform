@@ -292,7 +292,7 @@ export function MaterialsPage({
             <div className="material-search-disabled">
               <Search size={24} />
               <div><strong>搜索服务未配置</strong></div>
-              <button className="button primary compact" onClick={() => onNavigate('providers')}>去配置搜索密钥</button>
+              <button className="button primary" onClick={() => onNavigate('providers')}>去配置搜索密钥</button>
             </div>
           ) : (
             <>
