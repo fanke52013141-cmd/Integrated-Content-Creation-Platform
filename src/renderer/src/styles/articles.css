@@ -140,7 +140,8 @@ html[data-writing-focus="true"] .articles-page .article-editor.layout-desk.two-c
 .title-candidate-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
 .title-candidate-item > div { display: grid; gap: 4px; min-width: 0; }
 .title-candidate-item .badge { justify-self: start; }
-.title-candidate-item strong { font-size: 14px; line-height: 1.5; }
+.title-candidate-item strong { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.title-candidate-item > .button { flex-shrink: 0; }
 .title-candidate-item small { color: var(--text-secondary); font-size: 12px; }
 .title-digest-box { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
 .title-digest-box .button { justify-self: end; }
