@@ -238,7 +238,7 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
                 rows={8}
                 value={content}
                 onChange={(event) => { setContent(event.target.value); setPreview(null); setError('') }}
-                placeholder={kind === 'article' ? '# 标题\n\n粘贴正文…' : kind === 'framework' ? '# 标题\n\n## 章节\n\n内容…' : `粘贴${KIND_LABEL[kind]}内容，或查看下方 JSON 格式示例`}
+                placeholder={kind === 'article' ? '# 标题\n\n粘贴正文…' : kind === 'framework' ? '# 标题\n\n## 章节\n\n内容…' : `粘贴${KIND_LABEL[kind]}内容`}
               />
             </label>
           </div>
