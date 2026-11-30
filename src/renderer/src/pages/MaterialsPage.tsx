@@ -66,6 +66,7 @@ export function MaterialsPage({
   const { confirm, ConfirmPortal } = useConfirm()
   const [view, setView] = useState<'search' | 'collection'>('search')
   const [materials, setMaterials] = useState<Material[]>([])
+  const [materialsLoading, setMaterialsLoading] = useState(true)
   const [topics, setTopics] = useState<Topic[]>([])
   const [query, setQuery] = useState('')
   const queryDirty = useRef(false)
@@ -94,7 +95,10 @@ export function MaterialsPage({
   const [timeRange, setTimeRange] = useState<'all' | '7d' | '30d'>('all')
 
   async function refresh(): Promise<void> {
-    const nextMaterials = await window.moliu.materials.list()
+    let nextMaterials: Material[]
+    try { nextMaterials = await window.moliu.materials.list() }
+    catch (error) { setMaterialsError(errorMessage(error)); throw error }
+    finally { setMaterialsLoading(false) }
     setMaterials(nextMaterials)
     setMaterialsError('')
     try { setTopics(await window.moliu.topics.list()) } catch { setTopics([]) }
@@ -344,7 +348,7 @@ export function MaterialsPage({
                   <div><strong>{material.title}</strong><small>{material.sourceName || material.sourceNote || '个人整理'}</small></div>
                 </article>
               ))}
-              {!materials.length && <div className="material-rail-empty">{materialsError ? '素材读取失败' : '暂无素材'}</div>}
+              {!materials.length && <div className="material-rail-empty">{materialsLoading ? '正在读取…' : materialsError ? '素材读取失败' : '暂无素材'}</div>}
             </div>
           </aside>
         </section>
@@ -359,7 +363,7 @@ export function MaterialsPage({
               </div>
             </details>}
             <button className="button primary compact" onClick={() => setManualOpen(true)}><Plus size={16} />添加文字</button></header>
-          {filteredMaterials.length ? <div className="material-collection-list"><VirtualList items={filteredMaterials} estimateSize={() => 100} renderItem={(material) => <MaterialRow key={material.id} material={material} refs={usage[material.id] ?? []} onOpen={(url) => void openSource(url)} onRemove={() => void remove(material)} />} /></div> : <div className="large-empty"><h3>{materialsError && !materials.length ? '素材读取失败' : materials.length ? '没有匹配的素材' : '暂无素材'}</h3></div>}
+          {filteredMaterials.length ? <div className="material-collection-list"><VirtualList items={filteredMaterials} estimateSize={() => 100} renderItem={(material) => <MaterialRow key={material.id} material={material} refs={usage[material.id] ?? []} onOpen={(url) => void openSource(url)} onRemove={() => void remove(material)} />} /></div> : <div className="large-empty"><h3>{materialsLoading ? '正在读取…' : materialsError && !materials.length ? '素材读取失败' : materials.length ? '没有匹配的素材' : '暂无素材'}</h3></div>}
         </section>
       )}
 
