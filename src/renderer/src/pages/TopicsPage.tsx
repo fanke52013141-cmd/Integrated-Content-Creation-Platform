@@ -29,6 +29,7 @@ import type {
   Topic,
   TopicSchemaField
 } from '../../../shared/contracts'
+import { createDefaultTopicSchema } from '../../../shared/domain'
 import type { RouteId } from '../components/Layout'
 import type { ToastState } from '../components/Toast'
 import { useConfirm } from '../components/useConfirm'
@@ -546,7 +547,7 @@ export function TopicsPage({
       </div>
 
       {schemaOpen && (
-        <SchemaDialog schema={schema} onClose={() => setSchemaOpen(false)} onSave={saveSchema} showToast={showToast} />
+        <SchemaDialog schema={schema} onClose={() => setSchemaOpen(false)} onSave={saveSchema} />
       )}
       {editing && (
         <TopicEditor
@@ -680,13 +681,11 @@ function TopicCard({
 function SchemaDialog({
   schema,
   onClose,
-  onSave,
-  showToast
+  onSave
 }: {
   schema: TopicSchemaField[]
   onClose(): void
   onSave(fields: TopicSchemaField[]): Promise<void>
-  showToast(toast: ToastState): void
 }): React.JSX.Element {
   const { confirm, ConfirmPortal } = useConfirm()
   const [fields, setFields] = useState<TopicSchemaField[]>(schema)
@@ -706,17 +705,11 @@ function SchemaDialog({
   }
   async function reset(): Promise<void> {
     if (!(await confirm({ title: '恢复默认选题字段？', message: '恢复默认的 7\u00A0个字段，当前自定义字段不会保留。', danger: true, confirmLabel: '确认' }))) return
-    try {
-      const restored = await window.moliu.topics.resetSchema()
-      setFields(restored)
-      showToast({ type: 'success', message: '已恢复默认字段，请保存后生效' })
-    } catch (error) {
-      showToast({ type: 'error', message: errorMessage(error) })
-    }
+    setFields(createDefaultTopicSchema())
   }
-  return (
+  return (<>
     <ModalBase open onClose={onClose} titleId="topic-schema-title" bare scrollBody className="topic-schema-dialog">
-        <header><div><h2 id="topic-schema-title">配置选题字段</h2></div><button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button></header>
+        <header><div><h2 id="topic-schema-title"><span className="topic-schema-icon" aria-hidden="true"><Layers size={22} /></span>配置选题字段</h2></div><button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button></header>
         <div className="topic-schema-list">
           {fields.map((field, index) => (
             <div key={field.id} className="topic-schema-row">
@@ -746,9 +739,9 @@ function SchemaDialog({
             }}
           >{saving ? '保存中…' : '保存字段'}</button>
         </footer>
-      {ConfirmPortal}
     </ModalBase>
-  )
+    {ConfirmPortal}
+  </>)
 }
 
 function TopicEditor({
