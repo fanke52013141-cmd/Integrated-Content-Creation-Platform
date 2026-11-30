@@ -56,16 +56,16 @@ export function ManualHotDialog({ open, onClose, onSave }: ManualHotDialogProps)
       </header>
       <div className="manual-topic-body">
         <div className="manual-topic-fields">
-          <label className="field"><span>标题</span><input data-autofocus name="manualHotTitle" autoComplete="off" value={title} maxLength={300} onChange={(event) => setTitle(event.target.value)} placeholder="例如：某平台发布新创作者扶持计划" /></label>
+          <label className="field"><span>标题</span><input data-autofocus name="manualHotTitle" autoComplete="off" value={title} maxLength={300} onChange={(event) => setTitle(event.target.value)} placeholder="输入标题" /></label>
           <label className="field"><span>链接（可选）</span><input name="manualHotUrl" autoComplete="off" value={url} maxLength={2000} onChange={(event) => setUrl(event.target.value)} placeholder="https://…" /></label>
           <label className="field"><span>来源（可选）</span><input name="manualHotSource" autoComplete="off" value={source} maxLength={100} onChange={(event) => setSource(event.target.value)} /></label>
           <label className="field"><span>热度（可选）</span><input name="manualHotValue" autoComplete="off" value={hotValue} maxLength={100} onChange={(event) => setHotValue(event.target.value)} placeholder="例如：9,150 热" /></label>
-          <label className="field"><span>摘要（可选）</span><textarea name="manualHotDesc" autoComplete="off" rows={3} value={desc} maxLength={5000} onChange={(event) => setDesc(event.target.value)} placeholder="为什么值得关注、可用于哪个角度…" /></label>
+          <label className="field"><span>摘要（可选）</span><textarea name="manualHotDesc" autoComplete="off" rows={3} value={desc} maxLength={5000} onChange={(event) => setDesc(event.target.value)} placeholder="输入摘要" /></label>
         </div>
         {error && <p className="inline-alert" role="alert">{error}</p>}
       </div>
       <footer>
-        <span className="micro-copy">保存为本地收藏，不会请求外部平台。</span>
+        <span />
         <div>
           <button className="button secondary" onClick={onClose} disabled={busy}>取消</button>
           <button className="button primary" onClick={() => void save()} disabled={busy}>
