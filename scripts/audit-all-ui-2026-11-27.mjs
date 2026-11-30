@@ -163,6 +163,7 @@ try {
     await page.setViewportSize({ width, height: width === 960 ? 760 : 900 })
     for (const route of routes) {
       await goto(route)
+      if (route === 'home') await page.locator('.home-resume').getByText('全页面审查样稿').waitFor({ timeout: 5000 })
       await record('page', route, `${route}-base-${width}`)
       await auditSelect(route, width)
       if (width === 1440 || process.env.MOLIU_UI_AUDIT_ALL_DIALOG_WIDTHS === '1') {

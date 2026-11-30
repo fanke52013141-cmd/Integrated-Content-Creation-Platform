@@ -74,8 +74,8 @@ export function HomePage({ accounts, providers, onNavigate, onShowTasks, showToa
     }
   }, [work, articles, loading, articleError, setWork, showToast])
 
-  const resume = useMemo(() => articles.find((article) => article.id === work?.articleId), [articles, work])
-  const recent = useMemo(() => articles.filter((article) => article.id !== work?.articleId).slice(0, 5), [articles, work])
+  const resume = useMemo(() => work ? articles.find((article) => article.id === work.articleId) : articles[0], [articles, work])
+  const recent = useMemo(() => articles.filter((article) => article.id !== resume?.id).slice(0, 5), [articles, resume])
   const stuckTasks = useMemo(() => tasks.filter((task) => task.status === 'failed' || task.status === 'partial' || task.status === 'interrupted'), [tasks])
   const unlockedDrafts = useMemo(() => articles.filter((article) => article.status === 'draft').length, [articles])
   const latestBackup = useMemo(() => (backupPaths ?? []).map(path => path.split(/[\\/]/).pop()?.match(/^moliu-backup-(\d{4})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-/)).filter((match): match is RegExpMatchArray => Boolean(match)).map(match => new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]), Number(match[6]))).filter(date => Number.isFinite(date.getTime())).sort((a, b) => b.getTime() - a.getTime())[0], [backupPaths])
@@ -106,12 +106,12 @@ export function HomePage({ accounts, providers, onNavigate, onShowTasks, showToa
           )}
 
           <section className="home-resume">
-            <header><h3><Layers size={16} /> 继续上次作品</h3></header>
+            <header><h3><Layers size={16} /> {work ? '继续上次作品' : '继续创作'}</h3></header>
             {loading ? <p className="micro-copy">正在读取本地作品…</p> : articleError ? <p className="micro-copy">作品读取失败。</p> : resume ? (
               <div className="home-resume-card">
                 <div className="home-resume-main">
                   <strong>{resume.title}</strong>
-                  <small>{accounts.find((account) => account.id === (work?.accountId ?? resume.accountId))?.name ?? '未绑定账号'} · 第 {resume.versionCount} 版 · {resume.status === 'locked' ? '已锁定' : '草稿'} · 更新于 {formatDate(resume.updatedAt)}</small>
+                  <small>{accounts.find((account) => account.id === (work?.articleId === resume.id ? work.accountId ?? resume.accountId : resume.accountId))?.name ?? '未绑定账号'} · 第 {resume.versionCount} 版 · {resume.status === 'locked' ? '已锁定' : '草稿'} · 更新于 {formatDate(resume.updatedAt)}</small>
                 </div>
                 <div className="home-resume-actions">
                   <button className="button primary" onClick={() => onNavigate('articles', { articleId: resume.id })}><PenLine size={16} />继续写作</button>
