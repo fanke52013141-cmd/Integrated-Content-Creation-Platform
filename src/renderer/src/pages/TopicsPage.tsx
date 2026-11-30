@@ -512,13 +512,6 @@ export function TopicsPage({
           <div className="large-empty topic-empty">
             {view === 'drafts' ? <Sparkles size={34} /> : <LibraryBig size={34} />}
             <h3>{view === 'drafts' ? (listQuery ? '没有匹配的选题' : '还没有选题草稿') : (listQuery ? '没有匹配的选题' : '选题库还是空的')}</h3>
-            <p className="micro-copy">
-              {listQuery
-                ? '换个关键词试试，或清空搜索条件。'
-                : view === 'library'
-                  ? '把草稿加入选题库后，热点刷新时才会拿它做定向筛选。'
-                  : ''}
-            </p>
             {!listQuery && view === 'drafts' && (
               <div className="article-empty-actions">
                 <button className="button secondary" onClick={() => onNavigate('hotspots')}><Flame size={16} />从热点找选题</button>
