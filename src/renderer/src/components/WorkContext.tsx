@@ -138,7 +138,7 @@ export function TaskCenterDialog({ open, onClose, onNavigate }: { open: boolean;
             )
           })}
         </ul>
-      ) : <EmptyState icon={CircleDashed} title="还没有生成任务" />}
+      ) : !error && <EmptyState icon={CircleDashed} title="还没有生成任务" />}
       <footer><span className="micro-copy">{tasks.length > 0 ? '最近 40 条' : ''}</span><button className="button secondary compact" onClick={onClose}>关闭</button></footer>
     </ModalBase>
   )
