@@ -228,7 +228,7 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
           <div className="import-source-panel">
             <label className="field">
               <span>内容格式</span>
-              <Select ariaLabel="内容格式" value={format} onChange={(value) => setFormat(value as ContentImportFormat)} options={FORMAT_OPTIONS[kind]} />
+              <Select ariaLabel="内容格式" value={format} onChange={(value) => { setFormat(value as ContentImportFormat); setPreview(null); setError('') }} options={FORMAT_OPTIONS[kind]} />
             </label>
             <label className="field">
               <span>粘贴内容</span>
