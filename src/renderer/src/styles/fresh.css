@@ -298,6 +298,8 @@
     radial-gradient(ellipse 28% 85% at 61% 150%, #c9f4e6, transparent 72%),
     linear-gradient(110deg, #f3f9fd, #eafaf5);
 }
+.page.articles-page > .page-intro { background-position: 96% 48%, center, center; }
+.articles-page > .page-intro .page-intro-actions { justify-content: flex-start; }
 /* 热点页操作较多，插画不能压在按钮后面。 */
 .hotspots-page .hotspot-hero {
   background: radial-gradient(ellipse 28% 85% at 61% 150%, #c9f4e6, transparent 72%),
