@@ -167,7 +167,6 @@ export function DataPage({ showToast }: { showToast(toast: ToastState): void }):
               <div className="data-kpi">
                 <span>平均耗时</span>
                 <strong>{ledger.totals.avgLatencyMs ? `${(ledger.totals.avgLatencyMs / 1000).toFixed(1)}s` : '—'}</strong>
-                <small>近 {ledger.days} 天均值</small>
               </div>
               <div className="data-kpi">
                 <span>费用估算</span>
@@ -178,7 +177,7 @@ export function DataPage({ showToast }: { showToast(toast: ToastState): void }):
                       ? `$${ledger.totals.recordedCostUsd.toFixed(3)}`
                       : '未设单价'}
                 </strong>
-                <small>{ledger.totals.recordedCostUsd > 0 ? `含实记生图 $${ledger.totals.recordedCostUsd.toFixed(3)}` : '可在下方填文本参考单价'}</small>
+                {ledger.totals.recordedCostUsd > 0 && <small>含实记生图 ${ledger.totals.recordedCostUsd.toFixed(3)}</small>}
               </div>
             </div>
             <div className="data-ledger-pricing">
