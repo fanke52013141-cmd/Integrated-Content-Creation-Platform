@@ -27,6 +27,16 @@
 .modal > .studio-dialog { width: 100%; padding: 0; display: grid; gap: 16px; }
 .studio-dialog fieldset { border: 0; padding: 0; display: grid; gap: 12px; min-width: 0; }
 .studio-dialog .field textarea { min-height: 65px; width: 100%; }
+.studio-dialog input[type="file"]::file-selector-button {
+  margin-right: 12px;
+  padding: 6px 12px;
+  border: 1px solid #b9ead2;
+  border-radius: 8px;
+  background: #e7f9ef;
+  color: #008b58;
+  font: inherit;
+  cursor: pointer;
+}
 .studio-reference { max-width: 100%; height: 180px; object-fit: contain; }
 .studio-article-preview { max-width: 430px; width: 100%; margin: auto; overflow-wrap: anywhere; }
 .studio-article-preview img { max-width: 100%; }
