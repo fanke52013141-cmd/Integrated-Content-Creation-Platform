@@ -84,6 +84,17 @@ try {
 
   await window.getByRole('button', { name: '选题生成' }).first().click()
   await window.locator('.topics-page h1').waitFor()
+  await window.getByRole('button', { name: '导入', exact: true }).first().click()
+  const importDialog = window.getByRole('dialog', { name: '导入选题' })
+  await importDialog.getByRole('tab', { name: '粘贴内容' }).click()
+  await importDialog.locator('textarea[name="importContent"]').fill('选题主题,切入角度\n测试选题,实际场景')
+  await importDialog.getByRole('button', { name: '解析预览' }).click()
+  await importDialog.getByText('解析结果').waitFor()
+  await importDialog.getByRole('button', { name: '内容格式' }).click()
+  await window.getByRole('option', { name: 'Markdown 列表' }).click()
+  await importDialog.getByText('解析结果').waitFor({ state: 'hidden' })
+  if (await importDialog.getByRole('button', { name: '导入', exact: true }).isEnabled()) throw new Error('切换格式后旧预览仍可导入')
+  await importDialog.getByRole('button', { name: '取消' }).click()
   await window.locator('textarea[name="seedKeyword"]').fill('AI Agent 工作流落地')
   // 2026-11-03 数量改为分段直选控件
   await window.getByRole('group', { name: '数量' }).getByRole('button', { name: '2 条', exact: true }).click()
