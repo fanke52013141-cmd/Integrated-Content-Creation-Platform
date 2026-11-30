@@ -85,6 +85,13 @@ export function TopicsPage({
   const [view, setView] = useState<TopicView>('drafts')
   const [accountIds, setAccountIds] = useState<Set<string>>(() => currentAccountId ? new Set([currentAccountId]) : new Set())
   const [seedKeyword, setSeedKeyword] = useDraftState('topic-seed', readSeedHandoff())
+  const [pendingSeed, setPendingSeed] = useState(() => {
+    const seed = readSeedHandoff()
+    try {
+      const draft = localStorage.getItem('moliu:draft:topic-seed')
+      return seed && draft && seed !== draft ? seed : ''
+    } catch { return '' }
+  })
   // 初始化器只读不删（StrictMode 下会双调用，就地删除会丢值），清除放到 useEffect
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() => {
     try {
@@ -352,6 +359,11 @@ export function TopicsPage({
                     rows={4}
                   />
                 </label>
+                {pendingSeed && <button className="button secondary compact" onClick={() => {
+                  const lines = seedKeyword.split('\n').map(line => line.trim())
+                  if (!lines.includes(pendingSeed)) setSeedKeyword(`${seedKeyword.trim()}\n${pendingSeed}`.trim())
+                  setPendingSeed('')
+                }}><Plus size={16} />加入选中的热点</button>}
                 <details className="topic-favorites-picker">
                   <summary className="topic-favorites-heading"><FolderHeart size={20} /><strong>关联热点</strong><span>已选 {favoriteIds.size} 条</span></summary>
                   <button className="button ghost compact" onClick={() => onNavigate('hotspots')}>管理收藏</button>
