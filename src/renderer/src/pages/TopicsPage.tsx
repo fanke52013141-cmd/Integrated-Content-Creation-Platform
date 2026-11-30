@@ -89,7 +89,8 @@ export function TopicsPage({
     const seed = readSeedHandoff()
     try {
       const draft = localStorage.getItem('moliu:draft:topic-seed')
-      return seed && draft && seed !== draft ? seed : ''
+      const draftLines = (draft ?? '').split('\n').map(line => line.trim()).filter(Boolean)
+      return seed && draft && !draftLines.includes(seed) ? seed : ''
     } catch { return '' }
   })
   // 初始化器只读不删（StrictMode 下会双调用，就地删除会丢值），清除放到 useEffect
