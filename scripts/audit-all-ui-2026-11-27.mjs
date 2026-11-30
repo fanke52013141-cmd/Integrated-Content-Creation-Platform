@@ -42,7 +42,7 @@ async function goto(route) {
   await page.waitForTimeout(650)
 }
 async function shot(name) {
-  await capture(page, { path: join(OUT, `${name}.png`), animations: 'disabled' })
+  await capture(page, { path: join(OUT, `${name}.png`), animations: 'disabled', timeout: 15_000 }, 2)
 }
 async function metrics(kind, route, name) {
   const result = await page.evaluate(() => {
