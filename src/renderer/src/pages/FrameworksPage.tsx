@@ -355,7 +355,6 @@ function TemplateDialog({ template, templates, onClose, onSaved, showToast }: { 
   return <ModalBase open onClose={onClose} titleId="framework-template-title" bare scrollBody className="framework-template-dialog"><header><div><h2 id="framework-template-title">{template ? '编辑框架模板' : '新建框架模板'}</h2></div><button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button></header><label className="field"><span>模板名称</span><input name="templateName" autoComplete="off" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} placeholder="输入模板名称" /></label>
     {template?.isSystem && (
       <p className="micro-copy framework-system-template-row">
-        系统内置模板。章节被改过后可
         <button className="button ghost compact" onClick={async () => {
           try {
             await window.moliu.frameworks.resetTemplate(template.id)
