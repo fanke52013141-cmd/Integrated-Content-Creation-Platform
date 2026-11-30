@@ -886,9 +886,6 @@ export function ProvidersPage({
                         placeholder="gpt-4o / deepseek-chat / doubao-pro"
                         aria-label="模型标识"
                       />
-                      <small className="field-help">
-                        填写服务商提供的模型标识。
-                      </small>
                     </label>
                   </div>
                   <div className="model-limit-fields">
