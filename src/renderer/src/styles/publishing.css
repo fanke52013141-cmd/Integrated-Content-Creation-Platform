@@ -1,6 +1,6 @@
 .publication-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
 .publish-journey { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: -4px 0 24px; }
-.publish-journey-step { display: flex; align-items: flex-start; min-width: 0; gap: 10px; padding: 13px; color: var(--text-secondary); text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.publish-journey-step { display: flex; align-items: center; min-width: 0; gap: 10px; padding: 13px; color: var(--text-secondary); text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
 .publish-journey-step:hover { border-color: var(--primary-line); color: var(--text); }
 .publish-journey-step.current { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 16%, transparent); color: var(--text); }
 .publish-journey-step.complete { border-color: color-mix(in srgb, var(--green-600) 38%, var(--border)); }

@@ -219,16 +219,16 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     />
     <nav className="publish-journey" aria-label="公众号交付步骤">
       <button type="button" className={`publish-journey-step ${currentStep === 'channel' ? 'current' : ''} ${channelReady ? 'complete' : ''}`} onClick={() => focusPublishStep('publish-channel')}>
-        <span className="publish-journey-number">1</span><span><strong>连接公众号</strong><small>{channelReady ? '已验证，可推送' : '填写凭证并验证'}</small></span>
+        <span className="publish-journey-number">1</span><span><strong>连接公众号</strong>{channelReady && <small>已验证</small>}</span>
       </button>
       <button type="button" className={`publish-journey-step ${currentStep === 'prepare' ? 'current' : ''} ${selectedLayout && check?.ready ? 'complete' : ''}`} onClick={() => focusPublishStep('publish-preflight')}>
-        <span className="publish-journey-number">2</span><span><strong>准备交付</strong><small>{selectedLayout && check?.ready ? '内容检查通过' : checking ? '正在检查内容' : '选择排版稿并完成检查'}</small></span>
+        <span className="publish-journey-number">2</span><span><strong>准备交付</strong>{checking ? <small>正在检查</small> : selectedLayout && check?.ready ? <small>检查通过</small> : null}</span>
       </button>
       <button type="button" className={`publish-journey-step ${currentStep === 'push' ? 'current' : ''} ${hasDraftInWechat ? 'complete' : ''}`} onClick={() => focusPublishStep('publish-preflight')}>
-        <span className="publish-journey-number">3</span><span><strong>推送草稿箱</strong><small>{deliveryBlocked ? '结果待确认，请先核对' : hasDraftInWechat ? '草稿已送达公众号' : '检查通过后再推送'}</small></span>
+        <span className="publish-journey-number">3</span><span><strong>推送草稿箱</strong>{deliveryBlocked ? <small>结果待确认，请先核对</small> : hasDraftInWechat ? <small>已送达</small> : null}</span>
       </button>
       <button type="button" className={`publish-journey-step ${currentStep === 'publish' ? 'current' : ''} ${hasPublishedLink ? 'complete' : ''}`} onClick={() => focusPublishStep('publication-log')}>
-        <span className="publish-journey-number">4</span><span><strong>后台发布并回填链接</strong><small>{hasPublishedLink ? '已记录正式发布链接' : '请在公众号后台确认后完成'}</small></span>
+        <span className="publish-journey-number">4</span><span><strong>后台发布并回填链接</strong>{hasPublishedLink && <small>已记录发布链接</small>}</span>
       </button>
     </nav>
     {selectionError && <p className="inline-alert" role="alert">{selectionError}</p>}
