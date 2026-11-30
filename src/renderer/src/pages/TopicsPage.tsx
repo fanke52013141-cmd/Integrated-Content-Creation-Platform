@@ -7,6 +7,7 @@ import {
   FileUp,
   Flame,
   FolderHeart,
+  Layers,
   LibraryBig,
   Link2,
   LoaderCircle,
@@ -312,10 +313,11 @@ export function TopicsPage({
       <div className="topic-studio">
       <section className="topic-composer">
         <div className="topic-composer-head">
+          <span className="topic-composer-icon" aria-hidden="true"><Layers size={23} /></span>
           <div>
             <h3>开始一个选题批次</h3>
+            <span className="topic-schema-note">当前模板 · {schema.length} 个字段</span>
           </div>
-          <span className="topic-schema-note">当前模板 · {schema.length} 个字段</span>
         </div>
           <>
             <div className="topic-generation-layout">
