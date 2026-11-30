@@ -6,7 +6,6 @@ import {
   MessageCircleMore,
   RefreshCw,
   Send,
-  ShieldCheck,
   Trash2,
   Zap
 } from 'lucide-react'
@@ -110,9 +109,7 @@ export function PlatformsPage({ onNavigate, showToast }: {
             <div><h2>快手</h2></div>
             <span className="badge success">自动维护</span>
           </header>
-          <div className="platform-card-body">
-            <div className="platform-security"><ShieldCheck size={15} /><span>设备凭证自动更新</span></div>
-          </div>
+          <div className="platform-card-body" />
           <footer><button className="button secondary" onClick={() => onNavigate('hotspots')}>去热点页验证</button></footer>
         </article>
 
@@ -122,9 +119,7 @@ export function PlatformsPage({ onNavigate, showToast }: {
             <div><h2>微信公众号</h2></div>
             <span className="badge neutral">发布凭证</span>
           </header>
-          <div className="platform-card-body">
-            <div className="platform-security"><ShieldCheck size={15} /><span>素材上传与草稿箱推送</span></div>
-          </div>
+          <div className="platform-card-body" />
           <footer><button className="button secondary" onClick={() => onNavigate('publishing')}>前往配置</button></footer>
         </article>
       </section>
