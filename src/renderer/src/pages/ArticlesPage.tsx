@@ -655,7 +655,7 @@ function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showTo
       </ModalBase>
       <ModalBase open={titleDialogOpen} onClose={() => { if (!titleBusy) setTitleDialogOpen(false) }} titleId="title-workshop-title" scrollBody className="title-workshop-dialog">
         <header className="article-composer-heading">
-          <div><h2 id="title-workshop-title">标题与摘要工坊</h2></div>
+          <div><h2 id="title-workshop-title">标题与摘要</h2></div>
           <button className="icon-button" disabled={titleBusy} aria-label="关闭" onClick={() => setTitleDialogOpen(false)}><X size={20} /></button>
         </header>
         <div className="title-workshop-body">
