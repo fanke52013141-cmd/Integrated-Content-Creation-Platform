@@ -360,7 +360,11 @@ export function TopicsPage({
                   />
                 </label>
                 {pendingSeed && <button className="button secondary compact" onClick={() => {
-                  const lines = seedKeyword.split('\n').map(line => line.trim())
+                  const lines = seedKeyword.split('\n').map(line => line.trim()).filter(Boolean)
+                  if (!lines.includes(pendingSeed) && new Set(lines).size >= 10) {
+                    showToast({ type: 'error', message: '最多使用 10 个主题，请先调整已有主题' })
+                    return
+                  }
                   if (!lines.includes(pendingSeed)) setSeedKeyword(`${seedKeyword.trim()}\n${pendingSeed}`.trim())
                   setPendingSeed('')
                 }}><Plus size={16} />加入选中的热点</button>}
