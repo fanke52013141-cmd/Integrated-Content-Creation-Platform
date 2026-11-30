@@ -817,7 +817,6 @@ export function HotspotsPage({
               <button className="button primary" disabled={!favorites.length} onClick={openTopicsFromFavorites}>
                 生成选题
               </button>
-              {!favorites.length && <small className="form-hint">收藏后可批量生成选题</small>}
             </aside>
           </section>
                   </>
