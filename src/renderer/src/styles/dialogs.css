@@ -86,6 +86,10 @@
 .import-dialog > footer > div, .manual-topic-dialog > footer > div { display: flex; gap: 8px; align-items: center; }
 .manual-topic-fields { display: grid; gap: 16px; }
 .manual-topic-fields textarea { min-height: 88px; }
+@media (min-width: 700px) {
+  .manual-topic-create-dialog .manual-topic-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .manual-topic-create-dialog .manual-topic-fields > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 @media (max-width: 640px) {
   .import-dialog > footer, .manual-topic-dialog > footer { align-items: stretch; flex-direction: column; }
   .import-dialog > footer > div, .manual-topic-dialog > footer > div { justify-content: flex-end; flex-wrap: wrap; }

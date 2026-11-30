@@ -56,7 +56,7 @@ export function ManualTopicDialog({ open, schema, accountId, onClose, onSaved, s
   }
 
   return (
-    <ModalBase open={open} onClose={onClose} titleId="manual-topic-title" className="manual-topic-dialog">
+    <ModalBase open={open} onClose={onClose} titleId="manual-topic-title" className="manual-topic-dialog manual-topic-create-dialog">
       <header>
         <div>
           <h2 id="manual-topic-title">手动新建选题</h2>
