@@ -489,7 +489,7 @@ function RoleDialog({ roles, providers, onClose, onSaved, showToast }: { roles: 
     <ModalBase open onClose={onClose} titleId="role-dialog-title" scrollBody bare className="review-role-dialog">
       <header>
         <div>
-          <h2 id="role-dialog-title">{selectedRole ? '编辑评审角色' : '新建评审角色'}</h2>
+          <h2 id="role-dialog-title"><FileText size={23} aria-hidden="true" />{selectedRole ? '编辑评审角色' : '新建评审角色'}</h2>
         </div>
         <button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button>
       </header>
@@ -515,7 +515,6 @@ function RoleDialog({ roles, providers, onClose, onSaved, showToast }: { roles: 
         </div>
       </details>
       <footer>
-        <span className="micro-copy">现有 {roles.length} 个角色</span>
         <span style={{ flex: 1 }} />
         <button className="button secondary" onClick={onClose}>取消</button>
         <button className="button primary" disabled={saving || !name.trim() || !prompt.trim() || !extractionTag.trim()} onClick={async () => {

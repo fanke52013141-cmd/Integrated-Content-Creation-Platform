@@ -147,6 +147,13 @@
   border-color: #dceeee;
   box-shadow: 0 8px 22px rgba(38, 134, 119, .07);
 }
+.review-role-dialog.modal-scroll-frame[role="dialog"] > header {
+  background: url('../assets/notebook-illustration.png') no-repeat 84% 48% / auto 85px,
+    radial-gradient(ellipse at 72% 130%, #caf5e4, transparent 48%), linear-gradient(110deg, #f5fcfa, #ebfaf7);
+}
+.review-role-dialog h2 { display: flex; align-items: center; gap: 10px; }
+.review-role-dialog h2 svg { color: #00a96c; }
+.review-role-dialog textarea { min-height: 180px; }
 .modal-scroll-frame[role="dialog"] > header h2 { color: #14243a; }
 .modal-scroll-frame[role="dialog"] > footer { background: #fbfefd; }
 .account-list-page .account-empty-state {
