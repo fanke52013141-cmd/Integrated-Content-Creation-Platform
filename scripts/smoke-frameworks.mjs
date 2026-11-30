@@ -69,6 +69,15 @@ try {
   await window.getByText('已锁定框架版本').waitFor()
   await card.getByTitle('编辑').click()
   await window.getByText('打磨内容框架').waitFor()
+  const editor = window.getByRole('dialog', { name: '打磨内容框架' })
+  if (await editor.locator('.modal-scroll-body').count() !== 1) throw new Error('框架编辑内容应在独立滚动区中')
+  const bounds = await editor.evaluate(el => {
+    const body = el.querySelector('.modal-scroll-body').getBoundingClientRect()
+    const footer = el.querySelector('footer').getBoundingClientRect()
+    return { bodyBottom: body.bottom, footerTop: footer.top, footerBottom: footer.bottom, viewport: innerHeight }
+  })
+  if (bounds.bodyBottom > bounds.footerTop + 1 || bounds.footerBottom > bounds.viewport) throw new Error('框架编辑操作栏被遮挡')
+  await capture(window, { path: resolve(artifactDir, 'framework-editor-current.png'), fullPage: false, animations: 'disabled' })
   await window.locator('.framework-editor-dialog textarea').first().fill('编辑后的框架标题')
   await window.getByRole('button', { name: '保存新版本' }).click()
   await window.getByText('已保存为框架新版本').waitFor()
