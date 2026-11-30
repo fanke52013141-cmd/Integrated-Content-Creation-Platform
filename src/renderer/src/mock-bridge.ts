@@ -233,6 +233,7 @@ const DEMO_PROVIDER_PRESETS: ProviderPreset[] = [
  */
 function createMockBridge(): MoliuApi {
   const fixtureParam = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('ui-fixtures') : null
+  let materialListFailures = import.meta.env.DEV && new URLSearchParams(window.location.search).has('fail-material-list-once') ? 2 : 0
   const fixtures = fixtureParam
     ? createUiFixtures(DEMO_BOOTSTRAP.accounts[0].id)
     : undefined
@@ -506,7 +507,10 @@ function createMockBridge(): MoliuApi {
     materials: {
       document: () => Promise.resolve(null),
       previewContext: () => Promise.resolve({ fragments: [], totalChars: 0, usedChars: 0, omittedChars: 0, text: '' }),
-      list: () => fixtures ? Promise.resolve(fixtures.materials) : emptyArray(),
+      list: () => {
+        if (materialListFailures > 0) { materialListFailures -= 1; return Promise.reject(new Error('素材读取测试失败')) }
+        return fixtures ? Promise.resolve(fixtures.materials) : emptyArray()
+      },
       search: () => Promise.resolve({ items: [], total: 0 }),
       addSearchResult: () => void_(),
       addManual: () => void_(),

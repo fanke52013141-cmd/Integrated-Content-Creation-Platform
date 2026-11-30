@@ -314,6 +314,12 @@ try {
       }
     }
   }
+  await page.goto('http://127.0.0.1:5176/?ui-fixtures=1&fail-material-list-once=1#/materials')
+  const rail = page.locator('.material-saved-rail')
+  await rail.getByText('素材读取失败').waitFor()
+  await rail.getByRole('button', {name:'重试'}).click()
+  await rail.getByText('素材读取失败').waitFor({state:'hidden'})
+  assert.ok(await rail.locator('article').count() > 0, 'Material list recovers after retry')
   await page.goto('http://127.0.0.1:5176/#/home')
   const guide = page.getByRole('dialog', {name:'开始创作'})
   await guide.waitFor()
