@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { LoaderCircle, Plus, X } from 'lucide-react'
+import { LoaderCircle, Plus, Sparkles, X } from 'lucide-react'
 import type { Topic, TopicSchemaField } from '../../../shared/contracts'
 import { errorMessage } from '../lib'
 import { ModalBase } from './ModalBase'
@@ -59,7 +59,7 @@ export function ManualTopicDialog({ open, schema, accountId, onClose, onSaved, s
     <ModalBase open={open} onClose={onClose} titleId="manual-topic-title" className="manual-topic-dialog manual-topic-create-dialog">
       <header>
         <div>
-          <h2 id="manual-topic-title">手动新建选题</h2>
+          <h2 id="manual-topic-title"><Sparkles size={23} aria-hidden="true" />手动新建选题</h2>
         </div>
         <button className="icon-button" aria-label="关闭手动新建选题" onClick={onClose}><X size={20} /></button>
       </header>
