@@ -143,6 +143,12 @@
 }
 .framework-editor-dialog > header h2 { display: flex; align-items: center; gap: 12px; }
 .framework-editor-icon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 50%; color: #00a96c; background: #ddf8e8; }
+.article-composer-dialog > header {
+  background: url('../assets/notebook-illustration.png') no-repeat 84% 48% / auto 85px,
+    radial-gradient(ellipse at 72% 130%, #caf5e4, transparent 48%), linear-gradient(110deg, #f5fcfa, #ebfaf7);
+}
+.article-composer-dialog > header h2 { display: flex; align-items: center; gap: 12px; }
+.article-composer-icon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 50%; color: #00a96c; background: #ddf8e8; }
 @media (min-width: 700px) {
   .topic-editor-dialog .topic-editor-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .topic-editor-dialog .topic-editor-fields > :first-child,
