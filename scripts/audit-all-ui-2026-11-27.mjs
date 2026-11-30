@@ -94,7 +94,8 @@ async function metrics(kind, route, name) {
 async function record(kind, route, name, screenshot = true) {
   const result = await metrics(kind, route, name)
   const text = await page.locator('#main').innerText().catch(() => '')
-  const dialogText = await page.locator('.modal-overlay').last().innerText().catch(() => '')
+  const dialogs = page.locator('.modal-overlay')
+  const dialogText = await dialogs.count() ? await dialogs.last().innerText({ timeout: 3000 }).catch(() => '') : ''
   result.pageText = text
   if (dialogText) result.dialogText = dialogText
   records.push(result)
