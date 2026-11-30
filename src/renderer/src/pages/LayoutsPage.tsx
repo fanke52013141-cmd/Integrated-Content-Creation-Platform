@@ -597,8 +597,8 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               icon={FileText}
               title="暂无排版稿"
               description={articleId
-                ? '当前文章还没有排版稿，直接生成一份即可预览与推送。'
-                : '先在上方选择要排版的文章，再生成排版稿。'}
+                ? undefined
+                : '请选择文章'}
               actionLabel={articleId && !busy ? '生成排版稿' : undefined}
               onAction={articleId ? () => void create() : undefined}
             />}

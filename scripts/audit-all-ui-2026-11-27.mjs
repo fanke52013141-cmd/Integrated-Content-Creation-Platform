@@ -164,7 +164,7 @@ try {
       await goto(route)
       await record('page', route, `${route}-base-${width}`)
       await auditSelect(route, width)
-      if (width === 1440) {
+      if (width === 1440 || process.env.MOLIU_UI_AUDIT_ALL_DIALOG_WIDTHS === '1') {
         for (const label of actions) await auditDialog(route, label, width)
       }
     }
