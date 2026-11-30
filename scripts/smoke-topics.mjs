@@ -114,6 +114,15 @@ try {
   await window.getByText('已锁定为创作基线').waitFor()
   await libraryCard.locator('[title="编辑"]').click()
   await window.getByText('打磨选题草稿').waitFor()
+  const editorDialog = window.getByRole('dialog', { name: '打磨选题草稿' })
+  if (await editorDialog.locator('.modal-scroll-body').count() !== 1) throw new Error('选题编辑字段应在独立滚动区中')
+  const editorGeometry = await editorDialog.evaluate(el => {
+    const body = el.querySelector('.modal-scroll-body').getBoundingClientRect()
+    const footer = el.querySelector('footer').getBoundingClientRect()
+    return { bodyBottom: body.bottom, footerTop: footer.top, footerBottom: footer.bottom, viewport: innerHeight }
+  })
+  if (editorGeometry.bodyBottom > editorGeometry.footerTop + 1 || editorGeometry.footerBottom > editorGeometry.viewport) throw new Error('选题编辑操作栏被遮挡')
+  await capture(window, { path: resolve(artifactDir, 'topic-editor-current.png'), fullPage: false, animations: 'disabled' })
   await window.locator('.topic-editor-dialog textarea').first().fill('编辑后的 AI Agent 选题主题')
   await window.getByRole('button', { name: '保存新版本' }).click()
   await window.getByText('选题已保存为新版本').waitFor()

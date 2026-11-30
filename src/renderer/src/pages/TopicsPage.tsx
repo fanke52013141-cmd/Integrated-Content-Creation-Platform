@@ -780,14 +780,14 @@ function TopicEditor({
     }
   }
   return (
-    <ModalBase open onClose={onClose} titleId="topic-editor-title" bare className="topic-editor-dialog">
-        <header><div><h2 id="topic-editor-title">打磨选题草稿</h2></div><button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button></header>
+    <ModalBase open onClose={onClose} titleId="topic-editor-title" bare scrollBody className="topic-editor-dialog">
+        <header><div><h2 id="topic-editor-title"><span className="topic-schema-icon" aria-hidden="true"><FilePenLine size={22} /></span>打磨选题草稿</h2></div><button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button></header>
         <div className="topic-editor-fields">
           {Object.entries(fields).map(([name, value]) => (
             <label className="field" key={name}><span>{name}</span><textarea name="topicField" autoComplete="off" rows={name === '选题主题' ? 2 : 3} value={value} onChange={(event) => setFields((current) => ({ ...current, [name]: event.target.value }))} /></label>
           ))}
         </div>
-        <footer><span>关联 {topic.relatedHotIds.length} 条热点快照</span><button className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={saving} onClick={() => void save()}>{saving ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />}保存新版本</button></footer>
+        <footer><span>{topic.relatedHotIds.length > 0 ? `关联 ${topic.relatedHotIds.length} 条热点快照` : ''}</span><button className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={saving} onClick={() => void save()}>{saving ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />}保存新版本</button></footer>
     </ModalBase>
   )
 }

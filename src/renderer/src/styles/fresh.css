@@ -128,11 +128,21 @@
 }
 .topic-composer-icon { display: grid; width: 44px; height: 44px; flex: 0 0 44px; place-items: center; border-radius: 50%; color: #00a86b; background: #def9e9; }
 .topics-page .topic-composer-head h3 { margin: 0 0 3px; }
-.topic-schema-dialog.modal-scroll-frame[role="dialog"] > header {
+.topic-schema-dialog.modal-scroll-frame[role="dialog"] > header,
+.topic-editor-dialog.modal-scroll-frame[role="dialog"] > header {
   background: radial-gradient(ellipse at 72% 135%, #c9f4e7, transparent 48%), linear-gradient(110deg, #f5fbfd, #eafaf4);
 }
-.topic-schema-dialog > header h2 { display: flex; align-items: center; gap: 12px; }
+.topic-schema-dialog > header h2, .topic-editor-dialog > header h2 { display: flex; align-items: center; gap: 12px; }
 .topic-schema-icon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 50%; color: #00a96c; background: #ddf8e8; }
+.topic-editor-dialog .topic-editor-fields { display: grid; padding: 0; gap: 16px; }
+.topic-editor-dialog .topic-editor-fields textarea { min-height: 68px; }
+.topic-editor-dialog.modal-scroll-frame > footer { display: flex; align-items: center; gap: 8px; }
+.topic-editor-dialog.modal-scroll-frame > footer > span { flex: 1; }
+@media (min-width: 700px) {
+  .topic-editor-dialog .topic-editor-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .topic-editor-dialog .topic-editor-fields > :first-child,
+  .topic-editor-dialog .topic-editor-fields > :last-child:nth-child(even) { grid-column: 1 / -1; }
+}
 .topics-page .topic-wall .empty-state, .framework-wall > .large-empty {
   border: 1px dashed #c7e4df;
   border-radius: 14px;
