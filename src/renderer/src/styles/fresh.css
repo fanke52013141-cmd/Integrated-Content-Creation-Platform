@@ -258,7 +258,7 @@
 }
 .hotspots-page .hotspot-hero-actions { position: relative; z-index: 1; }
 .hotspots-page .hotspot-radar-layout {
-  grid-template-columns: 192px minmax(0, 1fr) 280px;
+  grid-template-columns: 192px minmax(0, 1fr) 340px;
   gap: 14px;
   overflow: visible;
   border: 0;
@@ -292,10 +292,14 @@
 .hotspot-selected-actions .button:last-child { flex: 1 1 100%; }
 @media (max-width: 1279px) { .hotspots-page .hotspot-radar-layout { grid-template-columns: 192px minmax(0, 1fr); } }
 @media (max-width: 850px) { .hotspots-page .hotspot-radar-layout { grid-template-columns: minmax(0, 1fr); } }
-.page:not(.home-page):not(.materials-page) .page-intro,
-.hotspots-page .hotspot-hero {
+.page:not(.home-page):not(.materials-page) .page-intro {
   background-image: url('../assets/notebook-illustration.png'),
     radial-gradient(ellipse 28% 85% at 61% 150%, #c9f4e6, transparent 72%),
+    linear-gradient(110deg, #f3f9fd, #eafaf5);
+}
+/* 热点页操作较多，插画不能压在按钮后面。 */
+.hotspots-page .hotspot-hero {
+  background: radial-gradient(ellipse 28% 85% at 61% 150%, #c9f4e6, transparent 72%),
     linear-gradient(110deg, #f3f9fd, #eafaf5);
 }
 .articles-page .article-workbench,
