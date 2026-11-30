@@ -94,13 +94,10 @@ export function MaterialsPage({
   const [timeRange, setTimeRange] = useState<'all' | '7d' | '30d'>('all')
 
   async function refresh(): Promise<void> {
-    const [nextMaterials, nextTopics] = await Promise.all([
-      window.moliu.materials.list(),
-      window.moliu.topics.list()
-    ])
+    const nextMaterials = await window.moliu.materials.list()
     setMaterials(nextMaterials)
     setMaterialsError('')
-    setTopics(nextTopics)
+    try { setTopics(await window.moliu.topics.list()) } catch { setTopics([]) }
     // 引用关系依赖文章库；接口缺失或失败时静默降级，不影响素材列表
     try {
       setUsage(await window.moliu.materials.usage())
