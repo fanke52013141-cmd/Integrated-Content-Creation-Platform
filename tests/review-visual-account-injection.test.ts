@@ -20,9 +20,9 @@ function fakeGateway(content: string): { gateway: ModelGateway; requests: Unifie
   return { gateway: { chat: reply, chatStream: reply } as unknown as ModelGateway, requests }
 }
 
-function setup() {
+function setup(limits?: { contextLimit?: number; outputLimit?: number }) {
   const db = new AppDatabase(':memory:')
-  db.saveProvider({ id: 'p1', displayName: '测试', protocol: 'openai-compatible', baseUrl: 'http://127.0.0.1:9999/v1', defaultModel: 'm1', enabled: true, isRelay: false, capabilities: { chat: true, jsonMode: false, streaming: true, vision: false, image: false }, models: [{ modelId: 'm1', displayName: 'm1', reasoningVariants: [], isDefault: true, enabled: true }] })
+  db.saveProvider({ id: 'p1', displayName: '测试', protocol: 'openai-compatible', baseUrl: 'http://127.0.0.1:9999/v1', defaultModel: 'm1', enabled: true, isRelay: false, capabilities: { chat: true, jsonMode: false, streaming: true, vision: false, image: false }, models: [{ modelId: 'm1', displayName: 'm1', reasoningVariants: [], isDefault: true, enabled: true, ...limits }] })
   // 先建的账号成为界面「当前账号」；文章归属另一个账号，用来证明注入取的是文章自身账号
   const current = db.saveAccount({ fields: createAccountFields({ 账号名称: '当前界面账号' }), wizardAnswers: [], status: 'locked', source: 'manual' })
   db.addAccountRedline({ profileId: current.id, kind: 'dont', content: '当前账号的红线不应出现' })
@@ -66,6 +66,38 @@ describe('Req 18: review & visual pack inject the article owner account context'
       expect(userText(requests[0])).not.toContain('<账号定位>')
       expect(userText(requests[0]).startsWith('<成稿>')).toBe(true)
     } finally { db.close() }
+  })
+
+  it('reserves enough output for reasoning and does not accept a truncated opinion', async () => {
+    const { db, withAccount } = setup()
+    try {
+      const requests: UnifiedRequest[] = []
+      const reply = async (request: UnifiedRequest): Promise<UnifiedResponse> => {
+        requests.push(request)
+        return { content: REVIEW_XML, providerId: request.providerId, model: 'm1', latencyMs: 1, finishReason: 'length', extractionMatched: false, jsonModeSimulated: false }
+      }
+      const gateway = { chat: reply, chatStream: reply } as unknown as ModelGateway
+      const service = new ReviewService(db, gateway, new ArticleGenerator(db, gateway, makePromptRegistryStub()))
+      const result = await service.start({ articleId: withAccount.id, roleIds: [db.listReviewRoles()[0].id], fallbackProviderId: 'p1', fallbackModel: 'm1' })
+      expect(requests[0].maxTokens).toBe(12_000)
+      expect(result.task.status).toBe('failed')
+      expect(result.failed[0].message).toContain('输出达到模型上限')
+      expect(result.task.opinions.filter(opinion => opinion.roleId)).toHaveLength(0)
+    } finally { db.close() }
+  })
+
+  it('keeps review usable with smaller context windows and respects configured output limits', async () => {
+    for (const limits of [{ contextLimit: 8_000 }, { contextLimit: 32_000, outputLimit: 2_048 }]) {
+      const { db, noAccount } = setup(limits)
+      try {
+        const { gateway, requests } = fakeGateway(REVIEW_XML)
+        const service = new ReviewService(db, gateway, new ArticleGenerator(db, gateway, makePromptRegistryStub()))
+        const result = await service.start({ articleId: noAccount.id, roleIds: [db.listReviewRoles()[0].id], fallbackProviderId: 'p1', fallbackModel: 'm1' })
+        expect(result.task.status).toBe('completed')
+        expect(requests[0].maxTokens).toBeLessThanOrEqual(limits.outputLimit ?? 5_500)
+        if (limits.outputLimit) expect(requests[0].maxTokens).toBe(limits.outputLimit)
+      } finally { db.close() }
+    }
   })
 
   it('visual pack injects owner positioning and redlines without style samples', async () => {

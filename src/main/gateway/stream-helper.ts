@@ -1,5 +1,5 @@
 import type { ModelGateway } from './model-gateway.js'
-import { isCancelledError, type UnifiedRequest, type UnifiedResponse } from './types.js'
+import { GatewayError, isCancelledError, type UnifiedRequest, type UnifiedResponse } from './types.js'
 
 export interface CallModelOptions {
   signal?: AbortSignal
@@ -13,7 +13,7 @@ export interface CallModelOptions {
  * 统一的模型调用入口：
  * 1. 提供 onDelta 时优先流式（实时反馈 + 空闲超时 + 可取消）；
  * 2. 流式失败自动整段重试 1 次（onRetry 通知 UI 清空半截预览）；
- * 3. 从未收到任何增量时（如供应商不支持流式）回退到非流式；
+ * 3. 从未收到正文增量时（如供应商不支持流式）回退到非流式；明确的输出上限截断直接报错；
  * 4. 用户主动取消（CancelledError）直接上抛，不重试不回退。
  */
 export async function callModelWithFallback(
@@ -37,6 +37,7 @@ export async function callModelWithFallback(
     })
   } catch (error) {
     if (isCancelledError(error)) throw error
+    if (error instanceof GatewayError && error.kind === 'ParseError' && error.retryable === false) throw error
     if (!receivedDelta) return gateway.chat(request, { signal })
     throw error
   }

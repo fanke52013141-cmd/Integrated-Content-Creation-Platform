@@ -316,7 +316,7 @@ export function isArticleFailureMessage(content: string): boolean {
   const text = content.trim()
   if (!text || text.length > 300 || /^ {0,3}#[ \t]+\S/m.test(text)) return false
   const compact = text.replace(/\s+/g, ' ')
-  return /^(?:抱歉|对不起|很遗憾)[，,:：!！\s]*(?:我|本次|这(?:一)?篇|该(?:请求|任务|内容))?[^。！？\n]{0,40}(?:无法|不能|未能|没有|没法)[^。！？\n]{0,50}(?:生成|输出|完成|撰写|写出|提供|满足|遵循|按要求)/i.test(compact)
+  return /^(?:抱歉|对不起|很遗憾)[，,:：!！\s]*(?:我|本次|这(?:一)?篇|该(?:请求|任务|内容))?(?:目前|暂时|仍然|确实)?(?:无法|不能|未能|没有|没法)[^。！？\n]{0,50}(?:生成|输出|完成|撰写|写出|提供|满足|遵循|按要求)/i.test(compact)
     || /^(?:i(?:'m| am) sorry|sorry)[,.!\s]+(?:but\s+)?i\s+(?:cannot|can't|am unable to|could not)\s+(?:generate|write|provide|complete|fulfill|comply)\b/i.test(compact)
 }
 

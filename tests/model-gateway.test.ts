@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ModelGateway, extractErrorMessage, normalizeImageRatio, resolveChatParams } from '../src/main/gateway/model-gateway.js'
+import { callModelWithFallback } from '../src/main/gateway/stream-helper.js'
 import { pixelSizeForRatio } from '../src/main/gateway/image-sizing.js'
 import type { AppDatabase } from '../src/main/database.js'
 import type { KeyStore } from '../src/main/security/key-store.js'
@@ -60,6 +61,31 @@ afterEach(() => {
 })
 
 describe('ModelGateway.chat - 正常路径 (GW-01/GW-04)', () => {
+  it('does not expose unfinished reasoning as the answer when the output budget is exhausted', async () => {
+    const { gateway } = makeGateway(makeProvider())
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({
+      choices: [{ message: { content: '', reasoning_content: '内部推理尚未完成' }, finish_reason: 'length' }]
+    })))
+    await expect(gateway.chat({ providerId: 'provider-1', messages: [{ role: 'user', content: 'hi' }] }))
+      .rejects.toMatchObject({ kind: 'ParseError', message: expect.stringContaining('未输出正文') })
+  })
+
+  it('does not issue a second request after a reasoning-only stream exhausts its budget', async () => {
+    const provider = makeProvider({ capabilities: { chat: true, jsonMode: false, streaming: true, vision: false, image: false } })
+    const { gateway } = makeGateway(provider)
+    const sse = [
+      'data: {"choices":[{"delta":{"reasoning_content":"思考中"}}]}',
+      'data: {"choices":[{"delta":{},"finish_reason":"length"}]}',
+      'data: [DONE]', ''
+    ].join('\n')
+    const fetchMock = vi.fn(async () => new Response(sse, { status: 200, headers: { 'content-type': 'text/event-stream' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(callModelWithFallback(gateway, {
+      providerId: 'provider-1', messages: [{ role: 'user', content: 'hi' }]
+    }, { onDelta: vi.fn() })).rejects.toMatchObject({ kind: 'ParseError', message: expect.stringContaining('输出上限') })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('OpenAI-compatible 协议返回 content / usage / finish_reason', async () => {
     const provider = makeProvider()
     const { gateway } = makeGateway(provider)

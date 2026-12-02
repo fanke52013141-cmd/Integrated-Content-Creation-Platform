@@ -29,6 +29,8 @@ npm.cmd run test:workflow
 npm.cmd run test:smokes
 ```
 
+仅验证非发布流程时，可执行 `npm.cmd run test:smokes:nonpublish`。该命令覆盖创作、素材、评审、配图和排版等桌面冒烟，跳过发布相关套件及配图中的发布表单检查；热点榜单需要网络，其余服务主要使用本地模拟接口。
+
 ## 本地数据
 
 - SQLite 数据库位于 Electron 的 `userData` 目录。

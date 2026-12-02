@@ -6,20 +6,24 @@ import { electron } from './lib/electron-test.mjs'
 import { capture } from './lib/evidence.mjs'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64')
+const calls = { text: 0, search: 0, image: 0 }
 const server = createServer(async (req, res) => {
   let body = ''
   for await (const chunk of req) body += chunk
   if (req.method === 'POST' && req.url === '/search') {
+    calls.search += 1
     res.writeHead(200, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ ResponseMetadata: { RequestId: 'wizard-search' }, Result: { LogId: 'log', WebResults: [{ Id: '1', Title: ' wizard ', Url: 'https://example.com', SiteName: '示例', Summary: '摘要', Snippet: '摘要', PublishTime: '2026-11-26', RankScore: 1, AuthInfoDes: '正常', Content: '' }] } }))
     return
   }
   if (req.method === 'POST' && req.url === '/v1/images/generations') {
+    calls.image += 1
     res.writeHead(200, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ data: [{ b64_json: PNG.toString('base64') }] }))
     return
   }
   if (req.method === 'POST' && req.url === '/v1/chat/completions') {
+    calls.text += 1
     res.writeHead(200, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ choices: [{ message: { content: 'OK' }, finish_reason: 'stop' }] }))
     return
@@ -38,31 +42,28 @@ try {
   await page.locator('.first-creation-modal').waitFor({ state: 'visible', timeout: 5_000 }).catch(() => {})
   const guide = page.getByRole('button', { name: /稍后再说|先随便看看/ }).first()
   if (await guide.isVisible().catch(() => false)) await guide.click()
-  await page.getByRole('button', { name: 'AI 服务', exact: true }).click()
-  await page.getByRole('button', { name: '场景式配置' }).click()
-  const wizard = page.locator('.provider-wizard')
-  await wizard.getByRole('heading', { name: '场景式配置向导' }).waitFor()
-  await wizard.getByRole('button', { name: /^完整创作/ }).click()
-  await wizard.getByRole('button', { name: '下一步' }).click()
-
-  await wizard.getByLabel('接口地址').fill(`http://127.0.0.1:${port}/v1`)
-  await wizard.getByLabel('API Key').fill('wizard-text-key')
-  await wizard.getByRole('button', { name: '下一步' }).click()
-
-  await wizard.getByLabel('接口地址').fill(`http://127.0.0.1:${port}/search`)
-  await wizard.getByLabel('API Key').fill('wizard-search-key')
-  await wizard.getByRole('button', { name: '下一步' }).click()
-
-  await wizard.getByLabel('接口地址').fill(`http://127.0.0.1:${port}/v1`)
-  await wizard.getByLabel('API Key').fill('wizard-image-key')
-  await wizard.getByRole('button', { name: '下一步' }).click()
-
-  await wizard.getByRole('button', { name: '测试并保存全部' }).click()
-  await page.getByText('场景式配置完成，所需模型已测试并加密保存').waitFor({ timeout: 90_000 })
+  await page.getByRole('button', { name: '模型配置', exact: true }).click()
+  // 场景向导入口已由模型配置页替代；沿用历史命令，逐项测试当前的配置流程。
+  for (const item of [
+    { name: '文本测试', kind: 'text', label: '文本', model: 'wizard-text', url: `http://127.0.0.1:${port}/v1` },
+    { name: '搜索测试', kind: 'search', label: '搜索', model: 'web-search', url: `http://127.0.0.1:${port}/search` },
+    { name: '生图测试', kind: 'image', label: '生图', model: 'wizard-image', url: `http://127.0.0.1:${port}/v1` }
+  ]) {
+    await page.getByRole('button', { name: '新增配置' }).click()
+    const editor = page.locator('.provider-editor')
+    await editor.getByLabel('显示名称').fill(item.name)
+    await editor.getByLabel('接口地址').fill(item.url)
+    await editor.getByLabel(/访问密钥/).fill(`wizard-${item.kind}-key`)
+    await editor.getByRole('group', { name: '第 1 个模型的类型' }).getByRole('button', { name: item.label, exact: true }).click()
+    await editor.getByLabel('显示别名').fill(item.model)
+    await editor.getByLabel('模型标识').fill(item.model)
+    await editor.getByRole('button', { name: '测试并加密保存' }).click()
+    await page.waitForFunction(async name => (await window.moliu.providers.list()).some(provider => provider.displayName === name && provider.hasApiKey), item.name, { timeout: 90_000 })
+  }
   const providers = await page.evaluate(async () => (await window.moliu.providers.list()).map((provider) => ({ name: provider.displayName, kinds: provider.models.map((model) => model.kind) })))
-  if (providers.length !== 3) throw new Error(`向导应保存 3 个供应商，实际 ${providers.length}`)
+  if (providers.length !== 3 || Object.values(calls).some(count => count < 1)) throw new Error(`三个连接应均被测试并保存：${JSON.stringify({ providers, calls })}`)
   await capture(page, { path: resolve('artifacts/journey-2026-11-26/provider-wizard.png'), animations: 'disabled' })
-  console.log('Provider wizard smoke passed:', JSON.stringify(providers))
+  console.log('Provider configuration smoke passed:', JSON.stringify(providers))
 } finally {
   await app.close().catch(() => {})
   await new Promise((done) => server.close(done))

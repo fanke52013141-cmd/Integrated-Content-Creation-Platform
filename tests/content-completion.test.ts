@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { AppDatabase } from '../src/main/database.js'
 import type { ModelGateway } from '../src/main/gateway/model-gateway.js'
 import type { UnifiedRequest, UnifiedResponse } from '../src/main/gateway/types.js'
-import { ArticleGenerator } from '../src/main/services/article-generator.js'
+import { ArticleGenerator, isArticleFailureMessage } from '../src/main/services/article-generator.js'
 import { contentCompletion } from '../src/main/services/content-completion.js'
 import { makePromptRegistryStub } from './helpers/prompt-registry-stub.js'
 
@@ -32,6 +32,31 @@ function setup(finishReason: string | undefined) {
 const input = { manualOutline: '测试主题', materialIds: [], providerId: 'p1', model: 'm1', count: 1 }
 
 describe('ArticleGenerator completion handling', () => {
+  it('keeps a model failure message as a failed candidate without creating an article', async () => {
+    const { db } = setup('stop')
+    try {
+      const reply = async (request: UnifiedRequest): Promise<UnifiedResponse> => ({
+        content: request.messages.some(message => String(message.content).includes('第 2 个独立成稿候选'))
+          ? '抱歉，这一篇没有按要求输出。' : '# 有效文章\n\n这是正文。',
+        providerId: request.providerId, model: 'm1', latencyMs: 1, finishReason: 'stop', extractionMatched: false, jsonModeSimulated: false
+      })
+      const generator = new ArticleGenerator(db, { chat: reply, chatStream: reply } as unknown as ModelGateway, makePromptRegistryStub())
+      const result = await generator.generate({ ...input, count: 2 })
+      expect(result.articles).toHaveLength(1)
+      expect(result.failed).toHaveLength(1)
+      expect(db.listArticles()).toHaveLength(1)
+      expect(generator.listRequests()[0].results[1]).toMatchObject({
+        status: 'failed', completion: 'invalid', content: '抱歉，这一篇没有按要求输出。'
+      })
+    } finally { db.close() }
+  })
+
+  it('does not reject normal prose or prose with a heading', () => {
+    expect(isArticleFailureMessage('抱歉，我无法完成这次写作请求。')).toBe(true)
+    expect(isArticleFailureMessage('Sorry, I cannot generate this article.')).toBe(true)
+    expect(isArticleFailureMessage('抱歉，他没有完成约定，故事却从这里开始。')).toBe(false)
+    expect(isArticleFailureMessage('# 道歉\n\n抱歉，我无法完成这次写作请求。')).toBe(false)
+  })
   it('saves a draft without a finish reason and asks the user to verify it', async () => {
     const { db, generator } = setup(undefined)
     try {

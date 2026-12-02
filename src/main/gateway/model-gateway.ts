@@ -359,6 +359,12 @@ export class ModelGateway {
       }
 
       const latencyMs = Math.round(performance.now() - startedAt)
+      const finalMessage = result.choices?.[0]?.message
+      const finalReason = result.choices?.[0]?.finish_reason?.toLowerCase()
+      // 推理内容不是正文。预算耗尽时不能把未完成的思考当作有效回复。
+      if ((finalReason === 'length' || finalReason === 'max_tokens') && !finalMessage?.content?.trim()) {
+        throw new GatewayError('ParseError', '模型达到输出上限但未输出正文：请在「模型配置」调大该模型的输出上限，或改用输出上限更高的模型')
+      }
       const content = extractReplyText(result.choices?.[0]?.message)
       if (!content) {
         // 推理型模型（GLM-5.3 等）会把输出预算耗在 reasoning 上：finish_reason=length 且正文为空
@@ -1250,12 +1256,13 @@ export class ModelGateway {
         if (tail.choices?.[0]?.finish_reason) finishReason = tail.choices[0].finish_reason
       }
 
+      if (!content && ['length', 'max_tokens'].includes(finishReason?.toLowerCase() ?? '')) {
+        // 同一预算回退非流式只会再次耗时和消耗额度，明确交给用户调整设置。
+        const error = new GatewayError('ParseError', '模型在输出上限内未输出正文（被长度截断）：请调大模型输出上限或精简输入后重试')
+        error.retryable = false
+        throw error
+      }
       if (!content && reasoning) {
-        // 思考耗尽了输出预算、正文一字未出：交由上层非流式回退处理
-        // （chat() 带 json_object 截断回退），而不是把思考文本当结果
-        if (finishReason === 'length') {
-          throw new GatewayError('ParseError', '模型在输出上限内只完成了推理、未输出正文（被长度截断）')
-        }
         return { content: reasoning.trim(), finishReason, promptTokens, completionTokens, responseModel }
       }
       return { content, finishReason, promptTokens, completionTokens, responseModel }

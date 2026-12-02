@@ -99,13 +99,14 @@ try {
   await window.locator('.image-material-result').getByRole('button', { name: '已入库' }).first().waitFor()
   await capture(window, { path: resolve(artifactDir, 'material-search.png'), fullPage: false, animations: 'disabled' })
 
-  await window.getByRole('button', { name: '添加文字素材' }).click()
+  await window.getByRole('button', { name: '导入文字 / 研究报告' }).click()
   const dialog = window.locator('.manual-material-dialog')
   await dialog.getByLabel('标题').fill('访谈摘录')
   await dialog.getByLabel('摘要 / 摘录').fill('创作者应该先定义问题，再让 AI 帮助整理材料。')
   await dialog.getByLabel('来源说明（可选）').fill('个人访谈整理')
   await dialog.getByRole('button', { name: '加入素材库' }).click()
-  await window.getByText('文字素材已加入可复用集合').waitFor()
+  // 用持久状态断言，避免短暂 toast 在高负载下消失导致误报。
+  await window.waitForFunction(async () => (await window.moliu.materials.list()).some(material => material.title === '访谈摘录'))
   await window.getByRole('button', { name: /我的素材/ }).click()
   await window.getByText('访谈摘录').waitFor()
   await capture(window, { path: resolve(artifactDir, 'material-collection.png'), fullPage: false, animations: 'disabled' })
@@ -124,6 +125,7 @@ try {
   await pickerSearch.waitFor()
   if (await picker.locator('.material-picker-list label').count() <= 8) throw new Error('素材选择器没有展示全量素材')
   await pickerSearch.fill('长列表素材 11')
+  await window.waitForFunction(() => document.querySelectorAll('.material-picker-list label').length === 1)
   if (await picker.locator('.material-picker-list label').count() !== 1) throw new Error('素材搜索没有收窄到 1 条')
   await picker.locator('.material-picker-list label').first().getByRole('checkbox').check()
   await picker.getByText('引用素材（已选 1）').waitFor()
@@ -135,6 +137,7 @@ try {
   async function pickByTitle(title) {
     await pickerSearch.fill(title)
     const row = picker.locator('.material-picker-list label').filter({ hasText: title })
+    await row.first().waitFor()
     if (await row.count() !== 1) throw new Error(`素材「${title}」搜不到唯一一条`)
     await row.first().getByRole('checkbox').check()
     await pickerSearch.fill('')
@@ -149,7 +152,7 @@ try {
   if (await window.getByRole('button', { name: '关闭新建草稿', exact: true }).isVisible()) await window.getByRole('button', { name: '关闭新建草稿', exact: true }).click()
   await window.getByRole('button', { name: '素材库', exact: true }).click()
   for (const title of ['中途补的素材甲', '中途补的素材乙']) {
-    await window.getByRole('button', { name: '添加文字素材' }).click()
+    await window.getByRole('button', { name: '导入文字 / 研究报告' }).click()
     const dialog = window.locator('.manual-material-dialog')
     await dialog.getByLabel('标题').fill(title)
     await dialog.getByLabel('摘要 / 摘录').fill(`${title}：用于验证跨页保留勾选。`)

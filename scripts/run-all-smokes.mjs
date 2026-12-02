@@ -2,14 +2,21 @@ import { spawn } from 'node:child_process'
 import { resolve } from 'node:path'
 
 // 一条命令跑完整端到端回归：逐个执行冒烟脚本，任一失败则以非零码退出。
-const suites = ['electron', 'hotspots', 'topics', 'materials', 'frameworks', 'articles', 'reviews', 'visuals', 'visual-studio', 'layouts', 'account-layouts', 'publishing', 'workspace', 'workflow', 'optimization', 'import-bindings']
+const nonpublish = process.argv.includes('--nonpublish')
+const suites = nonpublish
+  ? ['electron', 'hotspots', 'topics', 'materials', 'frameworks', 'articles', 'reviews', 'visuals', 'visual-studio', 'layouts', 'account-layouts', 'provider-wizard', 'import-bindings']
+  : ['electron', 'hotspots', 'topics', 'materials', 'frameworks', 'articles', 'reviews', 'visuals', 'visual-studio', 'layouts', 'account-layouts', 'publishing', 'workspace', 'workflow', 'optimization', 'import-bindings']
 // 单个套件超过这个时间即判失败，避免脚本泄漏句柄（未关的 mock 服务、未 close 的应用）把整轮回归挂住
 const SUITE_TIMEOUT_MS = 5 * 60 * 1_000
 
 const failed = []
 // 源码检出的冒烟统一走后台模式：预置「首次创作引导」完成标记，避免引导弹窗挡住导航点击；
 // 打包产物验证（MOLIU_EXECUTABLE）不支持后台模式，维持原前台路径
-const childEnv = process.env.MOLIU_EXECUTABLE ? process.env : { ...process.env, MOLIU_SMOKE_BACKGROUND: '1' }
+const childEnv = {
+  ...process.env,
+  ...(!process.env.MOLIU_EXECUTABLE ? { MOLIU_SMOKE_BACKGROUND: '1' } : {}),
+  ...(nonpublish ? { MOLIU_SKIP_PUBLISH_CHECK: '1' } : {})
+}
 for (const suite of suites) {
   console.log(`\n=== smoke:${suite} ===`)
   const code = await new Promise((done) => {

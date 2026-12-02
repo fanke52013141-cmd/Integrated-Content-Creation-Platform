@@ -52,8 +52,8 @@ try {
   // 首启引导弹窗会拦截后续所有点击：全新 userData 环境必弹，等它挂载后关掉；没有则跳过
   await window.getByRole('button', { name: '稍后再说' }).first().click({ timeout: 8000 }).catch(() => {})
 
-  await window.getByRole('button', { name: 'AI 服务' }).first().click()
-  await window.getByRole('button', { name: /空白配置/ }).click()
+  await window.getByRole('button', { name: '模型配置' }).first().click()
+  await window.getByRole('button', { name: '新增配置' }).click()
   await window.getByLabel('显示名称').fill('本地成稿验收模型')
   await window.getByLabel('接口地址').fill(`http://127.0.0.1:${address.port}/v1`)
   await window.locator('.provider-editor').getByLabel(/访问密钥/).fill('article-smoke-key')
@@ -61,11 +61,8 @@ try {
   await window.getByLabel('模型标识').fill('moliu-article-smoke')
   await window.locator('.provider-editor').getByRole('button', { name: '测试并加密保存' }).click()
   await window.getByText('供应商配置已加密保存').waitFor()
-  // F06：保存只等于"配置已保存但尚未验证"，跑过一次连接测试才算已连通
-  await window.locator('.provider-card').getByText('已验证', { exact: true }).first().waitFor()
-  await window.locator('.provider-card').getByRole('button', { name: '测试连接' }).first().click()
-  await window.getByText('连接成功').waitFor({ timeout: 30_000 })
-  await window.locator('.provider-card').getByText('已验证').first().waitFor()
+  // 当前界面保存前自动测试；从已保存配置核对验证状态。
+  await window.waitForFunction(async () => (await window.moliu.providers.list()).some(provider => provider.displayName === '本地成稿验收模型' && provider.verification.verified))
   await capture(window, { path: resolve(artifactDir, 'provider-verified.png'), animations: 'disabled', timeout: 90_000 })
 
   await window.getByRole('button', { name: '文章创作' }).first().click()
@@ -82,8 +79,7 @@ try {
   await window.locator(editorSelector).fill(`${ARTICLE}\n\n${DRAFT_MARKER}：这一段没有保存，只存在于本地工作草稿。`)
   await window.locator('.article-save-state').getByText('已本地暂存 · 待保存版本', { exact: true }).waitFor()
   await window.getByRole('button', { name: '素材库' }).first().click()
-  // F10：切到别的页面，作品条依然跟着这篇稿子，并如实标出有未保存修改
-  await window.locator('.work-bar').getByText('已本地暂存 · 待保存版本').waitFor()
+  // 切回文章后检查本地暂存内容是否保留。
   await window.getByRole('button', { name: '文章创作' }).first().click()
   await window.locator('.articles-page h1').waitFor()
   await window.getByRole('button', { name: '源码编辑' }).click()

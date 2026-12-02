@@ -141,12 +141,21 @@ export class ReviewService {
     const account = article.accountId ? this.database.getAccount(article.accountId) : null
     const accountXml = account ? serializeAccountXml(account.fields, account.redlines) : ''
     const accountPrefix = accountXml ? `${accountXml}\n请对照上方账号定位与红线评审成稿，违反红线的内容按严重程度「高」列出。\n` : ''
-    contextBudget(this.database, role.providerId ?? fallbackProviderId, role.model ?? fallbackModel, role.systemPrompt + accountPrefix + article.rawMarkdown + evidence.text, 3000)
+    const providerId = role.providerId ?? fallbackProviderId
+    const model = role.model ?? fallbackModel
+    // 思考模型的推理与正文共用输出额度；3k 常在正文出现前耗尽。
+    const baseText = role.systemPrompt + accountPrefix + article.rawMarkdown + evidence.text
+    const desiredOutput = modelOutputTokens(this.database, providerId, model, 12_000)
+    const capacity = this.database.listProviderModels(providerId).find(item => item.modelId === model)?.contextLimit ?? 32_768
+    // 小上下文模型保留原先最多 3k 的最低预留，空余预算充足时才扩展输出。
+    const availableOutput = capacity - baseText.length - 2_500
+    const outputTokens = Math.min(desiredOutput, Math.max(Math.min(3_000, desiredOutput), availableOutput))
+    contextBudget(this.database, providerId, model, baseText, outputTokens)
     const request: UnifiedRequest = {
-      providerId: role.providerId ?? fallbackProviderId,
-      model: role.model ?? fallbackModel,
+      providerId,
+      model,
       temperature: 0.25,
-      maxTokens: modelOutputTokens(this.database, role.providerId ?? fallbackProviderId, role.model ?? fallbackModel, 3000),
+      maxTokens: outputTokens,
       jsonMode: false,
       signal,
       extractBlock: { tag: role.extractionTag, occurrence: role.extractionOccurrence },
@@ -160,6 +169,9 @@ export class ReviewService {
       onDelta: (delta) => onStream?.({ phase: 'delta', index, total, delta }),
       onRetry: () => onStream?.({ phase: 'start', index, total })
     })
+    if (['length', 'max_tokens'].includes(response.finishReason?.toLowerCase() ?? '')) {
+      throw new Error('评审输出达到模型上限，结果可能不完整；请调大模型输出上限或精简文章后重试')
+    }
     const raw = typeof response.extracted === 'string' ? response.extracted : response.content
     const parsed = parseOpinion(raw)
     for (const problem of parsed.problems) {

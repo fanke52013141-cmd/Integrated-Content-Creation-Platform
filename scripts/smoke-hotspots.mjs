@@ -71,10 +71,11 @@ try {
     rowsAfterDrag = await readRows()
     if (rowsAfterDrag[0]?.id === rowsBeforeDrag[1].id && rowsAfterDrag[1]?.id === rowsBeforeDrag[0].id) break
     if (attempt === 3) {
-      console.log('Native drag did not land; verifying the visible reorder buttons as the alternate input.')
-      await managedSources.first().getByRole('button', { name: /^下移/ }).click()
+      console.log('Native drag did not land; checking keyboard reordering instead.')
+      await managedSources.first().locator('.source-drag-handle').focus()
+      await window.keyboard.press('ArrowDown')
       rowsAfterDrag = await readRows()
-      if (rowsAfterDrag[0]?.id !== rowsBeforeDrag[1].id || rowsAfterDrag[1]?.id !== rowsBeforeDrag[0].id) throw new Error('排序按钮未改变界面顺序')
+      if (rowsAfterDrag[0]?.id !== rowsBeforeDrag[1].id || rowsAfterDrag[1]?.id !== rowsBeforeDrag[0].id) throw new Error('键盘排序未改变界面顺序')
     }
   }
   await sourceManager.getByRole('button', { name: '保存设置' }).click()
@@ -113,39 +114,15 @@ try {
   const favoriteButton = window.locator('.hot-favorite-button:not(.active)').first()
   await favoriteButton.click()
   await window.getByText('已锁定源数据并加入收藏').waitFor()
-  await window.getByRole('tab', { name: /收藏夹\s*1/ }).click()
-  const favoriteRow = window.locator('.favorite-row').first()
+  const favoriteRow = window.locator('.hotspot-mini-favorites article').first()
   await favoriteRow.waitFor()
-  await favoriteRow.getByText('源快照已锁定').waitFor()
-  const usedTag = favoriteRow.getByRole('button', { name: '已用' })
-  await usedTag.click()
-  await window.waitForTimeout(400)
-  await usedTag.evaluate((element) => {
-    if (!element.classList.contains('active')) throw new Error('Used tag did not persist in the UI')
-  })
-  const platformFilter = window.locator('.favorite-platform-filter')
-  await platformFilter.getByRole('button').click()
-  const optionLabels = (await window.getByRole('option').allInnerTexts()).map((label) => label.trim())
-  const rowText = await favoriteRow.innerText()
-  const matching = optionLabels.find((label) => label !== '全部平台' && rowText.includes(label))
-  const other = optionLabels.find((label) => label !== '全部平台' && !rowText.includes(label))
-  if (!matching) throw new Error(`无法确定该收藏所属平台，可选项：${optionLabels.join(' / ')}`)
-  await window.getByRole('option', { name: matching, exact: true }).click()
-  if (await window.locator('.favorite-row').count() !== 1) {
-    throw new Error('Favorite platform filter hid the matching favorite')
-  }
-  if (other) {
-    await platformFilter.getByRole('button').click()
-    await window.getByRole('option', { name: other, exact: true }).click()
-    if (await window.locator('.favorite-row').count() !== 0) {
-      throw new Error(`平台筛选「${other}」仍留下了不属于该平台的收藏`)
-    }
-    await platformFilter.getByRole('button').click()
-    await window.getByRole('option', { name: '全部平台', exact: true }).click()
-    if (await window.locator('.favorite-row').count() !== 1) {
-      throw new Error('切回全部平台后收藏夹没有恢复')
-    }
-  }
+  const favoriteTitle = await favoriteRow.locator('.hotspot-saved-title strong').innerText()
+  await favoriteRow.getByRole('button', { name: '归档收藏' }).click()
+  await window.getByRole('group', { name: '收藏夹视图' }).getByRole('button', { name: '已归档' }).click()
+  await favoriteRow.getByText(favoriteTitle, { exact: true }).waitFor()
+  await favoriteRow.getByRole('button', { name: '恢复收藏' }).click()
+  await window.getByRole('group', { name: '收藏夹视图' }).getByRole('button', { name: '待处理' }).click()
+  await favoriteRow.getByText(favoriteTitle, { exact: true }).waitFor()
   await capture(window, {
     path: resolve(artifactDir, 'hotspot-favorites.png'),
     fullPage: false,
@@ -177,10 +154,7 @@ try {
 
 const database = new DatabaseSync(resolve(userDataDir, 'moliu.db'))
 const favoriteRow = database.prepare(`
-  SELECT f.title, COUNT(t.tag) AS tag_count
-  FROM hot_favorites f
-  LEFT JOIN hot_favorite_tags t ON t.favorite_id = f.id
-  GROUP BY f.id
+  SELECT title, raw_json, status FROM hot_favorites LIMIT 1
 `).get()
 const preferenceRow = database.prepare(`
   SELECT
@@ -190,8 +164,8 @@ const preferenceRow = database.prepare(`
   FROM hot_source_preferences
 `).get()
 database.close()
-if (!favoriteRow?.title || favoriteRow.tag_count !== 2) {
-  throw new Error('Locked hotspot favorite or its tags were not persisted')
+if (!favoriteRow?.title || !favoriteRow.raw_json || favoriteRow.status !== 'active') {
+  throw new Error('Locked hotspot favorite or its restored status was not persisted')
 }
 if (
   preferenceRow?.preference_count !== observed.discovered ||

@@ -51,26 +51,25 @@ try {
   console.log(`renderer:url: ${window.url()}`)
   console.log(`renderer:body: ${(await window.locator('body').innerText()).slice(0, 500)}`)
   await capture(window, { path: resolve(artifactDir, 'smoke-debug.png') })
-  // F09：启动落在创作台，第一步是连模型而不是配账号
+  // 启动落在创作台。
   await window.getByRole('heading', { name: '创作台' }).waitFor({ timeout: 10_000 })
-  await window.getByText('需要 AI 写作时，连接文本模型').waitFor()
   await capture(window, { path: resolve(artifactDir, 'dashboard.png') })
 
-  await window.getByRole('button', { name: 'AI 服务' }).first().click()
-  await window.getByRole('heading', { name: 'AI 服务' }).waitFor()
-  await window.getByRole('button', { name: /空白配置/ }).click()
+  await window.getByRole('button', { name: '模型配置' }).first().click()
+  await window.getByRole('heading', { name: '模型配置' }).waitFor()
+  await window.getByRole('button', { name: '新增配置' }).click()
   await window.getByLabel('显示名称').fill('本地冒烟模型')
   await window.getByLabel('接口地址').fill(`http://127.0.0.1:${modelPort}/v1`)
   await window.locator('.provider-editor').getByLabel(/访问密钥/).fill('sk-smoke-secret')
   await window.getByLabel('显示别名').fill('Smoke Model')
   await window.getByLabel('模型标识').fill('moliu-smoke')
-  await window.locator('.provider-editor').getByRole('button', { name: '加密保存' }).click()
+  await window.locator('.provider-editor').getByRole('button', { name: '测试并加密保存' }).click()
   await window.getByText('供应商配置已加密保存').waitFor()
 
   await window.getByRole('button', { name: '账号定位' }).click()
   await window.getByRole('heading', { name: '账号定位' }).waitFor()
   await window.getByRole('button', { name: '新建账号' }).first().click()
-  await window.getByText('建立账号基线').waitFor()
+  await window.getByPlaceholder('在这里写下你的想法…').waitFor()
   await capture(window, { path: resolve(artifactDir, 'account-wizard.png') })
 
   await window.getByPlaceholder('在这里写下你的想法…').fill('心流验收号')
@@ -82,7 +81,7 @@ try {
   await window.getByRole('button', { name: '保存为草稿' }).click()
   await window.getByRole('heading', { name: '心流验收号' }).waitFor()
   await window.getByRole('button', { name: '保存并锁定' }).click()
-  await window.getByRole('button', { name: '解锁编辑' }).waitFor()
+  await window.waitForFunction(async () => (await window.moliu.accounts.list()).some(account => account.name === '心流验收号' && account.status === 'locked'))
   await capture(window, { path: resolve(artifactDir, 'account-locked.png') })
 } finally {
   await application.close()

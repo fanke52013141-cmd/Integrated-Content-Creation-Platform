@@ -20,7 +20,7 @@ try {
   await page.reload()
   const openDesigner = async () => {
     await page.getByRole('button', { name: '账号定位', exact: true }).first().click()
-    await page.locator('.account-card').filter({ hasText: '统一版式测试号' }).click()
+    await page.getByRole('button', { name: '编辑 统一版式测试号' }).click()
     await page.getByRole('tab', { name: '公众号版式' }).click()
     await page.getByLabel('固定开篇说明').waitFor()
   }
