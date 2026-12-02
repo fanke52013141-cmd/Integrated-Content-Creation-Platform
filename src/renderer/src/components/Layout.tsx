@@ -20,7 +20,8 @@ import {
   WandSparkles,
   FileText,
   Palette,
-  ListChecks
+  ListChecks,
+  RefreshCw
 } from 'lucide-react'
 import type { AccountProfileSummary, ProviderSummary } from '../../../shared/contracts'
 import {
@@ -300,6 +301,14 @@ export function Layout({
                 <AlertTriangle size={16} />
               </button>
             )}
+            <button
+              className="icon-button"
+              onClick={() => void window.moliu.app.reloadApp()}
+              aria-label="重载应用"
+              title="重载应用（加载最新代码）"
+            >
+              <RefreshCw size={16} />
+            </button>
             <button className="icon-button task-center-button" onClick={onShowTasks} aria-label="任务中心" title="任务中心"><ListChecks size={16} /></button>
             <div className="account-menu" ref={accountMenuRef}>
               <button

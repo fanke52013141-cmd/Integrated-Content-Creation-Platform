@@ -1250,6 +1250,8 @@ export interface MoliuApi {
     exportPortableBackup(): Promise<LocalFileResult>
     selectPortableBackup(): Promise<{ bundleDir: string; summary: string } | null>
     getUsageLedger(days?: number): Promise<UsageLedgerSummary>
+    /** 无缝重启应用以加载最新构建产物 */
+    reloadApp(): Promise<void>
   }
   /** 主进程受控剪贴板：一次写入 HTML + 纯文本，粘贴到公众号编辑器时保留样式 */
   clipboard: {

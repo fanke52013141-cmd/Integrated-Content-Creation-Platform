@@ -1,8 +1,8 @@
-/* 创作台：宽主区承载创作，窄辅助区承载待办。 */
+/* 创作台：左侧宽主区承载作品管理，右侧三卡片承载待办、续写与新建入口。 */
 .home-page { width: 100%; max-width: 1240px; margin-inline: auto; }
-.home-studio-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--space-xl); align-items: start; }
-.home-studio-main, .home-studio-aside { display: flex; flex-direction: column; gap: var(--space-xl); min-width: 0; }
-.home-studio-main > section, .home-pending, .home-recent {
+.home-studio-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(340px, 1fr); gap: var(--space-lg); align-items: start; }
+.home-studio-main, .home-studio-aside { display: flex; flex-direction: column; gap: var(--space-lg); min-width: 0; }
+.home-studio-main > section, .home-studio-aside > section, .home-recent {
   background: var(--surface-solid); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: var(--space-xl);
 }
 .home-studio-grid section > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-lg); }
@@ -17,18 +17,17 @@
 .home-resume-main small { color: var(--text-tertiary); line-height: 1.7; }
 .home-resume-actions { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-base); }
 .home-resume-secondary { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
-/* 空态收紧（2026-11-06 审查）：原图标区留白过大，整卡 min-height 190px 浪费首屏 */
-.home-empty-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm); padding-block: var(--space-md); }
-.home-empty-icon { display: grid; place-items: center; width: 40px; height: 40px; color: var(--text-secondary); background: var(--surface-subtle); border-radius: var(--radius-lg); }
-.home-empty-card > strong { font-size: 16px; font-weight: 600; }
+.home-empty-card { display: flex; flex-direction: row; align-items: center; gap: var(--space-md); padding-block: var(--space-xs); }
+.home-empty-icon { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; color: var(--text-secondary); background: var(--surface-subtle); border-radius: var(--radius-md); }
+.home-empty-card > strong { font-size: 15px; font-weight: 600; }
 .home-empty-card .inline-alert { line-height: 1.7; }
-.home-entry-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); }
-.home-entry-chip { display: flex; align-items: flex-start; gap: var(--space-md); padding: var(--space-base); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); text-align: left; transition: background var(--transition-fast), border-color var(--transition-fast); }
+.home-entry-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
+.home-entry-chip { display: flex; align-items: center; gap: var(--space-sm); padding: 14px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); text-align: left; transition: background var(--transition-fast), border-color var(--transition-fast); }
 .home-entry-chip:hover { background: var(--surface-subtle); border-color: var(--border-strong); }
-.home-entry-chip > svg { margin-top: 2px; flex-shrink: 0; color: var(--text-secondary); }
-.home-entry-chip > svg:last-child { margin-left: auto; width: 16px; color: var(--text-tertiary); }
-.home-entry-chip > span { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.home-entry-chip strong { font-size: 13px; font-weight: 600; }
+.home-entry-chip > svg { flex-shrink: 0; color: var(--text-secondary); }
+.home-entry-chip > svg:last-child { margin-left: auto; width: 14px; color: var(--text-tertiary); }
+.home-entry-chip > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.home-entry-chip strong { font-size: 13px; font-weight: 600; white-space: nowrap; }
 .home-entry-chip small { color: var(--text-tertiary); line-height: 1.6; }
 .home-pending-list { list-style: none; margin: 0; padding: 0; }
 .home-pending-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding-block: var(--space-base); border-bottom: 1px solid var(--border-subtle); }
@@ -37,7 +36,7 @@
 .home-pending-list strong { font-size: 13px; font-weight: 500; }
 .home-pending-list small, .home-pending-clear span { color: var(--text-tertiary); }
 .home-pending-list .text-button { flex-shrink: 0; }
-.home-pending-list .home-pending-clear { align-items: flex-start; flex-direction: column; justify-content: flex-start; gap: var(--space-sm); padding-top: 0; }
+.home-pending-list .home-pending-clear { align-items: center; flex-direction: row; justify-content: flex-start; gap: var(--space-sm); padding-top: 0; }
 .home-pending-clear > svg { color: var(--success); }
 .home-note { padding: 0 var(--space-sm); display: flex; flex-direction: column; gap: var(--space-sm); }
 .home-note > svg { color: var(--text-tertiary); }

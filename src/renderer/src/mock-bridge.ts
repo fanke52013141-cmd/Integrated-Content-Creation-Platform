@@ -299,7 +299,11 @@ function createMockBridge(): MoliuApi {
         byModel: [],
         byStage: [],
         daily: []
-      })
+      }),
+      reloadApp: () => {
+        window.location.reload()
+        return Promise.resolve()
+      }
     },
     imports: {
       pickFile: () => Promise.resolve(null),

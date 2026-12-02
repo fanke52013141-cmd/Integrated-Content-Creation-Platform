@@ -55,7 +55,8 @@ const api: MoliuApi = {
     inspectBackup: (input: { bundleDir: string }) => ipcRenderer.invoke('app:backup-inspect', input),
     exportPortableBackup: () => ipcRenderer.invoke('app:backup-export-portable'),
     selectPortableBackup: () => ipcRenderer.invoke('app:backup-select-portable'),
-    getUsageLedger: (days?: number) => ipcRenderer.invoke('app:usage-ledger', days)
+    getUsageLedger: (days?: number) => ipcRenderer.invoke('app:usage-ledger', days),
+    reloadApp: () => ipcRenderer.invoke('app:reload')
   },
   imports: {
     pickFile: (input) => ipcRenderer.invoke('imports:pick', input),

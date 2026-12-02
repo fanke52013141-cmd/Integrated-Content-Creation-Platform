@@ -102,7 +102,6 @@ export function PlatformsPage({ onNavigate, showToast }: {
             ) : (
               <p>微博热榜需要登录态。打开官方授权窗口，扫码或手机号登录后会自动获取并加密保存 Cookie。</p>
             )}
-            <div className="platform-security"><ShieldCheck size={15} /><span>凭据由系统安全存储保护，不会写入项目文件。</span></div>
           </div>
           <footer>
             {weibo.configured && <button className="button ghost compact" disabled={loggingIn} onClick={() => void clearWeibo()}><Trash2 size={15} />清除授权</button>}
@@ -119,10 +118,6 @@ export function PlatformsPage({ onNavigate, showToast }: {
             <div><h2>快手</h2><p>热点洞察 · 快手热榜</p></div>
             <span className="badge success">自动维护</span>
           </header>
-          <div className="platform-card-body">
-            <p>快手需要设备 Cookie 与请求头匹配。应用会在首次访问时自动获取，无需手动登录。</p>
-            <div className="platform-security"><ShieldCheck size={15} /><span>设备凭证有效期 7 天，过期后自动重新获取。</span></div>
-          </div>
           <footer><button className="button secondary" onClick={() => onNavigate('hotspots')}>去热点页验证</button></footer>
         </article>
 
@@ -132,10 +127,6 @@ export function PlatformsPage({ onNavigate, showToast }: {
             <div><h2>微信公众号</h2><p>发布管理 · 草稿箱推送</p></div>
             <span className="badge neutral">发布凭证</span>
           </header>
-          <div className="platform-card-body">
-            <p>公众号使用 AppID 与 AppSecret 调用官方接口，不属于扫码登录。凭证在发布管理中配置。</p>
-            <div className="platform-security"><ShieldCheck size={15} /><span>仅用于素材上传与草稿箱推送，不会自动正式发布。</span></div>
-          </div>
           <footer><button className="button secondary" onClick={() => onNavigate('publishing')}>去发布管理配置</button></footer>
         </article>
       </section>

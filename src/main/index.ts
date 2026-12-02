@@ -1,9 +1,10 @@
 // 必须放在首个 import：在 dailyhot-api/winston 等模块加载前装好 stdout 的 EPIPE 兜底，
 // 避免控制台管道失效后每写一条日志就弹一次主进程错误框（详见 stdout-guard.ts 内备注）
 import './stdout-guard.js'
+import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, Menu, dialog, protocol, shell } from 'electron'
+import { app, BrowserWindow, Menu, dialog, ipcMain, protocol, shell } from 'electron'
 import { net } from 'electron'
 import { createAppContainer, type AppContainer } from './composition-root.js'
 import { configureMainLog, writeMainLog } from './main-log.js'
@@ -131,8 +132,12 @@ if (!hasLock) {
         wechatApiBase: process.env.MOLIU_WECHAT_API_BASE || undefined
       })
       registerIpc(container)
+      ipcMain.handle('app:reload', () => {
+        relaunchApp()
+      })
       registerAssetProtocol(container.imagesDir)
       createWindow()
+      startBuildUpdateWatcher()
     } catch (initError) {
       // 初始化失败时窗口还没创建，只写 console 用户只会看到白屏；弹原生错误框并给出数据目录入口
       console.error('[main] initialization failed:', initError)
@@ -169,11 +174,76 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   appState.isQuitting = true
+  stopBuildUpdateWatcher()
   trayController.dispose()
   // 中止在途任务、释放测量窗口、停止内嵌热点服务、关闭数据库（顺序与改造前一致）
   container?.dispose()
   container = undefined
 })
+
+let buildWatcherTimer: NodeJS.Timeout | undefined
+
+function relaunchApp(): void {
+  if (appState.isQuitting) return
+  appState.isQuitting = true
+  stopBuildUpdateWatcher()
+  app.relaunch()
+  app.quit()
+}
+
+function readMtimeMs(filePath: string): number {
+  try {
+    return statSync(filePath).mtimeMs
+  } catch {
+    return 0
+  }
+}
+
+/** 源码构建运行模式下监听 out/ 产物变化：主进程更新自动无缝重启，仅前端更新自动刷新页面 */
+function startBuildUpdateWatcher(): void {
+  if (app.isPackaged || process.env.ELECTRON_RENDERER_URL) return
+  const mainEntry = join(__dirname, 'index.js')
+  const rendererEntry = join(__dirname, '../renderer/index.html')
+  let lastMainMtime = readMtimeMs(mainEntry)
+  let lastRendererMtime = readMtimeMs(rendererEntry)
+  if (!lastMainMtime && !lastRendererMtime) return
+
+  let pendingRelaunch: NodeJS.Timeout | undefined
+  let pendingReload: NodeJS.Timeout | undefined
+
+  buildWatcherTimer = setInterval(() => {
+    const nextMainMtime = readMtimeMs(mainEntry)
+    const nextRendererMtime = readMtimeMs(rendererEntry)
+    if (nextMainMtime > lastMainMtime) {
+      lastMainMtime = nextMainMtime
+      lastRendererMtime = nextRendererMtime
+      if (pendingReload) {
+        clearTimeout(pendingReload)
+        pendingReload = undefined
+      }
+      if (pendingRelaunch) clearTimeout(pendingRelaunch)
+      pendingRelaunch = setTimeout(() => relaunchApp(), 1500)
+      return
+    }
+    if (nextRendererMtime > lastRendererMtime) {
+      lastRendererMtime = nextRendererMtime
+      if (pendingReload) clearTimeout(pendingReload)
+      pendingReload = setTimeout(() => {
+        for (const win of appWindows) {
+          if (!win.isDestroyed()) win.webContents.reloadIgnoringCache()
+        }
+      }, 1000)
+    }
+  }, 2500)
+  buildWatcherTimer.unref()
+}
+
+function stopBuildUpdateWatcher(): void {
+  if (buildWatcherTimer) {
+    clearInterval(buildWatcherTimer)
+    buildWatcherTimer = undefined
+  }
+}
 
 /** moliu-asset://assets/<file> → userData/images/<file>，仅允许读取图片目录内的文件名 */
 function registerAssetProtocol(imagesDir: string): void {

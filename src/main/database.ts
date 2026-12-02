@@ -399,21 +399,6 @@ export class AppDatabase {
         UNIQUE(provider_id, model_id)
       );
 
-      INSERT OR IGNORE INTO provider_models (
-        id, provider_id, model_id, display_name, kind, reasoning_variants_json,
-        is_default, enabled, created_at, updated_at
-      )
-      SELECT
-        lower(hex(randomblob(16))), id, default_model, default_model, 'text', '[]',
-        1, 1, created_at, updated_at
-      FROM providers
-      WHERE default_model <> '';
-
-      -- 每种类型（文本/生图）各允许一个默认模型：同一供应商可同时挂两类模型。
-      -- 旧库的同名单默认索引由 ensureProviderModelKind() 重建为该定义。
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_provider_models_one_default
-        ON provider_models(provider_id, kind) WHERE is_default = 1;
-
       CREATE TABLE IF NOT EXISTS account_profiles (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
@@ -812,6 +797,18 @@ export class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_generation_tasks_started ON generation_tasks(started_at DESC);
     `)
     this.ensureAddedColumns()
+    // 须在 ensureAddedColumns() 补齐 provider_models.kind 后再回填默认模型，避免旧库缺列报错
+    this.db.exec(`
+      INSERT OR IGNORE INTO provider_models (
+        id, provider_id, model_id, display_name, kind, reasoning_variants_json,
+        is_default, enabled, created_at, updated_at
+      )
+      SELECT
+        lower(hex(randomblob(16))), id, default_model, default_model, 'text', '[]',
+        1, 1, created_at, updated_at
+      FROM providers
+      WHERE default_model <> '';
+    `)
     this.ensureProviderModelKind()
     this.migrateSearchServiceToProvider()
     this.upgradeVisualPacks()
