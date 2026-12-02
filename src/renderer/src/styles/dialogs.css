@@ -47,11 +47,23 @@
 /* 外部导入 / 手动新建：与页面三入口配套 */
 .source-badge { flex-shrink: 0; font-size: 11px; }
 .import-dialog, .manual-topic-dialog { width: min(780px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; overflow: hidden; border-radius: 12px; display: flex; flex-direction: column; }
-.import-dialog > header, .manual-topic-dialog > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 24px 24px 16px; border-bottom: 1px solid var(--border); }
-.import-dialog > header h2, .manual-topic-dialog > header h2 { margin: 2px 0 6px; font-size: 21px; }
-.import-dialog > header p, .manual-topic-dialog > header p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.7; }
-.import-dialog > header .eyebrow, .manual-topic-dialog > header .eyebrow { display: none; }
-.import-dialog-body, .manual-topic-body { min-height: 0; overflow: auto; padding: 20px 24px; display: grid; gap: 18px; }
+.manual-topic-dialog > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 24px 24px 16px; border-bottom: 1px solid var(--border); }
+.manual-topic-dialog > header h2 { margin: 2px 0 6px; font-size: 21px; }
+.manual-topic-dialog > header p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.7; }
+.manual-topic-dialog > header .eyebrow { display: none; }
+.manual-topic-body { min-height: 0; overflow: auto; padding: 20px 24px; display: grid; gap: 18px; }
+.account-import-dialog { width: min(600px, calc(100vw - 32px)); }
+.import-dialog > footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+.import-dialog > footer > .button { flex: 0 0 auto; }
+.import-dialog .import-format-help { display: grid; gap: 8px; }
+.import-dialog .import-format-help pre { margin: 0; border: 1px solid var(--border-subtle); line-height: 1.6; }
+.account-import-dialog textarea { font-family: ui-monospace, Consolas, monospace; line-height: 1.6; }
 .import-template-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface-subtle); }
 .import-template-bar > span { color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
 .import-template-bar > button { flex: 0 0 auto; }
@@ -82,22 +94,26 @@
 .import-preview-list li:last-child { border-bottom: 0; }
 .import-preview-list li span { color: var(--text-secondary); font-size: 12px; line-height: 1.6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .import-preview-list li em { color: var(--warning); font-size: 12px; font-style: normal; }
-.import-dialog > footer, .manual-topic-dialog > footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--border); background: var(--surface); }
-.import-dialog > footer > div, .manual-topic-dialog > footer > div { display: flex; gap: 8px; align-items: center; }
+.manual-topic-dialog > footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--border); background: var(--surface); }
+.manual-topic-dialog > footer > div { display: flex; gap: 8px; align-items: center; }
 .manual-topic-fields { display: grid; gap: 16px; }
 .manual-topic-fields textarea { min-height: 88px; }
 @media (max-width: 640px) {
-  .import-dialog > footer, .manual-topic-dialog > footer { align-items: stretch; flex-direction: column; }
-  .import-dialog > footer > div, .manual-topic-dialog > footer > div { justify-content: flex-end; flex-wrap: wrap; }
+  .manual-topic-dialog > footer { align-items: stretch; flex-direction: column; }
+  .manual-topic-dialog > footer > div { justify-content: flex-end; flex-wrap: wrap; }
 }
 
 @media (max-width: 800px) { .version-comparison, .shortcut-panel-body { grid-template-columns: minmax(0, 1fr); } .task-item { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; } .task-item-detail { grid-column: 1 / -1; } .version-diff-row { grid-template-columns: minmax(0, 1fr); } }
 
 /* Header, scroll viewport and actions occupy separate layout rows. */
-.modal-scroll-frame[role="dialog"] { display: flex; flex-direction: column; overflow: hidden; padding: 0; gap: 0; }
-.modal-scroll-frame[role="dialog"] > header { flex-shrink: 0; margin: 0; padding: 20px 24px; border-bottom: 1px solid var(--border); }
-.modal-scroll-frame > .modal-scroll-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; }
-.modal-scroll-frame[role="dialog"] > footer { position: static; flex-shrink: 0; margin: 0; padding: 16px 24px; border-top: 1px solid var(--border); background: var(--surface-solid); z-index: auto; }
+.modal-scroll-frame[role="dialog"] { display: flex; flex-direction: column; overflow: hidden; padding: 0; gap: 0; --modal-inline-padding: 24px; }
+.modal-scroll-frame[role="dialog"] > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; margin: 0; padding: 16px var(--modal-inline-padding); border-bottom: 1px solid var(--border); }
+.modal-scroll-frame[role="dialog"] > header h2 { margin: 0; color: var(--text); font-size: 20px; font-weight: 650; line-height: 1.3; }
+.modal-scroll-frame .modal-section-title { margin: 0; color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.5; }
+.modal-scroll-frame > .modal-scroll-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px var(--modal-inline-padding); display: flex; flex-direction: column; gap: 16px; }
+.modal-scroll-frame[role="dialog"] > footer { position: static; flex-shrink: 0; margin: 0; padding: 12px var(--modal-inline-padding); border-top: 1px solid var(--border); background: var(--surface-solid); z-index: auto; }
 .modal-scroll-frame .modal-scroll-body > .field { margin: 0; }
 .modal-scroll-frame .modal-scroll-body textarea { max-width: 100%; }
 .modal-scroll-frame[role="dialog"] > footer .modal-actions { position: static; margin: 0; padding: 0; border: 0; }
+
+@media (max-width: 560px) { .modal-scroll-frame[role="dialog"] { --modal-inline-padding: 16px; } }

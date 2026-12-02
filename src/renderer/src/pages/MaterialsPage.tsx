@@ -1,7 +1,6 @@
 import { MaterialDocument } from '../components/MaterialDocument'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowLeft,
   ArrowUpRight,
   BookOpenText,
   Check,
@@ -9,7 +8,6 @@ import {
   FileText,
 
   Image,
-  LibraryBig,
   Link2,
   LoaderCircle,
   Plus,
@@ -31,6 +29,7 @@ import type { ToastState } from '../components/Toast'
 import { useConfirm } from '../components/useConfirm'
 import { FieldError, useFormErrors } from '../components/useFormErrors'
 import { ModalBase } from '../components/ModalBase'
+import { PageBackButton } from '../components/PageBackButton'
 import { Select } from '../components/Select'
 import { VirtualList } from '../components/VirtualList'
 import { errorMessage, formatDate, isSafeUrl } from '../lib'
@@ -260,8 +259,8 @@ export function MaterialsPage({
     <div className="page materials-page">
       <section className="page-intro materials-intro">
         <div>
-          {returnTo && <button className="button ghost compact" onClick={() => onNavigate(returnTo as RouteId)}><ArrowLeft size={16} />返回上一步</button>}
-          <h2>素材库</h2>
+          {returnTo && <PageBackButton label="返回上一步" onClick={() => onNavigate(returnTo as RouteId)} />}
+          <h1>素材库</h1>
         </div>
         <div className="page-intro-actions">
           <button className="button secondary" onClick={() => setUrlOpen(true)}><Link2 size={16} />抓取网页正文</button>
@@ -269,19 +268,18 @@ export function MaterialsPage({
         </div>
       </section>
 
-      <section className="material-tabs">
-        <button className={view === 'search' ? 'active' : ''} onClick={() => setView('search')}><Search size={16} />搜索素材</button>
-        <button className={view === 'collection' ? 'active' : ''} onClick={() => setView('collection')}><LibraryBig size={16} />我的素材 <small>{materials.length}</small></button>
+      <section className="material-tabs workspace-tabs">
+        <button className={view === 'search' ? 'active' : ''} onClick={() => setView('search')}>搜索素材</button>
+        <button className={view === 'collection' ? 'active' : ''} onClick={() => setView('collection')}>我的素材 <small>{materials.length}</small></button>
       </section>
 
       {view === 'search' ? (
-        <section className="material-search-workspace">
+        <section className="material-search-workspace page-workspace">
           <div className="material-search-main">
           {!searchService.hasApiKey || !searchService.enabled ? (
             <div className="material-search-disabled">
               <Search size={24} />
               <div><strong>搜索服务未配置</strong></div>
-              <p className="form-hint">配置搜索密钥后可联网搜索素材。</p>
               <button className="button primary compact" onClick={() => onNavigate('providers')}>去配置搜索密钥</button>
             </div>
           ) : (
@@ -350,7 +348,7 @@ export function MaterialsPage({
           </aside>
         </section>
       ) : (
-        <section className="material-collection-workspace">
+        <section className="material-collection-workspace page-workspace">
           <header className="material-collection-toolbar"><label className="search-field"><Search size={16} /><input type="search" inputMode="search" name="collectionQuery" autoComplete="off" value={collectionQuery} onChange={(event) => setCollectionQuery(event.target.value)} placeholder="筛选标题、摘要或来源…" /></label><div>{(['all', 'web', 'image', 'text'] as const).map((kind) => <button key={kind} className={collectionKind === kind ? 'active' : ''} onClick={() => setCollectionKind(kind)}>{kind === 'all' ? '全部' : kind === 'web' ? '网页' : kind === 'image' ? '图片' : '文字'}</button>)}</div>{usageReady && <div>{([['all', '全部引用'], ['used', '已引用'], ['unused', '未引用']] as const).map(([value, label]) => <button key={value} className={usageFilter === value ? 'active' : ''} onClick={() => setUsageFilter(value)}>{label}</button>)}</div>}
             {(siteOptions.length > 1 || topics.length > 0) && <details className="material-filter-more"><summary>更多筛选</summary>
               <div className="material-filter-panel">

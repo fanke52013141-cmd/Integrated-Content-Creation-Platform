@@ -409,7 +409,7 @@ export interface AccountProfile extends AccountProfileSummary {
 }
 
 export interface GenerateAccountInput {
-  providerId: string
+  providerId?: string
   model?: string
   answers: WizardAnswer[]
   extraContext?: string
@@ -1528,11 +1528,11 @@ export const DEFAULT_ACCOUNT_FIELD_NAMES = [
 export const WIZARD_QUESTIONS = [
   { id: 'name', question: '这个账号叫什么？', hint: '例如：量子观察者' },
   { id: 'domain', question: '主要做哪个领域？', hint: '例如：科技科普、职场成长、生活方式' },
-  { id: 'audience', question: '写给谁看？', hint: '描述读者的年龄、背景、需求或困扰' },
+  { id: 'audience', question: '写给谁看？', hint: '例如：对科技感兴趣、希望快速看懂新趋势的上班族' },
   { id: 'style', question: '希望是什么写作风格或语气？', hint: '例如：轻松幽默、理性克制、故事化表达' },
   { id: 'persona', question: '这个账号扮演什么 IP 角色？', hint: '例如：陪你一起好奇的朋友、经验丰富的教练' },
-  { id: 'difference', question: '和同类账号相比，有什么不同？', hint: '说说独特视角、方法或内容边界' },
-  { id: 'value', question: '关注后能给读者带来什么？', hint: '一句话描述长期价值' }
+  { id: 'difference', question: '和同类账号相比，有什么不同？', hint: '例如：用生活类比讲清原理，并给出可核查的来源' },
+  { id: 'value', question: '关注后能给读者带来什么？', hint: '例如：每周看懂一个科技概念，学会判断相关信息' }
 ] as const
 
 export const DEFAULT_TOPIC_SCHEMA_FIELD_NAMES = [

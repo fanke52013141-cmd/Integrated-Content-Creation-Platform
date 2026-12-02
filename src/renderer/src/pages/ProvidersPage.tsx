@@ -1,3 +1,4 @@
+import { NumberInput } from '../components/NumberInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
@@ -9,7 +10,6 @@ import {
 
   ShieldCheck,
   Trash2,
-  Unplug,
   Zap
 } from 'lucide-react'
 import type {
@@ -548,7 +548,7 @@ export function ProvidersPage({
         </div>
       </section>
 
-      <section className="provider-layout">
+      <section className="provider-layout page-workspace">
         <div className="provider-list-column">
           <div className="section-heading">
             <div><h3>已配置供应商</h3></div>
@@ -567,7 +567,6 @@ export function ProvidersPage({
               )
             }) : (
               <div className="provider-empty">
-                <Unplug size={24} />
                 <strong>暂无供应商</strong>
               </div>
             )}
@@ -762,18 +761,12 @@ export function ProvidersPage({
                         placeholder="gpt-4o / deepseek-chat / doubao-pro"
                         aria-label="模型标识"
                       />
-                      {/* 这是新手最容易填错的字段：它指外部服务商的模型名，不是显示名。
-                          说明填错的后果，避免反复试错。 */}
-                      <small className="field-help">
-                        与服务商文档中的模型名一致，填错会导致「测试连接」失败。
-                      </small>
                     </label>
                   </div>
                   <div className="model-limit-fields">
                     <label className="field">
                       <span>上下文上限</span>
-                      <input
-                        type="number"
+                      <NumberInput
                         inputMode="numeric"
                         name="contextLimit"
                         autoComplete="off"
@@ -787,8 +780,7 @@ export function ProvidersPage({
                     </label>
                     <label className="field">
                       <span>输出上限</span>
-                      <input
-                        type="number"
+                      <NumberInput
                         inputMode="numeric"
                         name="outputLimit"
                         autoComplete="off"
@@ -820,8 +812,7 @@ export function ProvidersPage({
                     </label>
                     <label className="field">
                       <span>单张成本（USD）</span>
-                      <input
-                        type="number"
+                      <NumberInput
                         inputMode="decimal"
                         name="pricePerImage"
                         autoComplete="off"
@@ -836,7 +827,7 @@ export function ProvidersPage({
                     </label>
                   </div>
                   <label className="field full">
-                    <span>请求参数（JSON，可选）</span>
+                    <span>请求参数</span>
                     <textarea
                       name="modelParams"
                       autoComplete="off"
@@ -846,9 +837,6 @@ export function ProvidersPage({
                       onChange={(event) => setParamsDrafts((current) => ({ ...current, [index]: event.target.value }))}
                       placeholder='{"thinking":{"type":"disabled"}}'
                     />
-                    <small className="field-help">
-                      追加供应商专属参数；不能覆盖 model / messages / stream。
-                    </small>
                   </label>
                 </article>
               ))}
@@ -895,9 +883,7 @@ export function ProvidersPage({
                 ? draftStatus.ok
                   ? <><CheckCircle2 size={16} />{draftStatus.message}</>
                   : <><CircleAlert size={16} />{draftStatus.message}</>
-                : form.id && selected?.hasApiKey
-                  ? <><CheckCircle2 size={16} />密钥已保存，保存前仍会先测试连接</>
-                  : <><CircleAlert size={16} />保存前会先测试连接，通过后才加密保存</>}
+                : null}
             </span>
             <div className="editor-footer-actions">
               <button

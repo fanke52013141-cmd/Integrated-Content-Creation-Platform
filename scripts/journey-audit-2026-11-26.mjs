@@ -175,7 +175,7 @@ try {
       await page.getByRole('button', { name: '保存并继续' }).click()
     }
     await page.getByRole('button', { name: '生成账号定位' }).click()
-    await page.locator('.wizard-actions-panel').waitFor({ timeout: 60_000 })
+    await page.locator('.wizard-workspace .generated-fields').waitFor({ timeout: 60_000 })
     await shot('01-account-generated')
     await page.getByRole('button', { name: '保存并锁定' }).click()
     await page.getByText('账号已保存并锁定').waitFor()
@@ -295,7 +295,7 @@ try {
 
   await stage('08-visuals', async () => {
     await nav('智能配图')
-    const original = page.getByRole('button', { name: '原有方案与图片', exact: true })
+    const original = page.getByRole('button', { name: '旧版方案与图片', exact: true })
     if (await original.count()) await original.click()
     await page.getByRole('button', { name: '生成方案' }).click()
     await page.getByText('配图方案已生成，可逐张生成图片').waitFor({ timeout: 60_000 })

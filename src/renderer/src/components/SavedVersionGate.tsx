@@ -36,7 +36,9 @@ export function SavedVersionGate({ article, onSaved, onNavigate }: { article?: A
   return <>
     <section className="saved-version-gate" role="status">
         <strong>{draft.conflict ? '本地修改基于旧版本，请回正文对比或另存。' : '这篇文章有本地修改，保存为版本后才能继续。'}</strong>
-        <p className="micro-copy">{draft.error || '自动暂存只保护当前编辑；评审、配图、排版和交付都使用已保存版本。'}{error && ` ${error}`}</p>
+        {(draft.error || error) && (
+          <p className="micro-copy">{[draft.error, error].filter(Boolean).join(' ')}</p>
+        )}
         <div className="page-intro-actions">
           <button className="button primary compact" disabled={busy || draft.conflict || draft.status === 'loading'} onClick={() => void save()}>{busy ? '正在处理…' : '保存为新版本'}</button>
           <button className="button secondary compact" onClick={() => onNavigate('articles', { articleId: article.id })}>返回正文</button>

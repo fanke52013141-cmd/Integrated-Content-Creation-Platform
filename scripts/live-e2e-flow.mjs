@@ -116,7 +116,7 @@ await stage('B-account', async () => {
     await win.waitForTimeout(400)
   }
   await win.getByRole('button', { name: '生成账号定位' }).click()
-  await win.locator('.wizard-actions-panel').waitFor({ timeout: 240_000 })
+  await win.locator('.wizard-workspace .generated-fields').waitFor({ timeout: 240_000 })
   await shot('02-account-generated')
   const lock = win.getByRole('button', { name: '保存并锁定' })
   if (await lock.count()) await lock.click()

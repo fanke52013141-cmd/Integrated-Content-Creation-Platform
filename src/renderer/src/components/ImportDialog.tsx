@@ -24,8 +24,8 @@ const KIND_LABEL: Record<ContentImportKind, string> = {
   prompt: '提示词'
 }
 
-const VERSIONABLE = new Set<ContentImportKind>(['account', 'topic', 'framework', 'article'])
-const MAPPABLE = new Set<ContentImportKind>(['account', 'topic', 'publish-form'])
+const VERSIONABLE = new Set<ContentImportKind>(['topic', 'framework', 'article'])
+const MAPPABLE = new Set<ContentImportKind>(['topic', 'publish-form'])
 const IMPORT_EXAMPLES: Record<ContentImportKind, unknown> = {
   account: { '账号名称': 'AI 资讯', '目标受众': '关注 AI 的职场人', '写作风格': '简洁、客观，注明来源' },
   'hot-item': { items: [{ title: '新闻标题', url: 'https://example.com/news', sourceTitle: '原始发布方', desc: '新闻摘要', publishedAt: '2026-10-26T08:00:00+08:00' }] },
@@ -57,6 +57,7 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
   const [commitMode, setCommitMode] = useState<'create' | 'new-version'>('create')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const directImport = kind === 'account'
 
   useEffect(() => {
     if (!open) return
@@ -88,11 +89,24 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
   }
 
   async function commit(): Promise<void> {
-    if (!preview) return
-    if (preview.errors.length || !preview.items.length) return
+    if (busy || (directImport ? !content.trim() : !preview)) return
     setBusy(true); setError('')
     try {
-      const result = await window.moliu.imports.commit({ token: preview.token, associations, mode: commitMode, mapping })
+      // The import service validates the payload and issues the token required to save it.
+      const parsed = directImport
+        ? await window.moliu.imports.preview({ kind, content, format: 'json', fileName: '粘贴内容.json' })
+        : preview
+      if (!parsed) return
+      if (parsed.errors.length || !parsed.items.length) {
+        setError(parsed.errors.join('；') || '没有可导入的内容')
+        return
+      }
+      const result = await window.moliu.imports.commit({
+        token: parsed.token,
+        associations,
+        mode: directImport ? 'create' : commitMode,
+        mapping: directImport ? undefined : mapping
+      })
       showToast({
         type: result.failed.length ? 'warning' : 'success',
         message: result.failed.length
@@ -108,106 +122,104 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
     }
   }
 
-  const canImport = Boolean(preview && preview.items.length && !preview.errors.length)
+  const canImport = directImport ? Boolean(content.trim()) : Boolean(preview && preview.items.length && !preview.errors.length)
+  const closeWhenIdle = (): void => { if (!busy) onClose() }
 
   return (
-    <ModalBase open={open} onClose={onClose} titleId="import-dialog-title" className="import-dialog">
+    <ModalBase open={open} onClose={closeWhenIdle} titleId="import-dialog-title" scrollBody className={directImport ? 'import-dialog account-import-dialog' : 'import-dialog'}>
       <header>
         <div>
           <h2 id="import-dialog-title">导入{KIND_LABEL[kind]}</h2>
         </div>
-        <button className="icon-button" aria-label="关闭导入" onClick={onClose}><X size={20} /></button>
+        <button className="icon-button" aria-label="关闭导入" disabled={busy} onClick={closeWhenIdle}><X size={20} /></button>
       </header>
 
-      <div className="import-dialog-body">
-        <div className="import-source-panel">
-          <label className="field">
-            <span>粘贴 JSON</span>
-            <textarea
-              name="importContent"
-              data-autofocus
-              autoComplete="off"
-              rows={8}
-              value={content}
-              onChange={(event) => { setContent(event.target.value); setPreview(null); setError('') }}
-              placeholder={`粘贴${KIND_LABEL[kind]}内容…`}
-            />
-          </label>
-        </div>
-
-        <section className="import-format-help" aria-label="JSON 示例">
-          <strong>JSON 示例</strong>
-          <pre>{JSON.stringify(IMPORT_EXAMPLES[kind], null, 2)}</pre>
-        </section>
-
-        {error && <p className="inline-alert" role="alert"><AlertTriangle size={16} />{error}</p>}
-
-        {preview && (
-          <section className="import-preview" aria-label="导入预览">
-            <header>
-              <strong>解析结果</strong>
-              <span>{preview.items.length} 条 · 来源 {preview.source.tool} / {preview.source.format}</span>
-            </header>
-            {preview.errors.length > 0 && <p className="inline-alert" role="alert">{preview.errors.join('；')}</p>}
-            {preview.warnings.length > 0 && <p className="form-hint">{preview.warnings.join('；')}</p>}
-            {preview.items.some((item) => item.existing) && VERSIONABLE.has(kind) && (
-              <div className="import-conflict" role="note">
-                <strong>{preview.items.filter((item) => item.existing).length} 条同来源内容已存在</strong>
-                <label><input type="radio" name="import-mode" checked={commitMode === 'create'} onChange={() => setCommitMode('create')} />始终新建条目</label>
-                <label><input type="radio" name="import-mode" checked={commitMode === 'new-version'} onChange={() => setCommitMode('new-version')} />更新为已有条目的新版本</label>
-              </div>
-            )}
-            {MAPPABLE.has(kind) && preview.sourceFields.length > 1 && (
-              <details className="import-mapping">
-                <summary>字段映射（{preview.sourceFields.length} 个源字段）</summary>
-                <div className="import-mapping-grid">
-                  {preview.sourceFields.map((field) => {
-                    const options = [...new Set([...(targetFields ?? []), ...preview.sourceFields])]
-                    return (
-                      <label key={field}>
-                        <span>{field}</span>
-                        <Select ariaLabel={`${field} 映射到`} value={mapping[field] ?? field} onChange={(value) => setMapping((current) => ({ ...current, [field]: value }))} options={[{value:'不导入',label:'不导入'}, ...options.map((option) => ({value:option,label:option}))]} />
-                      </label>
-                    )
-                  })}
-                </div>
-              </details>
-            )}
-            {preview.items.length > 0 && (
-              <ol className="import-preview-list">
-                {preview.items.slice(0, 12).map((item) => (
-                  <li key={item.index}>
-                    <strong>{item.index + 1}. {item.title}</strong>
-                    {item.fields && <span>{Object.entries(item.fields).slice(0, 3).map(([name, value]) => `${name}：${value}`).join(' · ')}</span>}
-                    {item.sections && <span>{item.sections.length} 个章节：{item.sections.slice(0, 4).map((section) => section.name).join(' / ')}</span>}
-                    {item.rawMarkdown && <span>{item.rawMarkdown.replace(/^#.*$/gm, '').trim().slice(0, 100)}</span>}
-                    {item.hotItem && <span>{item.hotItem.sourceTitle} · {item.hotItem.hotValue || '无热度'} · {item.hotItem.url || '无链接'}</span>}
-                    {item.reviewProblems && <span>{item.reviewProblems.length} 条问题：{item.reviewProblems.slice(0, 3).map((problem) => problem.issue).join(' / ')}</span>}
-                    {item.visualPlan && <span>封面：{item.visualPlan.cover.prompt.slice(0, 60) || '未填写提示词'} · 文内图 {item.visualPlan.inlineImages.length} 张{item.visualAssetCount ? ` · 实际图片 ${item.visualAssetCount} 张` : ''}</span>}
-                    {item.layout && <span>{item.layout.title} · {item.layout.plainText.length} 字 · 外部排版 HTML</span>}
-                    {item.warnings.length > 0 && <em>{item.warnings.join('；')}</em>}
-                  </li>
-                ))}
-              </ol>
-            )}
-            {preview.items.length > 12 && <p className="micro-copy">仅显示前 12 条，实际导入 {preview.items.length} 条。</p>}
-          </section>
-        )}
+      <div className="import-source-panel">
+        <label className="field">
+          <span className="modal-section-title">粘贴 JSON</span>
+          <textarea
+            name="importContent"
+            data-autofocus
+            autoComplete="off"
+            rows={directImport ? 6 : 8}
+            disabled={busy}
+            spellCheck={false}
+            value={content}
+            onChange={(event) => { setContent(event.target.value); setPreview(null); setError('') }}
+            placeholder={`粘贴${KIND_LABEL[kind]}内容…`}
+          />
+        </label>
       </div>
 
-      <footer>
-        <span />
-        <div>
-          <button className="button secondary" onClick={onClose} disabled={busy}>取消</button>
-          {!preview && (
-            <button className="button secondary" onClick={() => void parsePaste()} disabled={busy || !content.trim()}>
-              {busy ? <LoaderCircle size={16} className="spin" /> : <FileUp size={16} />}解析预览
-            </button>
+      <section className="import-format-help" aria-labelledby="import-example-title">
+        <h3 id="import-example-title" className="modal-section-title">JSON 示例</h3>
+        <pre><code>{JSON.stringify(IMPORT_EXAMPLES[kind], null, 2)}</code></pre>
+      </section>
+
+      {error && <p className="inline-alert" role="alert"><AlertTriangle size={16} />{error}</p>}
+
+      {!directImport && preview && (
+        <section className="import-preview" aria-label="导入预览">
+          <header>
+            <strong>解析结果</strong>
+            <span>{preview.items.length} 条 · 来源 {preview.source.tool} / {preview.source.format}</span>
+          </header>
+          {preview.errors.length > 0 && <p className="inline-alert" role="alert">{preview.errors.join('；')}</p>}
+          {preview.warnings.length > 0 && <p className="form-hint">{preview.warnings.join('；')}</p>}
+          {preview.items.some((item) => item.existing) && VERSIONABLE.has(kind) && (
+            <div className="import-conflict" role="note">
+              <strong>{preview.items.filter((item) => item.existing).length} 条同来源内容已存在</strong>
+              <label><input type="radio" name="import-mode" checked={commitMode === 'create'} onChange={() => setCommitMode('create')} />始终新建条目</label>
+              <label><input type="radio" name="import-mode" checked={commitMode === 'new-version'} onChange={() => setCommitMode('new-version')} />更新为已有条目的新版本</label>
+            </div>
           )}
-          <button className="button primary" onClick={() => void commit()} disabled={busy || !canImport}>
-            {busy ? <LoaderCircle size={16} className="spin" /> : <Upload size={16} />}导入{preview ? ` ${preview.items.length} 条` : ''}
+          {MAPPABLE.has(kind) && preview.sourceFields.length > 1 && (
+            <details className="import-mapping">
+              <summary>字段映射（{preview.sourceFields.length} 个源字段）</summary>
+              <div className="import-mapping-grid">
+                {preview.sourceFields.map((field) => {
+                  const options = [...new Set([...(targetFields ?? []), ...preview.sourceFields])]
+                  return (
+                    <label key={field}>
+                      <span>{field}</span>
+                      <Select ariaLabel={`${field} 映射到`} value={mapping[field] ?? field} onChange={(value) => setMapping((current) => ({ ...current, [field]: value }))} options={[{value:'不导入',label:'不导入'}, ...options.map((option) => ({value:option,label:option}))]} />
+                    </label>
+                  )
+                })}
+              </div>
+            </details>
+          )}
+          {preview.items.length > 0 && (
+            <ol className="import-preview-list">
+              {preview.items.slice(0, 12).map((item) => (
+                <li key={item.index}>
+                  <strong>{item.index + 1}. {item.title}</strong>
+                  {item.fields && <span>{Object.entries(item.fields).slice(0, 3).map(([name, value]) => `${name}：${value}`).join(' · ')}</span>}
+                  {item.sections && <span>{item.sections.length} 个章节：{item.sections.slice(0, 4).map((section) => section.name).join(' / ')}</span>}
+                  {item.rawMarkdown && <span>{item.rawMarkdown.replace(/^#.*$/gm, '').trim().slice(0, 100)}</span>}
+                  {item.hotItem && <span>{item.hotItem.sourceTitle} · {item.hotItem.hotValue || '无热度'} · {item.hotItem.url || '无链接'}</span>}
+                  {item.reviewProblems && <span>{item.reviewProblems.length} 条问题：{item.reviewProblems.slice(0, 3).map((problem) => problem.issue).join(' / ')}</span>}
+                  {item.visualPlan && <span>封面：{item.visualPlan.cover.prompt.slice(0, 60) || '未填写提示词'} · 文内图 {item.visualPlan.inlineImages.length} 张{item.visualAssetCount ? ` · 实际图片 ${item.visualAssetCount} 张` : ''}</span>}
+                  {item.layout && <span>{item.layout.title} · {item.layout.plainText.length} 字 · 外部排版 HTML</span>}
+                  {item.warnings.length > 0 && <em>{item.warnings.join('；')}</em>}
+                </li>
+              ))}
+            </ol>
+          )}
+          {preview.items.length > 12 && <p className="micro-copy">仅显示前 12 条，实际导入 {preview.items.length} 条。</p>}
+        </section>
+      )}
+
+      <footer>
+        <button className="button secondary" onClick={closeWhenIdle} disabled={busy}>取消</button>
+        {!directImport && !preview && (
+          <button className="button secondary" onClick={() => void parsePaste()} disabled={busy || !content.trim()}>
+            {busy ? <LoaderCircle size={16} className="spin" /> : <FileUp size={16} />}解析预览
           </button>
-        </div>
+        )}
+        <button className="button primary" onClick={() => void commit()} disabled={busy || !canImport}>
+          {busy ? <LoaderCircle size={16} className="spin" /> : <Upload size={16} />}导入{preview ? ` ${preview.items.length} 条` : ''}
+        </button>
       </footer>
     </ModalBase>
   )

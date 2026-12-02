@@ -1,4 +1,4 @@
-.visual-studio-workflow { display: grid; gap: 20px; min-width: 0; }
+.visual-studio-workflow { display: grid; gap: var(--workspace-card-gap); min-width: 0; }
 .studio-controls > .field, .studio-controls .article-picker, .studio-controls .select { min-width: 0; width: 100%; }
 .studio-controls .article-picker .select-trigger { min-width: 0; width: 100%; }
 .studio-translate-toggle { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); align-self: end; white-space: nowrap; }
@@ -30,7 +30,32 @@
 .studio-reference { max-width: 100%; height: 180px; object-fit: contain; }
 .studio-article-preview { max-width: 430px; width: 100%; margin: auto; overflow-wrap: anywhere; }
 .studio-article-preview img { max-width: 100%; }
-.studio-stages { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; }
+.studio-workflow-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; }
+.studio-stage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 44px;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+}
+.studio-stage-number {
+  display: grid;
+  flex: 0 0 22px;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-muted);
+  font-size: 12px;
+}
+.studio-stage[aria-current="step"] { border-color: var(--primary); background: var(--primary-wash); }
+.studio-stage[aria-current="step"] .studio-stage-number { background: var(--primary); color: var(--surface); }
+.studio-stage:disabled { opacity: .55; cursor: not-allowed; }
 .studio-generation-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .studio-generation-options p { grid-column: 1 / -1; }
 .studio-jobs,.studio-draft-conflict { padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
@@ -38,7 +63,20 @@
 .studio-job small { display: block; color: var(--text-secondary); overflow-wrap: anywhere; }
 .studio-diff { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .studio-diff pre { max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.visual-studio-workflow:not([data-stage="plan"]) .studio-content-controls { display: none; }
+.visual-studio-workflow:not([data-stage="plan"]) .studio-plan-workspace { display: none; }
+.studio-plan-workspace { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--workspace-card-gap); }
+.studio-plan-workspace > section {
+  min-width: 0;
+  padding: var(--workspace-card-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--workspace-card-radius);
+}
+.studio-plan-workspace .workspace-panel-title { margin-bottom: var(--space-md); }
+.studio-plan-settings .studio-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.studio-plan-settings .studio-controls > :is(:first-child, :nth-child(4), .button.primary) { grid-column: 1 / -1; }
+.studio-plan-outline ol { display: grid; gap: var(--space-sm); max-height: 360px; overflow: auto; padding: 0 0 0 2em; margin: 0; }
+.studio-plan-outline li { padding: var(--space-sm) 0; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+@media (max-width: 960px) { .studio-plan-workspace { grid-template-columns: minmax(0, 1fr); } }
 .visual-studio-workflow:not([data-stage="style"]) .studio-style-controls,
 .visual-studio-workflow:not([data-stage="style"]) .studio-style-section { display: none; }
 .visual-studio-workflow:not([data-stage="images"]) .studio-image-section { display: none; }
@@ -52,7 +90,6 @@
 .visual-studio-workflow[data-stage="style"] .studio-image-actions,
 .visual-studio-workflow[data-stage="style"] .studio-candidates { display: none; }
 @media (max-width: 900px) { .studio-controls,.studio-picture-fields { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 900px) { .studio-stages { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 600px) { .studio-controls,.studio-picture-fields,.studio-diff { grid-template-columns: 1fr; } .studio-picture { padding: 12px; } }
 
 /* ── 分段直选与推荐设置（2026-11-03 下拉改直显） ── */

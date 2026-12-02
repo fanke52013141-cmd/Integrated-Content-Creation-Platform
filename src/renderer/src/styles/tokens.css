@@ -1,37 +1,49 @@
-/* 心流 · 简约工作室。仅浅色；组件与页面共用的唯一令牌来源。 */
+/* 心流 · 矿灰几何。仅浅色；组件与页面共用的唯一令牌来源。 */
 :root {
   color-scheme: light;
 
-  --background: #f7f8fa;
+  --background: #f4f4f4;
   --surface: #ffffff;
   --surface-solid: #ffffff;
-  --surface-subtle: #f7f8fa;
-  --surface-muted: #f0f2f5;
-  --surface-strong: #e5e9ef;
+  --surface-subtle: #f4f4f4;
+  --surface-muted: #ebebeb;
+  --surface-strong: #e1e1e1;
 
-  --text: #17212f;
-  --text-primary: #17212f;
-  --text-secondary: #526173;
-  /* 2026-10-18：#647084 在 #f0f0f0/#e8eaee 这类浅灰底上只有 4.2–4.4:1，压到 4.5 以下。
-     #5b6474 在同样的底色上是 5.2–5.3:1，视觉重量几乎不变。 */
-  --text-tertiary: #5b6474;
-  --text-soft: #5b6474;
+  --text: #1b1b1b;
+  --workspace-bottom-gap: 8px;
+  --workspace-card-gap: 12px;
+  --workspace-card-inset: 16px;
+  --workspace-card-radius: 10px;
+  --control-height: 36px;
+  --control-height-compact: 32px;
+  --control-height-large: 44px;
+  --control-icon-size: 16px;
+  --control-icon-gap: 6px;
+  --control-radius: 8px;
+  --action-min-width: 72px;
+  --action-max-width: 240px;
+  --tab-min-width: 64px;
+  --control-focus-ring: 0 0 0 2px var(--focus);
+  --text-primary: #1b1b1b;
+  --text-secondary: #505050;
+  --text-tertiary: #626262;
+  --text-soft: #626262;
 
-  --border: #dce2ea;
-  --border-subtle: #e7ebf0;
-  --border-strong: #b9c3d0;
+  --border: #d7d7d7;
+  --border-subtle: #e4e4e4;
+  --border-strong: #acacac;
 
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-bright: #2563eb;
+  --primary: #454545;
+  --primary-hover: #2e2e2e;
+  --primary-bright: #454545;
   --accent: var(--primary);
   --accent-strong: var(--primary-hover);
 
-  --primary-wash: #eef4ff;
-  --primary-weak: #dbe8ff;
-  --primary-line: #93b4f6;
+  --primary-wash: #ededed;
+  --primary-weak: #e3e3e3;
+  --primary-line: #999999;
 
-  --focus: rgba(0, 98, 196, 0.22);
+  --focus: rgba(69, 69, 69, 0.25);
   --success: #047857;
   --success-bright: #34c759;
   --warning: #b25000;
@@ -40,10 +52,11 @@
   --danger-bright: #ff3b30;
   --warm-glow: var(--warning-bright);
 
-  --btn-primary-bg: #17212f;
-  --btn-primary-bg-hover: #263448;
+  --btn-primary-bg: var(--primary-hover);
+  --btn-primary-bg-hover: var(--primary);
   --btn-primary-text: #ffffff;
 
+  --brand-ink: #1b1b1b;
   --accent-gradient: var(--primary);
 
   --trend-up: #70a98a;
@@ -51,30 +64,30 @@
 
   --bg-wash: var(--background);
 
-  --stage-1: #c7dcf2;
-  --stage-2: #b0d0ea;
-  --stage-3: #94c2e2;
-  --stage-4: #74b1da;
-  --stage-5: #4f9dd0;
-  --stage-6: #3a86c0;
-  --stage-7: #2a6da9;
-  --stage-8: #1f5590;
-  --stage-9: #164274;
+  --stage-1: #e8e8e8;
+  --stage-2: #dddddd;
+  --stage-3: #d0d0d0;
+  --stage-4: #c0c0c0;
+  --stage-5: #a9a9a9;
+  --stage-6: #8b8b8b;
+  --stage-7: #717171;
+  --stage-8: #575757;
+  --stage-9: #3f3f3f;
 
-  --purple-50: #eef4ff;
-  --purple-100: #dce9ff;
-  --purple-200: #bcd6ff;
-  --purple-300: #8fbcff;
-  --purple-400: #4f9dff;
-  --purple-500: #0a7cff;
+  --purple-50: var(--primary-wash);
+  --purple-100: var(--primary-weak);
+  --purple-200: #d5d5d5;
+  --purple-300: #bdbdbd;
+  --purple-400: #969696;
+  --purple-500: #757575;
   --purple-600: var(--primary);
-  --purple-700: #0059b8;
-  --blue-50: #eef4ff;
+  --purple-700: var(--primary-hover);
+  --blue-50: var(--primary-wash);
   --blue-600: var(--primary);
   --apple-blue: var(--primary);
-  --apple-blue-hover: #0059b8;
-  --apple-blue-light: #eef4ff;
-  --apple-blue-lighter: #f5f9ff;
+  --apple-blue-hover: var(--primary-hover);
+  --apple-blue-light: var(--primary-wash);
+  --apple-blue-lighter: #f5f5f5;
   --teal-50: #e9f9f4;
   --teal-600: #0b7a5e;
   --green-50: #ecfcef;
@@ -85,28 +98,28 @@
   --red-50: #ffeaea;
   --red-100: #ffd3cc;
   --red-600: #c5221a;
-  --slate-50: #f5f5f7;
-  --slate-100: #e8e8ed;
-  --slate-200: #d9d9de;
-  --slate-300: #c7c7cc;
-  --slate-400: #aeaeb2;
-  --slate-500: #6e6e73;
-  --slate-600: #6e6e73;
-  --slate-700: #48484a;
-  --slate-800: #3a3a3c;
-  --slate-900: #1d1d1f;
+  --slate-50: #f5f5f5;
+  --slate-100: #e8e8e8;
+  --slate-200: #dbdbdb;
+  --slate-300: #c7c7c7;
+  --slate-400: #a5a5a5;
+  --slate-500: #626262;
+  --slate-600: #626262;
+  --slate-700: #484848;
+  --slate-800: #3a3a3a;
+  --slate-900: #1b1b1b;
 
-  --shadow-1: 0 1px 2px rgba(23, 33, 47, 0.04);
+  --shadow-1: 0 1px 2px rgba(27, 27, 27, 0.04);
   --shadow-2: 0 2px 8px -2px rgba(0, 0, 0, 0.08);
   --shadow-3: 0 12px 32px -8px rgba(0, 0, 0, 0.14);
   --shadow-sm: var(--shadow-1);
   --shadow-md: 0 4px 14px -3px rgba(0, 0, 0, 0.09);
   --shadow-lg: var(--shadow-3);
 
-  --radius-sm: 8px;
+  --radius-sm: 6px;
   --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 12px;
+  --radius-lg: 10px;
+  --radius-xl: 10px;
   --radius-full: 999px;
 
   --font-display: -apple-system, "SF Pro Display", "PingFang SC", "Segoe UI",

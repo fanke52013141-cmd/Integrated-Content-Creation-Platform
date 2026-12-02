@@ -1,13 +1,6 @@
 /* Stitch: 文章库 / 主画布 / 辅助栏；创建流程独立为弹窗。 */
 .articles-page { gap: 14px; container: article-workspace / inline-size; }
-/* 操作较多时单独占一行，给标题与说明保留完整宽度。 */
-.articles-page > .page-intro { align-items: flex-start; gap: 12px; }
-.articles-page > .page-intro > div:first-child { flex: 1 1 100%; align-items: baseline; gap: 8px 16px; }
-.articles-page > .page-intro h1 { flex: 0 0 auto; white-space: nowrap; }
-.articles-page > .page-intro .micro-copy { flex: 1 1 320px; color: var(--text-secondary); }
-.articles-page > .page-intro > .page-intro-actions { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; gap: 8px; }
-.articles-page > .page-intro .button { flex: 0 0 auto; }
-.articles-page .article-workbench { margin-top: 0; grid-template-columns: 260px minmax(0, 1fr); min-height: max(580px, calc(100vh - 240px)); box-shadow: none; }
+.articles-page .article-workbench { margin-top: 0; grid-template-columns: 260px minmax(0, 1fr); box-shadow: none; }
 .articles-page .article-list { display: flex; flex-direction: column; min-width: 0; min-height: 360px; max-height: max(360px, calc(100dvh - 340px)); padding: 20px 16px 12px; background: var(--surface-subtle); }
 .articles-page .article-list > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; padding: 0 0 16px; border: 0; }
 .articles-page .article-list h3 { margin: 0; font-size: 15px; }

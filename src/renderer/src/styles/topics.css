@@ -40,7 +40,6 @@
 .topics-page .topic-card > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .topics-page .topic-card-badges { flex-wrap: wrap; min-width: 0; }
 .topics-page .topic-card-actions { flex-wrap: nowrap; gap: 0; opacity: 1; transform: none; }
-.topics-page .topic-card-actions .icon-button { flex: 0 0 28px; width: 28px; height: 32px; }
 /* 操作图标分组（2026-11-06 审查）：删除按钮与编辑类图标拉开距离并加细分隔线，防误触 */
 .topics-page .topic-card-actions .icon-button.danger { margin-left: 10px; position: relative; }
 .topics-page .topic-card-actions .icon-button.danger::before { content: ''; position: absolute; left: -6px; top: 7px; bottom: 7px; width: 1px; background: var(--border-subtle); }

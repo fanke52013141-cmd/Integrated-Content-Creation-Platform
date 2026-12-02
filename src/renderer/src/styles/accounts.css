@@ -8,18 +8,17 @@
 .account-list-page .account-card footer { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding-top: 8px; margin-top: 10px; border-top: 1px solid var(--border-subtle); }
 .account-list-page .account-card::before { content: none; }
 .account-card-actions { display: flex; flex: 0 0 auto; gap: 2px; margin-left: auto; }
-.account-list-page .account-card-actions .icon-button { width: 28px; height: 28px; }
 .account-list-page .account-card time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .account-editor-page > .editor-heading { display: flex; flex-wrap: wrap; margin: 0; padding-bottom: 20px; border-bottom: 1px solid var(--border-subtle); }
-.account-editor-page > .editor-heading .back-button { display: flex; flex-basis: 100%; justify-content: flex-start; text-align: left; }
+.account-editor-page > .editor-heading .editor-back { flex: 0 0 auto; }
 .account-editor-page .editor-title { flex: 1; flex-wrap: wrap; gap: 12px; }
-.account-editor-page .editor-heading-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.account-editor-page .account-dimension-tabs { flex-wrap: wrap; gap: 4px; padding: 4px; }
+.account-editor-page .editor-heading-actions { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; gap: var(--space-sm); margin-left: auto; }
+.account-editor-page .editor-heading-actions .button { flex: 0 0 auto; min-inline-size: var(--action-min-width); max-inline-size: none; white-space: nowrap; }
 .account-editor-page .account-editor-grid { grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; }
 .account-editor-page .fields-panel { padding: 24px; }
 .account-editor-page .fields-panel .generated-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.account-editor-page .generated-field { padding: 16px; gap: 8px; grid-template-columns: minmax(0, 1fr) auto; background: var(--surface); }
+.account-editor-page .generated-field { padding: 16px; background: var(--surface); }
 .account-editor-page .generated-field textarea { min-height: 58px; font-size: 14px; line-height: 1.65; }
 .account-editor-page .field-name-input { font-weight: 600; font-size: 14px; }
 .account-editor-page .field-priority-hint { padding: 12px 0; margin-bottom: 16px; background: transparent; border: 0; color: var(--text-secondary); }
@@ -45,19 +44,33 @@
 .account-editor-page .sample-item.sample-disabled { opacity: 0.62; }
 .account-editor-page .sample-excerpt-preview { margin: 4px 0 0; color: var(--text-secondary); font-size: 13px; line-height: 1.65; white-space: pre-wrap; }
 .account-editor-page .sample-item-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-/* 顶栏「退出向导」与「已回答 n/7」分居两端，此前无样式时挤成一句话 */
-.wizard-page .wizard-topline { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
-.wizard-page .wizard-topline span { color: var(--text-secondary); font-size: 13px; }
-.wizard-page .question-hint { margin: 4px 0 0; color: var(--text-secondary); font-size: 13px; }
+.wizard-page { width: 100%; max-width: 1200px; margin-inline: auto; }
+.wizard-page .generation-ready { display: grid; gap: var(--space-base); width: min(100%, 720px); padding: 0; text-align: left; }
+.wizard-page .generation-ready h3 { margin: 0; font-size: 20px; }
+.wizard-answer-review { margin: 0; }
+.wizard-answer-review > div { display: grid; gap: 4px; padding-block: var(--space-sm); border-bottom: 1px solid var(--border-subtle); }
+.wizard-answer-review dt { font-weight: 650; }
+.wizard-answer-review dd { margin: 0; color: var(--text-secondary); overflow-wrap: anywhere; white-space: pre-wrap; }
+.wizard-generation-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-sm); }
+.wizard-page .question-hint { margin: 6px 0 0; color: var(--text-secondary); font-size: 13px; }
 .wizard-page .wizard-shell { display: grid; grid-template-columns: 228px minmax(0, 1fr); overflow: hidden; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--surface); }
 .wizard-page .wizard-shell:has(.wizard-actions-panel) { grid-template-columns: 200px minmax(0, 1fr) 240px; }
-.wizard-page .wizard-steps { padding: 24px; background: var(--surface-subtle); border-right: 1px solid var(--border-subtle); }
+.wizard-page .wizard-steps { padding: 20px 16px; background: var(--surface-subtle); border-right: 1px solid var(--border-subtle); }
 .wizard-page .wizard-steps h2 { margin: 0; font-size: 19px; }
-.wizard-page .wizard-steps li { min-height: 48px; font-size: 13px; }
-.wizard-page .wizard-workspace { min-width: 0; padding: 28px; }
-.wizard-page .question-card { margin: 0; border: 0; background: transparent; box-shadow: none; padding: 0; }
-.wizard-page .question-card h3 { font-size: 25px; line-height: 1.5; }
-.wizard-page .question-card textarea { min-height: 180px; line-height: 1.8; }
+.wizard-page .wizard-steps ol { margin-top: 16px; }
+.wizard-page .wizard-steps li { min-height: 40px; padding-inline: 6px; border-radius: var(--radius-sm); }
+.wizard-page .wizard-steps li.active { background: var(--surface-strong); color: var(--text); }
+.wizard-page .wizard-steps li::after { display: none; }
+.wizard-page .wizard-steps li button { white-space: nowrap; line-height: 1.45; }
+.wizard-page .wizard-steps li button:hover { color: var(--text); }
+.wizard-page .wizard-workspace { min-width: 0; padding: clamp(20px, 3vw, 40px); }
+.wizard-page .question-card { max-width: 720px; margin: 0; border: 0; background: transparent; box-shadow: none; padding: 0; }
+.wizard-page .question-card h3 { display: flex; align-items: baseline; gap: 10px; font-size: clamp(21px, 2vw, 27px); line-height: 1.35; }
+.wizard-page .question-number { flex: none; font: inherit; color: inherit; letter-spacing: inherit; }
+.wizard-page .textarea-field { margin-top: 16px; }
+.wizard-page .textarea-field > span { align-self: flex-end; font-variant-numeric: tabular-nums; }
+.wizard-page .question-card textarea { min-height: 136px; line-height: 1.7; background: var(--surface-subtle); }
+.wizard-page .question-card textarea:focus { outline: 1px solid var(--primary); outline-offset: 0; border-color: var(--primary); background: var(--surface); }
 .wizard-page .question-actions { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border-subtle); display: flex; justify-content: space-between; gap: 12px; }
 .wizard-page .wizard-actions-panel { min-width: 0; padding: 24px 20px; background: var(--surface-subtle); border-left: 1px solid var(--border-subtle); }
 @media (max-width: 1250px) { .wizard-page .wizard-shell:has(.wizard-actions-panel) { grid-template-columns: 200px minmax(0, 1fr); } .wizard-page .wizard-actions-panel { grid-column: 2; border-left: 0; border-top: 1px solid var(--border-subtle); } }

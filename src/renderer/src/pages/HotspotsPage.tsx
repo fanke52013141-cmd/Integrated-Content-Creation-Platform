@@ -1,4 +1,9 @@
+import { NumberInput } from '../components/NumberInput'
+import { PageHeader } from '../components/PageHeader'
 import { SourcePlatformIcon } from '../components/SourcePlatformIcon'
+import rank1 from '../assets/hotspot-ranks/1.png'
+import rank2 from '../assets/hotspot-ranks/2.png'
+import rank3 from '../assets/hotspot-ranks/3.png'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
@@ -10,14 +15,15 @@ import {
   EyeOff,
   FileUp,
   GripVertical,
+  Layers,
   LoaderCircle,
   Plus,
   RefreshCw,
   RotateCcw,
   Archive,
   Search,
-  Settings2,
-  Sparkles,
+  Settings,
+  Funnel,
   Trash2,
   X
 } from 'lucide-react'
@@ -44,6 +50,8 @@ import { ModalBase } from '../components/ModalBase'
 import { Select } from '../components/Select'
 
 const REFRESH_CONCURRENCY = 6
+
+const rankIcons = new Map([[1, rank1], [2, rank2], [3, rank3]])
 
 export function HotspotsPage({
   accounts,
@@ -495,19 +503,10 @@ export function HotspotsPage({
           顶部再放一条同源导航会让用户在两处找同一目的地，
           且这是全站唯一一处重复的流程条——其余页面均无。
           导航统一由侧边栏承担。 */}
-      <section className="hotspot-hero">
-        <div>
-          <h1>
-            {view === 'wall'
-              ? '热点洞察'
-              : '智能筛选'}
-          </h1>
-        </div>
+      <PageHeader title={view === 'wall' ? '热点洞察' : '智能筛选'} actions={view === 'wall' && (
         <div className="hotspot-hero-actions">
-          {view === 'wall' && (
-            <>
               <button className="button secondary" onClick={() => openFilterDialog('wall')}>
-                <Sparkles size={16} />智能筛选
+                <Funnel aria-hidden="true" size={16} />智能筛选
               </button>
               <button className="button secondary" onClick={() => setManualHotOpen(true)}>
                 <Plus size={16} />手动添加
@@ -516,7 +515,7 @@ export function HotspotsPage({
                 <FileUp size={16} />导入
               </button>
               <button className="button secondary" onClick={openSourceManager}>
-                <Settings2 size={16} />平台设置
+                <Settings size={16} aria-hidden="true" />平台设置
               </button>
               <button className="button secondary" onClick={() => setPlatformAuthOpen(true)}>
                 <KeyRound size={16} />平台授权
@@ -529,12 +528,10 @@ export function HotspotsPage({
                 <RefreshCw size={16} className={refreshingAll ? 'spin' : ''} />
                 刷新全部
               </button>
-            </>
-          )}
         </div>
-      </section>
+      )} />
 
-      <div className="hotspot-view-tabs" role="tablist" aria-label="热点视图">
+      <div className="hotspot-view-tabs workspace-tabs" role="tablist" aria-label="热点视图">
         <button role="tab" aria-selected={view === 'wall'} onClick={() => setView('wall')}>实时热榜</button>
         <button role="tab" aria-selected={view === 'filter'} onClick={() => setView('filter')}>筛选结果 {filterResult && <span>{filterResult.assessments.length}</span>}</button>
       </div>
@@ -547,7 +544,7 @@ export function HotspotsPage({
                 {visibleSources.map(source => <strong key={source.id}>{source.displayName}</strong>)}
               </div>
               <header><strong>信号源</strong></header>
-              <label className="search-field hotspot-source-search"><Search size={16} /><input name="hotspotSourceQuery" value={sourceQuery} onChange={event => setSourceQuery(event.target.value)} placeholder="查找平台…" aria-label="查找信号源" /></label>
+              <label className="search-field hotspot-source-search"><Search size={16} aria-hidden="true" /><input name="hotspotSourceQuery" value={sourceQuery} onChange={event => setSourceQuery(event.target.value)} aria-label="查找信号源" /></label>
               <div>
                 {visibleSources.filter(source => source.displayName.toLocaleLowerCase().includes(sourceQuery.trim().toLocaleLowerCase())).map((source) => {
                   const result = results[source.id]
@@ -585,9 +582,10 @@ export function HotspotsPage({
                     const key = hotItemKey(item)
                     const favorite = favorites.find(entry => hotItemKey(entry.hotItem) === key)
                     const favorited = Boolean(favorite)
+                    const rankIcon = rankIcons.get(item.rank)
                     return (
                       <li key={key}>
-                        <span className={`hot-rank rank-${item.rank}`}>{item.rank}</span>
+                        <span className="hot-rank">{rankIcon ? <img src={rankIcon} alt={String(item.rank)} /> : item.rank}</span>
                         <button className="hot-item-link" disabled={!item.url} onClick={() => void openSource(item.url)}>
                           <span>{item.title}</span>
                           {item.surging && <small className="hot-surge">飙升</small>}
@@ -640,14 +638,14 @@ export function HotspotsPage({
                 {!displayedFavorites.length && <div className="hotspot-mini-empty">{showArchived ? '暂无归档' : '暂无待处理收藏'}</div>}
               </div>
               {!showArchived && <div className="hotspot-saved-footer">
-                <button className="button secondary" disabled={!activeFavorites.length} onClick={() => openFilterDialog('favorites')}><Sparkles size={16} />智能筛选</button>
+                <button className="button secondary" disabled={!activeFavorites.length} onClick={() => openFilterDialog('favorites')}><Funnel aria-hidden="true" size={16} />智能筛选</button>
                 <button className="button primary" disabled={!activeFavorites.length} onClick={openTopicsFromFavorites}>生成选题</button>
               </div>}
             </aside>
           </section>
         </>
       ) : (
-        <section className="filter-results-workspace">
+        <section className="filter-results-workspace page-workspace">
           {filterResult ? (
             <>
               <div className="filter-results-toolbar">
@@ -732,9 +730,9 @@ export function HotspotsPage({
             </>
           ) : (
             <div className="favorite-empty">
-              <Sparkles size={30} />
+              <Funnel aria-hidden="true" size={30} />
               <h3>还没有筛选结果</h3>
-              <button className="button primary" onClick={() => openFilterDialog('wall')}>开始智能筛选</button>
+              <button className="button primary" onClick={() => openFilterDialog('wall')}><Funnel size={16} aria-hidden="true" />开始智能筛选</button>
             </div>
           )}
         </section>
@@ -789,17 +787,6 @@ export function HotspotsPage({
                 <X size={20} />
               </button>
             </header>
-            <div className="source-manager-tools">
-              <span>
-                显示 {sourceManagerOrder.length - sourceManagerHidden.size} / {sourceManagerOrder.length}
-              </span>
-              <button
-                className="button ghost compact"
-                onClick={() => setSourceManagerHidden(new Set())}
-              >
-                全部恢复显示
-              </button>
-            </div>
             <div className="source-manager-list">
               {sourceManagerOrder.map((source, index) => {
                 const visible = !sourceManagerHidden.has(source.id)
@@ -840,38 +827,50 @@ export function HotspotsPage({
                         const target = sourceManagerOrder[index + direction]
                         if (target) setSourceManagerOrder(current => moveSource(current, source.id, target.id))
                       }}
-                    ><GripVertical size={16} /></button>
+                    ><GripVertical size={16} aria-hidden="true" /></button>
                     <span className={`source-mark source-${source.id}`}><SourcePlatformIcon source={source} /></span>
                     <span className="source-manager-name">
                       <strong>{source.displayName}</strong>
                     </span>
-                    <label>
-                      <input
-                        type="checkbox"
-                        name="sourceVisible"
-                        aria-label={`显示${source.displayName}`}
-                        autoComplete="off"
-                        checked={visible}
-                        onChange={(event) => {
-                          setSourceManagerHidden((current) => {
-                            const next = new Set(current)
-                            if (event.target.checked) next.delete(source.id)
-                            else next.add(source.id)
-                            return next
-                          })
-                        }}
-                      />
-                      {visible ? '显示' : '隐藏'}
-                    </label>
+                    <input
+                      type="checkbox"
+                      name="sourceVisible"
+                      aria-label={`显示${source.displayName}`}
+                      autoComplete="off"
+                      checked={visible}
+                      onChange={(event) => {
+                        setSourceManagerHidden((current) => {
+                          const next = new Set(current)
+                          if (event.target.checked) next.delete(source.id)
+                          else next.add(source.id)
+                          return next
+                        })
+                      }}
+                    />
                   </article>
                 )
               })}
             </div>
-            <footer>
-              <button className="button secondary" onClick={() => setSourceManagerOpen(false)}>
+            <footer className="source-manager-footer">
+              <div className="source-manager-tools">
+                <output className="source-manager-count" aria-label="已显示的平台数 / 平台总数">
+                  <Layers size={16} aria-hidden="true" />
+                  {sourceManagerOrder.length - sourceManagerHidden.size} / {sourceManagerOrder.length}
+                </output>
+                <button
+                  type="button"
+                  className="button secondary compact"
+                  disabled={!sourceManagerHidden.size}
+                  onClick={() => setSourceManagerHidden(new Set())}
+                >
+                  <RotateCcw size={14} aria-hidden="true" />
+                  全部恢复
+                </button>
+              </div>
+              <button className="button secondary compact" onClick={() => setSourceManagerOpen(false)}>
                 取消
               </button>
-              <button className="button primary" onClick={() => void saveSourceManager()}>
+              <button className="button primary compact" onClick={() => void saveSourceManager()}>
                 保存设置
               </button>
             </footer>
@@ -918,8 +917,7 @@ export function HotspotsPage({
               </label>
               <label className="field">
                 <span>每个平台取前 N 名</span>
-                <input
-                  type="number"
+                <NumberInput
                   inputMode="numeric"
                   name="filterTopN"
                   autoComplete="off"
@@ -1002,7 +1000,7 @@ export function HotspotsPage({
                 disabled={filtering || !filterCandidates.length || filterCandidates.length > 200}
                 onClick={() => void runFilter()}
               >
-                {filtering ? <LoaderCircle size={16} className="spin" /> : <Sparkles size={16} />}
+                {filtering ? <LoaderCircle size={16} className="spin" /> : <Funnel aria-hidden="true" size={16} />}
                 {filtering ? '正在筛选' : '开始筛选'}
               </button>
             </footer>

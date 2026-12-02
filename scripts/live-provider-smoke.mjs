@@ -84,7 +84,7 @@ try {
   }
   await configuredModelOptions.first().click()
   await window.getByRole('button', { name: '生成账号定位' }).click()
-  await window.locator('.wizard-actions-panel').waitFor({ timeout: 240_000 })
+  await window.locator('.wizard-workspace .generated-fields').waitFor({ timeout: 240_000 })
 
   const generatedFields = window.locator('.generated-field')
   const fieldCount = await generatedFields.count()

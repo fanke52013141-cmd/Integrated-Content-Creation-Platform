@@ -253,7 +253,6 @@ function AppShell(): React.JSX.Element {
             {route === 'accounts' && (
             <AccountPage
               accounts={data.accounts}
-              providers={data.providers}
               onRefresh={refresh}
               onNavigate={navigate}
               showToast={showToast}

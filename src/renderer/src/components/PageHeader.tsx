@@ -18,16 +18,18 @@ interface PageHeaderProps {
   title: string
   /** 中文副标题，替代原来的英文眉题 */
   description?: string
+  leading?: ReactNode
   actions?: ReactNode
   onNavigate?(route: RouteId, params?: Record<string, string>): void
 }
 
-export function PageHeader({ route, showPipeline = false, title, actions, onNavigate }: PageHeaderProps): React.JSX.Element {
+export function PageHeader({ route, showPipeline = false, title, leading, actions, onNavigate }: PageHeaderProps): React.JSX.Element {
   return (
     <>
       {showPipeline && route && onNavigate && <PipelineSteps current={route} onNavigate={onNavigate} />}
       <section className="page-intro">
         <div>
+          {leading}
           <h1>{title}</h1>
         </div>
         {actions && <div className="page-intro-actions">{actions}</div>}

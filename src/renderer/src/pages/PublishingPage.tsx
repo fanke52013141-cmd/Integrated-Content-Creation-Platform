@@ -1,3 +1,4 @@
+import { NumberInput } from '../components/NumberInput'
 import { LocalImageImport } from '../components/LocalImageImport'
 import { useEffect, useState } from 'react'
 import { CheckCircle2, ClipboardList, CloudUpload, ExternalLink, FileUp, Images, KeyRound, Lightbulb, LoaderCircle, RotateCcw, Save, ScanSearch, Send, Sparkles, TestTube2, UploadCloud } from 'lucide-react'
@@ -99,7 +100,6 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
   const currentPublications = publications.filter(item => item.articleId === article?.id && item.layoutId === layoutId && Boolean(channel?.appId) && item.snapshot?.appId === channel?.appId)
   const hasDraftInWechat = currentPublications.some(item => item.status === 'draft' || item.status === 'published')
   const hasPublishedLink = currentPublications.some(item => item.status === 'published' && Boolean(item.publishedUrl))
-  const deliveryBlocked = Boolean(currentPublications.some(item => item.status === 'unknown'))
   const currentStep = !channelReady ? 'channel' : !selectedLayout || !check?.ready ? 'prepare' : !hasDraftInWechat ? 'push' : !hasPublishedLink ? 'publish' : 'done'
   const input = { articleId: article?.id ?? '', layoutId, appId: channel?.appId, coverAssetId: selectedCover?.id, thumbMediaId: selectedCover ? undefined : form.thumbMediaId.trim() || undefined,
     author: form.author.trim() || undefined, digest: form.digest.trim() || undefined, contentSourceUrl: form.contentSourceUrl.trim() || undefined }
@@ -218,23 +218,24 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
       description="核对当前作品，推送公众号草稿箱，再记录正式发布链接"
       actions={article && selectedLayout ? <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入交付信息</button> : undefined}
     />
-    <nav className="publish-journey" aria-label="公众号交付步骤">
-      <button type="button" className={`publish-journey-step ${currentStep === 'channel' ? 'current' : ''} ${channelReady ? 'complete' : ''}`} onClick={() => focusPublishStep('publish-channel')}>
-        <span className="publish-journey-number">1</span><span><strong>连接公众号</strong><small>{channelReady ? '已验证，可推送' : '填写凭证并验证'}</small></span>
-      </button>
-      <button type="button" className={`publish-journey-step ${currentStep === 'prepare' ? 'current' : ''} ${selectedLayout && check?.ready ? 'complete' : ''}`} onClick={() => focusPublishStep('publish-preflight')}>
-        <span className="publish-journey-number">2</span><span><strong>准备交付</strong><small>{selectedLayout && check?.ready ? '内容检查通过' : checking ? '正在检查内容' : '选择排版稿并完成检查'}</small></span>
-      </button>
-      <button type="button" className={`publish-journey-step ${currentStep === 'push' ? 'current' : ''} ${hasDraftInWechat ? 'complete' : ''}`} onClick={() => focusPublishStep('publish-preflight')}>
-        <span className="publish-journey-number">3</span><span><strong>推送草稿箱</strong><small>{deliveryBlocked ? '结果待确认，请先核对' : hasDraftInWechat ? '草稿已送达公众号' : '检查通过后再推送'}</small></span>
-      </button>
-      <button type="button" className={`publish-journey-step ${currentStep === 'publish' ? 'current' : ''} ${hasPublishedLink ? 'complete' : ''}`} onClick={() => focusPublishStep('publication-log')}>
-        <span className="publish-journey-number">4</span><span><strong>后台发布并回填链接</strong><small>{hasPublishedLink ? '已记录正式发布链接' : '请在公众号后台确认后完成'}</small></span>
-      </button>
-    </nav>
     {selectionError && <p className="inline-alert" role="alert">{selectionError}</p>}
     <SavedVersionGate article={article} onSaved={refresh} onNavigate={onNavigate} />
-    <div className="publication-workspace"><div className="publication-main-column">
+    <div className="page-workspace numbered-workflow">
+    <nav className="publish-journey workflow-rail" aria-label="公众号交付步骤">
+      <button type="button" aria-current={currentStep === 'channel' ? 'step' : undefined} className={`publish-journey-step ${currentStep === 'channel' ? 'current' : ''} ${channelReady ? 'complete' : ''}`} onClick={() => focusPublishStep('publish-channel')}>
+        <span className="publish-journey-number">1</span><strong>连接公众号</strong>
+      </button>
+      <button type="button" aria-current={currentStep === 'prepare' ? 'step' : undefined} className={`publish-journey-step ${currentStep === 'prepare' ? 'current' : ''} ${selectedLayout && check?.ready ? 'complete' : ''}`} onClick={() => focusPublishStep('publish-preflight')}>
+        <span className="publish-journey-number">2</span><strong>准备交付</strong>
+      </button>
+      <button type="button" aria-current={currentStep === 'push' ? 'step' : undefined} className={`publish-journey-step ${currentStep === 'push' ? 'current' : ''} ${hasDraftInWechat ? 'complete' : ''}`} onClick={() => focusPublishStep('publish-preflight')}>
+        <span className="publish-journey-number">3</span><strong>推送草稿箱</strong>
+      </button>
+      <button type="button" aria-current={currentStep === 'publish' ? 'step' : undefined} className={`publish-journey-step ${currentStep === 'publish' ? 'current' : ''} ${hasPublishedLink ? 'complete' : ''}`} onClick={() => focusPublishStep('publication-log')}>
+        <span className="publish-journey-number">4</span><strong>发布与回填</strong>
+      </button>
+    </nav>
+    <div className="publication-workspace workflow-content"><div className="publication-main-column">
     <section id="publish-preflight" className="publish-draft">
       <header className="publish-section-head"><div><h3><CloudUpload size={16} />交付预览 <SourceBadge source={form.importSource} /></h3></div></header>
       <div className="publish-draft-grid">
@@ -291,6 +292,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
           <button className="button primary" disabled={busy || !appId.trim()} title={!appId.trim() ? '填写 AppID 后可保存' : undefined} onClick={() => void save()}><Save size={16} />{enabled ? '验证并保存' : '保存并停用'}</button></footer>
       </>}
     </section>
+    </div>
     </div>
     <ImportDialog
       open={importOpen}
@@ -365,7 +367,7 @@ function PublicationRow({ item, url, canRemember, onUrl, onPublished, onRetry, o
         <label className="field"><span>目标</span><input name="retroGoal" autoComplete="off" value={retro.goal} maxLength={2000} onChange={(event) => setRetro((current) => ({ ...current, goal: event.target.value }))} placeholder="这篇发出去想达成什么？" /></label>
         <label className="field"><span>结果</span><input name="retroResult" autoComplete="off" value={retro.result} maxLength={2000} onChange={(event) => setRetro((current) => ({ ...current, result: event.target.value }))} placeholder="阅读、涨粉或转化，写下真实数字" /></label>
         <label className="field"><span>经验</span><textarea name="retroLesson" rows={2} value={retro.lesson} maxLength={2000} onChange={(event) => setRetro((current) => ({ ...current, lesson: event.target.value }))} placeholder="下次要保留或改掉什么？" /></label>
-        <div className="publish-draft-grid">{([['reads', '阅读次数'], ['shares', '分享次数'], ['followers', '新增关注'], ['conversions', '转化次数']] as const).map(([key, label]) => <label className="field" key={key}><span>{label}（选填）</span><input type="number" min="0" step="1" max="1000000000000" value={retro.metrics[key] ?? ''} onChange={event => setRetro(current => ({ ...current, metrics: { ...current.metrics, [key]: event.target.value === '' ? undefined : Number(event.target.value) } }))} /></label>)}<label className="field"><span>统计截止日期</span><input type="date" value={retro.metrics.cutoff ?? ''} onChange={event => setRetro(current => ({ ...current, metrics: { ...current.metrics, cutoff: event.target.value || undefined } }))} /></label></div>
+        <div className="publish-draft-grid">{([['reads', '阅读次数'], ['shares', '分享次数'], ['followers', '新增关注'], ['conversions', '转化次数']] as const).map(([key, label]) => <label className="field" key={key}><span>{label}（选填）</span><NumberInput min="0" step="1" max="1000000000000" value={retro.metrics[key] ?? ''} onChange={event => setRetro(current => ({ ...current, metrics: { ...current.metrics, [key]: event.target.value === '' ? undefined : Number(event.target.value) } }))} /></label>)}<label className="field"><span>统计截止日期</span><input type="date" value={retro.metrics.cutoff ?? ''} onChange={event => setRetro(current => ({ ...current, metrics: { ...current.metrics, cutoff: event.target.value || undefined } }))} /></label></div>
         <footer>
           <button
             className="button secondary compact"

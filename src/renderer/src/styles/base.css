@@ -51,15 +51,8 @@ a:hover { text-decoration: underline; }
 
 ::selection { background: var(--primary-weak); color: var(--text); }
 
-*::-webkit-scrollbar { width: 10px; height: 10px; }
-*::-webkit-scrollbar-thumb {
-  background: var(--slate-300);
-  border-radius: var(--radius-full);
-  border: 3px solid transparent;
-  background-clip: content-box;
-}
-*::-webkit-scrollbar-thumb:hover { background-color: var(--slate-400); background-clip: content-box; }
-*::-webkit-scrollbar-track { background: transparent; }
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
 
 :focus-visible {
   outline: 2px solid var(--primary);
@@ -139,22 +132,32 @@ input[type='radio']:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 8px 16px;
-  border-radius: var(--radius-md);
+  gap: var(--control-icon-gap);
+  padding: 7px 14px;
+  border-radius: var(--control-radius);
   border: 1px solid transparent;
   font-size: 13px;
+  line-height: 18px;
   font-weight: 500;
-  min-height: 36px;
-  white-space: nowrap;
+  min-block-size: var(--control-height);
+  min-inline-size: min(var(--action-min-width), 100%);
+  max-inline-size: min(var(--action-max-width), 100%);
+  text-align: center;
+  overflow-wrap: anywhere;
   transition: background var(--transition-fast), border-color var(--transition-fast),
     color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
+}
+.button > svg.lucide {
+  inline-size: var(--control-icon-size);
+  block-size: var(--control-icon-size);
+  flex: 0 0 var(--control-icon-size);
 }
 .button:active:not(:disabled) { transform: scale(0.98); }
 .button:disabled { opacity: 0.45; }
 
-/* 主按钮走墨色，蓝色保留给链接与选中态。 */
+/* 石墨主操作与浅灰选中态组成中性层级。 */
 .button.primary {
+  font-weight: 650;
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
   box-shadow: none;
@@ -175,6 +178,13 @@ input[type='radio']:disabled {
 }
 .button.secondary:hover:not(:disabled) { border-color: var(--border-strong); background: var(--surface-muted); }
 
+.button.page-back-button {
+  gap: 8px;
+  padding-inline: 12px;
+  font-weight: 600;
+}
+.page-back-button svg { flex: 0 0 auto; }
+
 .button.ghost {
   background: transparent;
   color: var(--text-secondary);
@@ -188,20 +198,32 @@ input[type='radio']:disabled {
 }
 .button.danger:hover:not(:disabled) { background: var(--red-100); }
 
-.button.compact { padding: 5px 12px; font-size: 12.5px; border-radius: var(--radius-sm); }
-.button.tiny { padding: 3px 9px; font-size: 12px; border-radius: var(--radius-sm); gap: 4px; }
-.button.large { padding: 11px 22px; font-size: 14px; border-radius: var(--radius-lg); }
-.button.full { width: 100%; }
+.button:is(.compact, .tiny) {
+  min-block-size: var(--control-height-compact);
+  min-inline-size: 0;
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+.button.large {
+  min-block-size: var(--control-height-large);
+  padding: 10px 18px;
+  font-size: 14px;
+}
+.button.full { width: 100%; max-inline-size: 100%; }
 
 .icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-sm);
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  inline-size: var(--control-height-compact);
+  block-size: var(--control-height-compact);
+  border-radius: var(--control-radius);
   color: var(--text-tertiary);
   transition: background var(--transition-fast), color var(--transition-fast);
+}
+.icon-button > svg.lucide {
+  inline-size: var(--control-icon-size);
+  block-size: var(--control-icon-size);
 }
 .icon-button:hover:not(:disabled) { background: var(--surface-muted); color: var(--text); }
 .icon-button:disabled { opacity: 0.4; }
@@ -282,6 +304,48 @@ input[type='radio']:disabled {
 
 .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-md); }
 .form-grid .full { grid-column: 1 / -1; }
+
+
+.number-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, 26px);
+  align-items: stretch;
+  min-width: 0;
+  min-height: 34px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-solid);
+}
+.number-input:focus-within { border-color: var(--border-strong); }
+.number-input[data-disabled] { opacity: 0.65; }
+.number-input input[type="number"] {
+  appearance: textfield;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.number-input input::-webkit-inner-spin-button,
+.number-input input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.number-input input:focus-visible,
+.number-input button:focus-visible { box-shadow: none; outline-offset: -2px; }
+.number-input button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-inline-start: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+}
+.number-input button:last-child { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+.number-input button:hover:not(:disabled) { background: var(--surface-muted); color: var(--text); }
+.number-input button:disabled { opacity: 0.4; }
 
 .search-field {
   display: flex;
@@ -435,10 +499,10 @@ input[type="checkbox"], input[type="radio"] {
   flex-wrap: wrap;
 }
 /* 标题与说明同排：说明不再独立占一行，页面头部只占一行高度 */
-.page-intro > div:first-child { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; flex: 1; }
-.page-intro h1 { font-size: 20px; font-family: var(--font-display); font-weight: 650; letter-spacing: -0.035em; line-height: 1.3; margin: 0; }
+.page-intro > div:first-child { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; flex: 1 0 max-content; }
+.page > .page-intro h1 { font-size: 24px; font-family: var(--font-display); font-weight: 750; letter-spacing: -0.035em; line-height: 1.3; margin: 0; }
 .page-intro .micro-copy { margin: 0; }
-.page-intro-actions { display: inline-flex; align-items: center; gap: var(--space-sm); flex-shrink: 0; }
+.page-intro-actions { display: inline-flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; min-width: 0; max-width: 100%; }
 
 /* 分区标题：尾随弹性横线（编辑排版手法） */
 .section-title {
@@ -471,7 +535,7 @@ input[type="checkbox"], input[type="radio"] {
 
 .list-toolbar { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
 
-/* ── 6. 分段选择器（统一 tabs） ── */
+/* ── 6. 同一字段的少量互斥选项 ── */
 .segmented {
   display: inline-flex;
   flex-wrap: wrap;            /* 容器放不下时换行，避免按钮内文字竖排 */
@@ -507,9 +571,7 @@ input[type="checkbox"], input[type="radio"] {
   background: var(--surface);
   border: 1px solid var(--border-subtle);
   overflow-x: auto;
-  scrollbar-width: none;
 }
-.pipeline-steps::-webkit-scrollbar { display: none; }
 .pipeline-step {
   display: inline-flex;
   align-items: center;
@@ -951,42 +1013,6 @@ input[type="checkbox"], input[type="radio"] {
  * 逐页度量见 docs/UI-重构交付说明-2026-10-18.md。
  * ───────────────────────────────────────────────────────────── */
 
-.button {
-  min-height: 36px;
-  padding: 7px 14px;
-  border-radius: 8px;
-  font-size: 13px;
-}
-
-.button.compact {
-  min-height: 32px;
-  padding: 4px 12px;
-  border-radius: 8px;
-  font-size: 12.5px;
-}
-
-.button.tiny {
-  min-height: 32px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  gap: 6px;
-}
-
-.button.large {
-  min-height: 44px;
-  padding: 10px 20px;
-  border-radius: 12px;
-  font-size: 14px;
-}
-
-/* 图标按钮：28 → 32，命中区达到 32×32 */
-.icon-button {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-}
-
 /* 文字按钮：可点高度 32 */
 .text-button {
   min-height: 32px;
@@ -1002,15 +1028,15 @@ input[type="checkbox"], input[type="radio"] {
 
 /* 分段控件：外框保持 36，内钮从 30 提到 32（内边距 3→2，36 = 32 + 2×2） */
 .segmented {
-  min-height: 36px;
+  min-height: var(--control-height);
   padding: 2px;
-  border-radius: 8px;
+  border-radius: var(--control-radius);
 }
 
 .segmented button {
-  min-height: 32px;
+  min-height: var(--control-height-compact);
   padding: 4px 12px;
-  border-radius: 8px;
+  border-radius: calc(var(--control-radius) - 2px);
 }
 
 /* 页签：从 37 收敛到 36（保留下划线语义） */

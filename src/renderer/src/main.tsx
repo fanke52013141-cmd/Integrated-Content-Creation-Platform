@@ -25,6 +25,7 @@ import './styles/materials.css'
 import './styles/providers.css'
 import './styles/dialogs.css'
 import './styles/polish.css'
+import './styles/workspace.css'
 
 // Inject demo bridge when not running inside Electron (browser preview only)
 ensureMockBridge()

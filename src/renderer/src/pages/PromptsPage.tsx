@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Braces, Download, FileUp, History, RotateCcw, Save } from 'lucide-react'
 import type { PromptDefSummary, PromptVersionInfo, ProviderSummary } from '../../../shared/contracts'
 import { Select } from '../components/Select'
@@ -26,6 +26,7 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
   const [importOpen, setImportOpen] = useState(false)
   const [providers, setProviders] = useState<ProviderSummary[]>([])
   const [bindingTarget, setBindingTarget] = useState('')
+  const versionRequest = useRef(0)
   const models = availableModels(providers)
 
   const selected = useMemo(() => defs.find((d) => d.key === selectedKey), [defs, selectedKey])
@@ -45,9 +46,13 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
     setDraft(d?.activeContent ?? '')
     setBindingTarget(d?.modelBinding ? encodeModelTarget(d.modelBinding.providerId, d.modelBinding.modelId) : '')
     setNote('')
+    const request = ++versionRequest.current
+    setVersions([])
     try {
-      setVersions(await window.moliu.prompts.listVersions(key))
+      const next = await window.moliu.prompts.listVersions(key)
+      if (request === versionRequest.current) setVersions(next)
     } catch (error) {
+      if (request !== versionRequest.current) return
       showToast({ type: 'error', message: errorMessage(error) })
       setVersions([])
     }
@@ -141,7 +146,7 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
         </div>
       </section>
 
-      <div className="provider-layout">
+      <div className="provider-layout page-workspace">
         <div className="provider-list-column">
           <div className="prompt-list" role="tablist" aria-label="提示词列表">
             {defs.map((d) => (
@@ -183,7 +188,7 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
 
               <div className="prompt-edit-workspace">
               <div className="prompt-main">
-              <label className="field"><span>模型</span><Select ariaLabel="提示词默认模型" value={bindingTarget} onChange={setBindingTarget} options={[{ value: '', label: '沿用生成页面的模型' }, ...models.map(({provider, model}) => ({value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName})), ...(bindingTarget && !models.some(({provider, model}) => encodeModelTarget(provider.id, model.modelId) === bindingTarget) ? [{value: bindingTarget, label: '绑定的模型已不可用，请重新选择'}] : [])]} /></label>
+              <label className="field"><span>模型</span><Select ariaLabel="提示词默认模型" value={bindingTarget} onChange={setBindingTarget} options={[{ value: '', label: selected.key === 'account.generate' ? '使用默认文本模型' : '沿用生成页面的模型' }, ...models.map(({provider, model}) => ({value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName})), ...(bindingTarget && !models.some(({provider, model}) => encodeModelTarget(provider.id, model.modelId) === bindingTarget) ? [{value: bindingTarget, label: '绑定的模型已不可用，请重新选择'}] : [])]} /></label>
               <label className="field prompt-textarea">
                 <span>生成要求</span>
                 <textarea

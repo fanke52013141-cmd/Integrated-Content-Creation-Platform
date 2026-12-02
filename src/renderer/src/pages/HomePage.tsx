@@ -84,7 +84,7 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
     <div className="page home-page">
       <PageHeader title="创作台" actions={<button className="button primary" onClick={() => onNavigate('topics')}><PenLine size={16} />开始创作</button>} />
 
-      <div className="home-studio-grid">
+      <div className="home-studio-grid page-workspace">
         <div className="home-studio-main">
           {articleError && <div className="inline-alert" role="alert"><AlertTriangle size={16} /> 作品未能读取：{articleError}<button className="text-button" onClick={() => void load()}>重试</button></div>}
 
@@ -102,7 +102,7 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
                   <li key={article.id}>
                     <button className="home-recent-item" onClick={() => onNavigate('articles', { articleId: article.id })}>
                       <strong>{article.title}</strong>
-                      <small>{article.status === 'locked' ? '已锁定' : '草稿'} · 第 {article.versionCount} 版{article.hasWorkDraft ? ' · 有本地修改' : ''}{article.layoutStale ? ' · 排版需检查' : ''}{article.publicationStatus ? ` · ${article.publicationStatus === 'published' ? '已发布' : article.publicationStatus === 'draft' ? '已推送草稿箱' : '交付待处理'}` : ''} · {formatDate(article.updatedAt)}</small>
+                      <small>{accounts.find(account => account.id === article.accountId)?.name ?? '未绑定账号'} · 更新于 {formatDate(article.updatedAt)}</small>
                     </button>
                   </li>
                 ))}
@@ -113,7 +113,7 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
 
         <aside className="home-studio-aside" aria-label="创作辅助">
           <section className="home-pending">
-            <header><h3><Clock3 size={16} />需要处理</h3>{stuckTasks.length > 0 && <button className="text-button" onClick={onShowTasks}>任务中心</button>}</header>
+            <header><h3><Clock3 size={16} />需要处理</h3>{stuckTasks.length > 0 && <button className="text-button" onClick={onShowTasks}>查看生成任务</button>}</header>
             <ul className="home-pending-list">
               {loading ? <li className="micro-copy">正在读取待处理事项…</li> : <>
                 {!taskError && !draftError && !articleError && stuckTasks.length === 0 && unlockedDrafts === 0 && pendingDrafts === 0 && (
@@ -132,7 +132,7 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
               <div className="home-resume-card">
                 <div className="home-resume-main">
                   <strong>{resume.title}</strong>
-                  <small>{accounts.find((account) => account.id === (work?.accountId ?? resume.accountId))?.name ?? '未绑定账号'} · 第 {resume.versionCount} 版 · {resume.status === 'locked' ? '已锁定' : '草稿'} · 更新于 {formatDate(resume.updatedAt)}</small>
+                  <small>{accounts.find((account) => account.id === (work?.accountId ?? resume.accountId))?.name ?? '未绑定账号'} · 更新于 {formatDate(resume.updatedAt)}</small>
                 </div>
                 <div className="home-resume-actions">
                   <button className="button primary" onClick={() => onNavigate('articles', { articleId: resume.id })}><PenLine size={16} />继续写作</button>

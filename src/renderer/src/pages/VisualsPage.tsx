@@ -317,16 +317,20 @@ export function VisualsPage({ providers, onNavigate, focusArticleId, showToast }
       route="visuals"
       onNavigate={onNavigate}
       title="智能配图"
-      description="可直接导入自己的封面与正文图，也可选用 AI 生成配图方案"
-      actions={articleId && <div className="page-intro-actions">
+      actions={<>
+        <div className="segmented" role="group" aria-label="配图模式">
+          <button className={studioMode ? 'active' : ''} aria-pressed={studioMode} onClick={() => setStudioMode(true)} title="按内容方案、风格、选图和应用文章分步处理">分步配图</button>
+          <button className={!studioMode ? 'active' : ''} aria-pressed={!studioMode} onClick={() => setStudioMode(false)} title="查看和继续编辑旧流程创建的配图方案与图片">旧版方案与图片</button>
+        </div>
+        {articleId && <>
         <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入方案</button>
         <button className="button secondary" onClick={() => onNavigate('layouts', { articleId })}><LayoutTemplate size={16} />去排版</button>
-      </div>}
+        </>}
+      </>}
     />
     {selectionError && <p className="inline-alert" role="alert">{selectionError}</p>}
     <SavedVersionGate article={selected} onSaved={refresh} onNavigate={onNavigate} />
 
-    <div className="studio-actions" style={{marginBottom:20}}><button className={studioMode ? 'button primary' : 'button secondary'} onClick={() => setStudioMode(true)}>内容配图工作台</button><button className={!studioMode ? 'button primary' : 'button secondary'} onClick={() => setStudioMode(false)}>原有方案与图片</button></div>
     {studioMode ? <VisualStudio article={selected ?? null} articleId={articleId} importedPlanId={importedPlanId} onArticleChange={setArticleId} providers={providers} onApplied={refresh} /> : !articles.length ? (
       <EmptyState
         icon={ImageIcon}
@@ -336,7 +340,7 @@ export function VisualsPage({ providers, onNavigate, focusArticleId, showToast }
         onAction={() => onNavigate('articles')}
       />
     ) : (
-      <div className="visual-studio">
+      <div className="visual-studio page-workspace">
         <section className="visual-composer">
           <button className="button secondary" disabled={!articleId} onClick={() => void (async () => {
             await window.moliu.visuals.createManualPack(articleId)

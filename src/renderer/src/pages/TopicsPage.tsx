@@ -4,9 +4,7 @@ import {
   BookmarkCheck,
   ChevronDown,
   ChevronUp,
-  FilePenLine,
   FileUp,
-  Flame,
   FolderHeart,
   LibraryBig,
   Link2,
@@ -294,16 +292,29 @@ export function TopicsPage({
         route="topics"
         onNavigate={onNavigate}
         title="选题生成"
-        description="根据主题与热点生成选题，可选使用已锁定的账号定位"
         actions={<div className="page-intro-actions">
-          <button className="button secondary" onClick={() => setManualOpen(true)}><Plus size={16} />手动新建</button>
+          <button className="button secondary" onClick={() => onNavigate('hotspots')}>从热点找选题</button>
+          <button className="button secondary" onClick={() => setManualOpen(true)}>手动新建</button>
           <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button>
           <ExportMenu disabled={exporting || !topics.length} onExport={(format) => void exportAll(format)} />
-          <button className="button ghost compact" onClick={() => setSchemaOpen(true)}><FilePenLine size={16} />配置选题字段</button>
+          <button className="button ghost compact" onClick={() => setSchemaOpen(true)}>配置选题字段</button>
+          {stream.active ? (
+            <button className="button danger" onClick={stream.cancel}><X size={16} />取消生成</button>
+          ) : (
+            <button
+              className="button primary"
+              disabled={stream.active || !models.length}
+              onClick={() => void generate()}
+              title={stream.active ? '正在生成中，请等本批结束' : !models.length ? MISSING_MODEL_MESSAGE : undefined}
+            >
+              <Sparkles size={16} />
+              {`生成 ${plannedOutputs} 条选题`}
+            </button>
+          )}
         </div>}
       />
 
-      <div className="topic-studio">
+      <div className="topic-studio page-workspace page-workspace-scroll">
       <section className="topic-composer">
         <div className="topic-composer-head">
           <div>
@@ -410,22 +421,9 @@ export function TopicsPage({
                 </div>
               </aside>
             </div>
-            <footer className="topic-compose-footer">
-              {selectedFavorites.length > 0 && <details><summary>核对热点来源（缓存快照）</summary>{selectedFavorites.map(favorite => <p key={favorite.id}>{favorite.hotItem.title} · {favorite.hotItem.sourceTitle} · {favorite.hotItem.updateTime || favorite.createdAt}<br />{favorite.hotItem.url}<br />{favorite.hotItem.desc || '无摘要，请核对来源后使用'}</p>)}</details>}
-              {stream.active ? (
-                <button className="button danger" onClick={stream.cancel}><X size={16} />取消生成</button>
-              ) : (
-                <button
-                  className="button primary"
-                  disabled={stream.active || !models.length}
-                  onClick={() => void generate()}
-                  title={stream.active ? '正在生成中，请等本批结束' : !models.length ? MISSING_MODEL_MESSAGE : undefined}
-                >
-                  <Sparkles size={16} />
-                  {`生成 ${plannedOutputs} 条选题`}
-                </button>
-              )}
-            </footer>
+            {selectedFavorites.length > 0 && <footer className="topic-compose-footer">
+              <details><summary>核对热点来源（缓存快照）</summary>{selectedFavorites.map(favorite => <p key={favorite.id}>{favorite.hotItem.title} · {favorite.hotItem.sourceTitle} · {favorite.hotItem.updateTime || favorite.createdAt}<br />{favorite.hotItem.url}<br />{favorite.hotItem.desc || '无摘要，请核对来源后使用'}</p>)}</details>
+            </footer>}
           </>
       </section>
 
@@ -445,12 +443,12 @@ export function TopicsPage({
 
       <section className="topic-wall">
         <header className="topic-wall-head">
-          <div className="topic-tabs">
+          <div className="topic-tabs workspace-tabs">
             <button className={view === 'drafts' ? 'active' : ''} onClick={() => setView('drafts')}>
-              <FilePenLine size={16} />选题草稿 <small>{topics.filter((topic) => !topic.isInLibrary).length}</small>
+              选题草稿 <small>{topics.filter((topic) => !topic.isInLibrary).length}</small>
             </button>
             <button className={view === 'library' ? 'active' : ''} onClick={() => setView('library')}>
-              <LibraryBig size={16} />我的选题库 <small>{topics.filter((topic) => topic.isInLibrary).length}</small>
+              我的选题库 <small>{topics.filter((topic) => topic.isInLibrary).length}</small>
             </button>
           </div>
           <div className="topic-wall-tools">
@@ -517,13 +515,6 @@ export function TopicsPage({
                   ? '把草稿加入选题库后，热点刷新时才会拿它做定向筛选。'
                   : ''}
             </p>
-            {!listQuery && view === 'drafts' && (
-              <div className="article-empty-actions">
-                <button className="button secondary" onClick={() => onNavigate('hotspots')}><Flame size={16} />从热点找选题</button>
-                <button className="button secondary" onClick={() => setManualOpen(true)}><Plus size={16} />手动新建</button>
-                <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button>
-              </div>
-            )}
           </div>
         )}
       </section>

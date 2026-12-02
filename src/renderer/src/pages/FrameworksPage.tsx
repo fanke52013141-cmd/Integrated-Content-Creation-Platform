@@ -1,7 +1,7 @@
 import { MaterialContextPreview } from '../components/MaterialContextPreview'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AlertTriangle, Check, ChevronDown, ChevronUp, FilePenLine, FileUp, Layers3, LoaderCircle,
+  AlertTriangle, Check, ChevronDown, ChevronUp, FilePenLine, FileUp, LoaderCircle,
   Lock, LockOpen, Pencil, PenLine, Plus, Save, Sparkles, Trash2, WandSparkles, X
 } from 'lucide-react'
 import type {
@@ -195,16 +195,15 @@ export function FrameworksPage({
       route="frameworks"
       onNavigate={onNavigate}
       title="内容框架"
-      description="把选题拆成结构化章节，锁定后作为写作基线"
       actions={<div className="page-intro-actions">
-        <button className="button secondary" onClick={() => setManualCreating(true)}><Plus size={16} />手动新建</button>
+        <button className="button secondary" onClick={() => setManualCreating(true)}>手动新建</button>
         <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button>
         <ExportMenu disabled={exporting || !frameworks.length} onExport={(format) => void exportAll(format)} />
-        <button className="button ghost compact" onClick={() => setTemplateEditor(selectedTemplate ?? 'new')}><Layers3 size={16} />编辑模板</button>
+        <button className="button ghost compact" onClick={() => setTemplateEditor(selectedTemplate ?? 'new')}>编辑模板</button>
       </div>}
     />
 
-    <div className="framework-studio-layout">
+    <div className="framework-studio-layout page-workspace">
     <section className="framework-composer">
       <header><div><h3>生成设置</h3></div><span>{selectedTemplate ? `${selectedTemplate.sections.length}\u00A0个章节` : '选择模板'}</span></header>
       <div className="framework-compose-grid">

@@ -529,7 +529,7 @@
 
 .generated-field {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) 30px;
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 9px;
   padding: 11px;
@@ -557,18 +557,20 @@
   line-height: 1.65;
 }
 
-.generated-field textarea:not(:read-only):focus-visible {
-  border-bottom-color: color-mix(in srgb, var(--primary) 50%, transparent);
-  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--primary) 50%, transparent);
-  outline: none;
+.generated-field textarea:not(:read-only),
+.generated-field .field-name-input {
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+}
+.generated-field :is(textarea, .field-name-input):not(:read-only):focus {
+  border-color: var(--primary);
+  box-shadow: var(--control-focus-ring);
 }
 
 .generated-field textarea:read-only {
   resize: none;
-}
-
-.generated-field:hover .field-remove {
-  opacity: 1;
 }
 
 .editor-heading {
@@ -733,35 +735,22 @@
   padding: var(--space-xs) 0;
   overflow-y: auto;
   list-style: none;
-  scrollbar-width: thin;
 }
 
 .hot-item-list li:last-child {
   border-bottom: 0;
 }
 
-/* 排名徽标（2026-10-06 改）
-   旧方案 rank-1 红 / rank-2 橙 / rank-3 紫——把语义色当装饰用，
-   界面里多出三种彩色，与「语义色仅表达状态」的纪律冲突。
-   现改为单色相：前三名用主色浅底 + 主色文字表达"靠前"，
-   同为蓝色相内深浅差异，不引入新色相。 */
 .hot-rank {
   align-self: center;
   min-width: 22px;
   padding: 2px 0;
-  border-radius: var(--radius-sm);
   color: var(--text-tertiary);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.hot-rank.rank-1,
-.hot-rank.rank-2,
-.hot-rank.rank-3 {
-  color: #1e40af;
-  background: var(--primary-weak);
-  font-weight: 600;
-}
+.hot-rank img { display: block; width: 20px; height: 20px; margin-inline: auto; object-fit: contain; }
 
 .hot-item-link > span {
   display: -webkit-box;
@@ -874,8 +863,8 @@
   border-bottom: 1px solid var(--border-subtle);
   transition: background var(--transition-fast);
 }
-/* 行 hover 给一个极浅的底，帮助眼睛横向追踪同一行 */
-.hot-item-list li:hover { background: var(--surface-subtle); }
+.hot-item-list li:hover,
+.hot-item-list li:focus-within { background: var(--surface-subtle); }
 
 /* button 默认居中，榜单标题必须左对齐 */
 .hot-item-list .hot-item-link { text-align: left; }
@@ -918,13 +907,11 @@
   opacity: 0;
 }
 
-.hot-item-list li:hover .hot-favorite-button,
 .hot-favorite-button:focus-visible,
 .hot-favorite-button:hover:not(:disabled),
 .hot-favorite-button.active {
-  opacity: 1;
   color: var(--primary);
-  background: var(--primary-weak);
+  background: transparent;
 }
 
 .favorite-workspace {
@@ -1399,17 +1386,6 @@
   font-size: 11px;
 }
 
-.source-manager-tools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 18px;
-  color: var(--text-tertiary);
-  background: var(--surface-subtle);
-  border-bottom: 1px solid var(--border);
-  font-size: 10px;
-}
-
 .source-manager-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1448,15 +1424,6 @@
 .source-manager-order {
   color: var(--text-tertiary);
   font-size: 9px;
-}
-
-.source-manager-list label {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--text-secondary);
-  font-size: 10px;
-  cursor: pointer;
 }
 
 .source-manager-list input {
@@ -2372,9 +2339,9 @@
 }
 
 .generation-controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
   margin-top: 12px;
 }
@@ -2397,10 +2364,6 @@
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.regenerate-model-select {
-  margin: 12px 0 4px;
 }
 
 .field-index {
@@ -2429,10 +2392,6 @@
 
 .field-name-input:not(:read-only):focus-visible {
   border-bottom-color: var(--primary-line);
-}
-
-.field-remove {
-  opacity: 0;
 }
 
 .add-field-button {
@@ -3030,7 +2989,7 @@
 .layout-plan-insertion-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .layout-plan-anchor-row { display: flex; gap: 8px; align-items: center; }
 .layout-plan-anchor-row .select { flex: 1; min-width: 0; }
-.layout-plan-anchor-row input[type="number"] { width: 84px; }
+.layout-plan-anchor-row .number-input { width: 108px; flex: 0 1 auto; }
 .layout-plan-insertion small { color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layout-plan-theme { margin: 0; font-size: 12.5px; color: var(--text-secondary); }
 .layout-style-fields {
@@ -3664,7 +3623,6 @@
 .provider-empty,
 .material-search-empty,
 .favorite-empty,
-.account-empty-state,
 .hotspot-mini-empty,
 .material-rail-empty {
   display: flex;
@@ -3692,7 +3650,14 @@
 }
 .article-list-empty { display: grid; justify-items: center; padding: 45px 20px; color: var(--text-tertiary); text-align: center; font-size: 12px; min-height: 160px; }
 .article-list-empty span { font-size: 12.5px; }
-.account-empty-state { padding: var(--space-xl) var(--space-lg); }
+.account-list-page .page-intro h1::after {
+  content: '';
+  display: block;
+  width: 2rem;
+  height: 2px;
+  margin-top: var(--space-sm);
+  background: var(--primary);
+}
 .hotspot-mini-empty { padding: var(--space-lg); font-size: 12.5px; min-height: 0; }
 .material-rail-empty { padding: var(--space-lg); font-size: 12.5px; min-height: 0; }
 
@@ -4028,7 +3993,6 @@
 @media (max-width: 1280px) {
   .publish-section-foot { flex-wrap: wrap; gap: 10px; }
   .publish-draft-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .work-bar { flex-wrap: wrap; }
 }
 
 /* ── 文章编辑：源码与微信排版并排 ──
@@ -4161,7 +4125,6 @@
 .article-split.source-only { grid-template-columns: minmax(0, 1fr); }
 .article-editor-toolbar { justify-content: space-between; padding: 13px 0; flex-wrap: wrap; row-gap: 8px; position: sticky; top: 0; z-index: 3; background: var(--surface); }
 html[data-writing-focus="true"] .sidebar,
-html[data-writing-focus="true"] .work-bar,
 html[data-writing-focus="true"] .pipeline-steps,
 html[data-writing-focus="true"] .article-composer,
 html[data-writing-focus="true"] .article-list { display: none; }

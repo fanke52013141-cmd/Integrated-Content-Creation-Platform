@@ -1,3 +1,4 @@
+import { NumberInput } from '../components/NumberInput'
 import { useEffect, useMemo, useState } from 'react'
 import { Code2, Copy, FileDown, FileText, FileUp, ImageDown, Moon, Save, Send, Smartphone, Sparkles, Trash2, X } from 'lucide-react'
 import type { AccountLayoutVersion, AccountProfileSummary, LayoutPreviewResult, LayoutStyleConfig, ArticleGenre, ArticleLayout, ArticleSummary, LayoutGenreInfo, LayoutPlan, LayoutPlatform, LayoutThemeInfo, ProviderSummary, SkillRoundTrace } from '../../../shared/contracts'
@@ -6,7 +7,6 @@ import type { ToastState } from '../components/Toast'
 import { useSelectedArticle } from '../hooks/useSelectedArticle'
 import { ArticlePicker } from '../components/ArticlePicker'
 import { Select } from '../components/Select'
-import { Segmented } from '../components/Segmented'
 import { ImportDialog } from '../components/ImportDialog'
 import { PageHeader, NextStepBar } from '../components/PageHeader'
 import { SourceBadge } from '../components/SourceBadge'
@@ -19,6 +19,7 @@ import { useWorkDraft } from '../hooks/useWorkDraft'
 import { SavedVersionGate } from '../components/SavedVersionGate'
 import { LayoutStyleFields } from '../components/layout/LayoutStyleFields'
 import { ThemeGallery } from '../components/layout/ThemeGallery'
+import { FlowPreviewFrame } from '../components/layout/FlowPreviewFrame'
 import { layoutPreviewDocument } from '../components/layout/preview-document'
 import { DEFAULT_STYLE_CONFIG, normalizeStyleConfig, sameStyleConfig } from '../../../shared/layout-config'
 import { contrastRatio, ensureDarkSafeAccent } from '../../../shared/render-measure'
@@ -389,7 +390,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
       route="layouts"
       onNavigate={onNavigate}
       title="文章排版"
-      description="把成稿渲染为平台格式，直接推送公众号草稿箱"
       actions={articleId ? <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入 HTML</button> : undefined}
     />
     {selectionError && <p className="inline-alert" role="alert">{selectionError}</p>}
@@ -404,17 +404,19 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
         onAction={() => onNavigate('articles')}
       />
     ) : (
-      <>
+      <div className="page-workspace layout-page-workspace">
+        <div className="layout-setup">
+        <h2 className="workspace-panel-title">排版设置</h2>
         <section className="layout-composer">
           <label className="field"><span>文章</span>
             <ArticlePicker value={articleId} onChange={selectArticle} />
           </label>
           <div className="field"><span className="field-label">平台</span>
-            <Segmented ariaLabel="平台" value={platform} onChange={(value) => { setShowingSamplePreview(false); setPlatform(value) }} options={(Object.keys(platformNames) as LayoutPlatform[]).map((key) => ({ value: key, label: platformNames[key], title: platformHints[key] }))} />
+            <Select ariaLabel="平台" value={platform} onChange={(value) => { setShowingSamplePreview(false); setPlatform(value as LayoutPlatform) }} options={(Object.keys(platformNames) as LayoutPlatform[]).map((key) => ({ value: key, label: platformNames[key], hint: platformHints[key] }))} />
             {platform !== 'wechat' && <small className="micro-copy">{platform === 'xiaohongshu' ? '小红书不走公众号推送，生成后可直接「复制纯文本」或「导出长图 PNG」。' : '通用网页不走公众号推送，生成后可直接「导出单文件 HTML」。'}</small>}
           </div>
-          <div className="field"><span className="field-label">文章类型<em>选类型即装配版式</em></span>
-            <Segmented
+          <div className="field"><span className="field-label">文章类型</span>
+            <Select
               value={genre}
               onChange={(value) => {
                 const next = value as ArticleGenre
@@ -429,7 +431,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                 }
               }}
               ariaLabel="文章类型"
-              options={genres.map((item) => ({ value: item.id, label: item.label, title: item.hint }))}
+              options={genres.map((item) => ({ value: item.id, label: item.label, hint: item.hint }))}
             />
             {genre && (() => {
               const preset = genres.find((item) => item.id === genre)?.preset
@@ -494,8 +496,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                             ]}
                           />
                           {insertion.anchor === 'after-paragraph' && (
-                            <input
-                              type="number"
+                            <NumberInput
                               min={1}
                               max={planMeta.paragraphCount}
                               value={insertion.paragraph ?? 1}
@@ -588,30 +589,24 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
           <ThemeGallery themes={orderedThemes} value={themeId} onChange={setThemeId} disabled={accountLayoutLoading} />
         )}
 
+        </div>
+
         {articleLayouts.length > 0 && platform === 'wechat' && (
           <NextStepBar text="排版稿就绪" actionLabel="去发布" onAction={() => onNavigate('publishing', { articleId })} />
         )}
 
         <section className="layout-workbench">
           <aside className="layout-versions">
-            <header><h3>排版稿 <small>{articleLayouts.length}</small></h3></header>
+            <header><h2 className="workspace-panel-title">排版稿</h2><span aria-label="排版稿数量">{articleLayouts.length}</span></header>
             {articleLayouts.length ? articleLayouts.map((item) => (
               <button key={item.id} className={`layout-version-item ${item.id === effectiveSelectedId ? 'active' : ''}`} onClick={() => setSelectedId(item.id)}>
                 <strong>{platformNames[item.platform]}{item.themeId && item.themeId !== 'custom' ? ` · ${themes.find((theme) => theme.id === item.themeId)?.name ?? item.themeId}` : ''}{item.layoutVersionId ? ' · 账号版式快照' : ''}</strong>
                 <SourceBadge source={item.importSource} />
                 <small>{formatDate(item.createdAt)}</small>
               </button>
-            )) : <EmptyState
-              icon={FileText}
-              title="暂无排版稿"
-              description={articleId
-                ? '当前文章还没有排版稿，直接生成一份即可预览与推送。'
-                : '先在上方选择要排版的文章，再生成排版稿。'}
-              actionLabel={articleId && !busy ? '生成排版稿' : undefined}
-              onAction={articleId ? () => void create() : undefined}
-            />}
+            )) : null}
           </aside>
-          <main>
+          <section className="layout-preview-pane" aria-label="排版预览">
             {showingSamplePreview ? samplePreview ? (
               <div className="layout-preview layout-sample-preview">
                 <header className="layout-preview-head">
@@ -630,7 +625,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                     </button>
                   </p>
                   <div className={`layout-device${darkPreview ? ' layout-device-dark' : ''}`}>
-                    <iframe className="layout-preview-frame" title="固定版式组件样稿预览" sandbox="allow-same-origin" srcDoc={layoutPreviewDocument(samplePreview.html, { dark: darkPreview, accentOverride: darkAccent ? { from: darkAccent.from, to: darkAccent.to } : undefined })} />
+                    <FlowPreviewFrame className="layout-preview-frame" title="固定版式组件样稿预览" srcDoc={layoutPreviewDocument(samplePreview.html, { dark: darkPreview, accentOverride: darkAccent ? { from: darkAccent.from, to: darkAccent.to } : undefined })} />
                   </div>
                 </div>
               </div>
@@ -676,7 +671,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                       </button>
                     </p>
                     <div className={`layout-device${darkPreview ? ' layout-device-dark' : ''}`}>
-                      <iframe className="layout-preview-frame" title="公众号排版预览" sandbox="allow-same-origin" srcDoc={layoutPreviewDocument(selected.html, { dark: darkPreview, accentOverride: darkAccent ? { from: darkAccent.from, to: darkAccent.to } : undefined })} />
+                      <FlowPreviewFrame className="layout-preview-frame" title="公众号排版预览" srcDoc={layoutPreviewDocument(selected.html, { dark: darkPreview, accentOverride: darkAccent ? { from: darkAccent.from, to: darkAccent.to } : undefined })} />
                     </div>
                   </div>
                 ) : selected.platform === 'xiaohongshu' ? (
@@ -687,15 +682,15 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                     </div>
                   </div>
                 ) : (
-                  <iframe className="layout-preview-frame layout-preview-frame-web" title="网页排版预览" sandbox="allow-same-origin" srcDoc={layoutPreviewDocument(selected.html)} />
+                  <FlowPreviewFrame className="layout-preview-frame layout-preview-frame-web" title="网页排版预览" srcDoc={layoutPreviewDocument(selected.html)} />
                 )}
               </div>
             ) : (
-              <EmptyState icon={FileText} title="选择左侧排版稿查看预览" />
+              <EmptyState icon={FileText} title={articleLayouts.length ? "选择排版稿查看预览" : "生成排版稿后可在这里预览"} />
             )}
-          </main>
+          </section>
         </section>
-      </>
+      </div>
     )}
     {ConfirmPortal}
     <ImportDialog

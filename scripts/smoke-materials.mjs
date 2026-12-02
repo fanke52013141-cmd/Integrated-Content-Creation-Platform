@@ -118,7 +118,7 @@ try {
   })
   await window.getByRole('button', { name: '文章创作' }).first().click()
   await window.locator('.articles-page h1').waitFor()
-  await window.getByRole('button', { name: '开始写作' }).click()
+  await window.getByRole('button', { name: '新建草稿' }).click()
   const picker = window.locator('.material-picker')
   const pickerSearch = picker.locator('input[name="materialPickerQuery"]')
   await pickerSearch.waitFor()
@@ -159,7 +159,7 @@ try {
 
   await window.getByRole('button', { name: '文章创作', exact: true }).click()
   await window.locator('.articles-page h1').waitFor()
-  await window.getByRole('button', { name: '开始写作' }).click()
+  await window.getByRole('button', { name: '新建草稿' }).click()
   if (await outlineField.inputValue() !== OUTLINE) throw new Error('去素材库转一圈，手动框架丢了')
   await picker.getByText('引用素材（已选 3）').waitFor()
   for (const title of ['访谈摘录', '长列表素材 06']) {
@@ -179,7 +179,7 @@ try {
   await window.getByRole('button', { name: '素材库', exact: true }).click()
   await window.getByRole('button', { name: '文章创作', exact: true }).click()
   await window.locator('.articles-page h1').waitFor()
-  await window.getByRole('button', { name: '开始写作' }).click()
+  await window.getByRole('button', { name: '新建草稿' }).click()
   await picker.getByText('引用素材（已选 2）').waitFor()
   console.log('Material smoke test passed: encrypted search service, web/image snapshot and manual text import, long-list search, selection kept across a trip to the library, deleted material dropped from the selection')
 } finally {

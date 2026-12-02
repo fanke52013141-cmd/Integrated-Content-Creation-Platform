@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Check, CircleCheckBig, FileDown, FileText, FileUp, Plus, RotateCcw, Settings2, Sparkles, X
+  Check, CircleCheckBig, FileText, FileUp, Plus, RotateCcw, UsersRound, Sparkles, X
 } from 'lucide-react'
 import type { ArticleSummary, ProviderSummary, ReviewFailure, ReviewRole, ReviewTask, ReviewTaskStatus } from '../../../shared/contracts'
 import type { RouteId } from '../components/Layout'
@@ -270,13 +270,24 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
       route="reviews"
       onNavigate={onNavigate}
       title="内容评审"
-      description="多角色交叉评审文章，采纳问题后一键生成改稿"
       actions={<div className="page-intro-actions">
         <button className="button secondary" disabled={!selectedArticle} onClick={() => void openManualProblem()} title={selectedArticle ? undefined : '先选择一篇文章'}><Plus size={16} />手动加问题</button>
         <button className="button secondary" disabled={!selectedArticle} onClick={() => setImportOpen(true)} title={selectedArticle ? undefined : '先选择一篇文章'}><FileUp size={16} />导入评审</button>
-        <button className="button secondary" onClick={() => setRoleDialogOpen(true)}><Settings2 size={16} />评审角色</button>
-        <button className="button secondary" disabled={!roles.length} onClick={() => void exportRoles()} title={!roles.length ? '还没有评审角色' : '导出全部角色为 JSON，可跨机导入'}><FileDown size={16} />导出角色</button>
-        <button className="button secondary" onClick={() => void importRoles()} title="导入角色集 JSON，同名角色并排保留"><FileUp size={16} />导入角色</button>
+        <button className="button secondary" onClick={() => setRoleDialogOpen(true)}><UsersRound size={16} aria-hidden="true" />评审角色</button>
+        <button className="button secondary" disabled={!roles.length} onClick={() => void exportRoles()} title={!roles.length ? '还没有评审角色' : '导出全部角色为 JSON，可跨机导入'}>导出角色</button>
+        <button className="button secondary" onClick={() => void importRoles()} title="导入角色集 JSON，同名角色并排保留">导入角色</button>
+        {stream.active ? (
+          <button className="button danger" onClick={stream.cancel}><X size={16} />取消评审</button>
+        ) : (
+          <button
+            className="button primary"
+            disabled={!selectedArticle || !selectedRoles.size || retrying || needsSavedVersion}
+            onClick={() => void start()}
+            title={!selectedArticle ? '先选择一篇文章' : !selectedRoles.size ? '请先勾选至少一个评审角色' : undefined}
+          >
+            <Sparkles size={16} />{retrying ? '重跑失败角色中…' : '开始评审'}
+          </button>
+        )}
       </div>}
     />
     {selectionError && <p className="inline-alert" role="alert">{selectionError}</p>}
@@ -291,7 +302,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
         onAction={() => onNavigate('articles')}
       />
     ) : (
-      <div className="review-studio">
+      <div className="review-studio page-workspace">
         <section className="review-composer">
           <label className="field"><span>文章</span>
             <ArticlePicker value={articleId} onChange={setArticleId} />
@@ -308,23 +319,10 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
               </label>
             )) : <button className="text-button" onClick={() => setRoleDialogOpen(true)}>+ 创建第一个评审角色</button>}
           </div>
-          {stream.active ? (
-            <button className="button danger" onClick={stream.cancel}><X size={16} />取消评审</button>
-          ) : (
-            <>
-              <button
-                className="button primary"
-                disabled={!selectedRoles.size || retrying || needsSavedVersion}
-                onClick={() => void start()}
-                title={!selectedRoles.size ? '请先勾选至少一个评审角色' : undefined}
-              >
-                <Sparkles size={16} />{retrying ? '重跑失败角色中…' : '开始评审'}
-              </button>
-            </>
-          )}
         </section>
 
-        <div className="review-output">
+        <section className="review-output" aria-labelledby="review-output-title">
+        <header><h2 id="review-output-title">评审结果</h2></header>
         {stream.active && <StreamingPreview progress={stream.progress} content={stream.content} label="正在评审…" />}
 
         {lastFailed.length > 0 && !stream.active && (
@@ -421,7 +419,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
             </article>
           })}
         </section>
-        </div>
+        </section>
       </div>
     )}
 

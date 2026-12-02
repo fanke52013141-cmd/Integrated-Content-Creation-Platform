@@ -6,20 +6,23 @@ import {
   Check,
   ChevronRight,
   CircleUserRound,
-  Flame,
-  House,
+  ChartNoAxesColumnIncreasing,
+  LayoutGrid,
   Image,
+  Layers,
+  Lightbulb,
   LoaderCircle,
   LockKeyhole,
-  Newspaper,
+  FolderOpen,
   PenLine,
   Send,
   Settings2,
-  Sparkles,
-  WandSparkles,
-  FileText,
-  Palette,
-  ListChecks,
+  Target,
+  FileCheck,
+  PanelsTopLeft,
+  ListTodo,
+  ContactRound,
+  ChevronDown,
   RefreshCw
 } from 'lucide-react'
 import type { AccountProfileSummary, ProviderSummary } from '../../../shared/contracts'
@@ -28,29 +31,26 @@ import {
   RESOURCE_ROUTES,
   ROUTE_GROUPS,
   ROUTE_LABELS,
-  WORKBAR_STAGES,
   buildSidebarGroups,
   type RouteId
 } from '../../../shared/creation-flow'
-import { WorkBar } from './WorkContext'
-import { useActiveWork } from '../active-work'
 
 /**
  * 侧边栏图标表：仅提供视觉，不参与顺序 —— 顺序统一由 shared/creation-flow 决定。
  * 新增页面时在此登记图标即可，不必改导航结构。
  */
 const NAV_ICONS: Partial<Record<RouteId, typeof CircleUserRound>> = {
-  home: House,
-  accounts: CircleUserRound,
-  hotspots: Flame,
-  topics: Sparkles,
-  frameworks: WandSparkles,
+  home: LayoutGrid,
+  accounts: Target,
+  hotspots: ChartNoAxesColumnIncreasing,
+  topics: Lightbulb,
+  frameworks: Layers,
   articles: PenLine,
-  reviews: FileText,
+  reviews: FileCheck,
   visuals: Image,
-  layouts: Palette,
+  layouts: PanelsTopLeft,
   publishing: Send,
-  materials: Newspaper
+  materials: FolderOpen
 }
 
 /** 总览入口 */
@@ -62,7 +62,7 @@ const sidebarGroups = buildSidebarGroups()
 const resourceItems = RESOURCE_ROUTES.map((id) => ({
   id,
   label: ROUTE_LABELS[id],
-  icon: NAV_ICONS[id] ?? Newspaper
+  icon: NAV_ICONS[id] ?? FolderOpen
 }))
 
 export type { RouteId }
@@ -92,7 +92,7 @@ export function Layout({
   currentAccount,
   generationLabel,
   children,
-  onNavigate: navigate,
+  onNavigate,
   onSwitchAccount,
   onShowTasks
 }: LayoutProps): React.JSX.Element {
@@ -100,13 +100,6 @@ export function Layout({
   useLayoutEffect(() => {
     contentRef.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [route])
-  const { work } = useActiveWork()
-  const onNavigate = (next: RouteId, params?: Record<string, string>): void => {
-    // 成稿之后的阶段默认携带当前作品；阶段集合来自 creation-flow 单一事实来源，不再手写副本
-    const carriesWork = WORKBAR_STAGES.some((stage) => stage.id === next)
-    navigate(next, params ?? (carriesWork && work ? { articleId: work.articleId } : undefined))
-  }
-
   const usableProviders = providers.filter((item) => item.enabled && item.hasApiKey)
   const crumb = routeBreadcrumbs(route)
   const gatewayReady = usableProviders.length > 0
@@ -176,13 +169,6 @@ export function Layout({
     <div className="app-shell">
       <a href="#main" className="skip-link">跳到主内容</a>
       <aside className="sidebar">
-        <button className="brand" onClick={() => onNavigate('home')} aria-label="返回创作台">
-          <span className="brand-mark" aria-hidden="true"><PenLine size={20} /></span>
-          <span>
-            <strong>心流</strong>
-          </span>
-        </button>
-
         <nav className="navigation" aria-label="主导航">
           <div className="nav-group">
             <span className="nav-group-title">{HOME_STAGE.group}</span>
@@ -300,7 +286,7 @@ export function Layout({
             >
               <RefreshCw size={16} />
             </button>
-            <button className="icon-button task-center-button" onClick={onShowTasks} aria-label="任务中心" title="任务中心"><ListChecks size={16} /></button>
+            <button className="button ghost compact task-center-button" onClick={onShowTasks} aria-haspopup="dialog" title="查看生成进度、结果与失败原因"><ListTodo size={16} aria-hidden="true" /><span>生成任务</span></button>
             <div className="account-menu" ref={accountMenuRef}>
               <button
                 ref={accountTriggerRef}
@@ -314,10 +300,11 @@ export function Layout({
                 aria-expanded={accounts.length ? accountMenuOpen : undefined}
                 aria-controls={accounts.length ? 'account-switcher' : undefined}
               >
-                <span className="avatar">
-                  {currentAccount?.name.slice(0, 1) || <CircleUserRound size={16} />}
+                <span className="avatar" aria-hidden="true">
+                  {currentAccount?.name.slice(0, 1) || <ContactRound size={15} />}
                 </span>
-                  <strong>{currentAccount?.name || '尚未创建'}</strong>
+                  <strong>{currentAccount?.name || '创建账号'}</strong>
+                {accounts.length > 0 && <ChevronDown size={13} aria-hidden="true" />}
               </button>
               {accountMenuOpen && accounts.length > 0 && (
                 <div ref={accountMenuPanelRef} className="account-menu-popover" id="account-switcher" role="menu" aria-label="切换当前账号" onKeyDown={onAccountMenuKeyDown}>
@@ -351,7 +338,7 @@ export function Layout({
                       onNavigate('accounts')
                     }}
                   >
-                    <span className="avatar"><CircleUserRound size={16} /></span>
+                    <span className="avatar"><ContactRound size={16} aria-hidden="true" /></span>
                     <span className="account-menu-item-main">
                       <strong>管理账号</strong>
                       <small>新建、编辑与切换定位</small>
@@ -363,7 +350,6 @@ export function Layout({
           </div>
         </header>
 
-        <WorkBar route={route} accounts={accounts} onNavigate={onNavigate} />
         <main key={route} id="main" className="content" ref={contentRef} tabIndex={-1}>{children}</main>
       </section>
     </div>

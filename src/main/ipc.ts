@@ -523,8 +523,14 @@ export function registerIpc(container: AppContainer): void {
   handle('accounts:list', () => database.listAccounts())
   handle('accounts:get', (_event, id: string) => database.getAccount(requireId(id)))
   handle('accounts:generate', (event, input: GenerateAccountInput) => {
-    requireId(input.providerId)
-    return runGeneration(event, 'account', async () => accountGenerator.generate(input))
+    const binding = database.getPromptModelBinding('account.generate')
+    const target = binding
+      ? { providerId: binding.providerId, model: binding.modelId }
+      : input.providerId !== undefined
+        ? { providerId: requireId(input.providerId), model: input.model }
+        : modelRoutes.resolve('account.generate', 'text')
+    if (!target) throw new Error('账号定位暂无可用的文本模型，请在提示词中绑定模型后重试')
+    return runGeneration(event, 'account', async () => accountGenerator.generate({ ...input, ...target }))
   })
   handle('accounts:save', (_event, input: SaveAccountInput) => {
     const errors = validateAccountFields(input.fields)

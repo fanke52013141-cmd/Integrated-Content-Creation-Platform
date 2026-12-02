@@ -77,15 +77,14 @@ export function DataPage({ showToast }: { showToast(toast: ToastState): void }):
   }
   return <div className="page data-page">
     <PageHeader title="数据与备份" description="保存文章、工作草稿、发布信息和图片的完整副本。" actions={<button className="button primary" disabled={busy} onClick={() => void backup()}><Download size={16} />{busy ? '正在处理…' : '立即备份'}</button>} />
-    <div className="data-workspace">
+    <div className="data-workspace page-workspace">
       <section className="panel data-history">
-        <header className="data-section-heading"><div><h3>本地备份</h3><p>随时保留一份当前创作内容的副本。</p></div><span className="badge neutral">{bundles.length} 份</span></header>
+        <header className="data-section-heading"><div><h3>本地备份</h3></div><span className="badge neutral">{bundles.length} 份</span></header>
         {bundles.length ? <div className="data-backup-list">{bundles.map(bundle => <article key={bundle} className="data-backup-row"><span className="data-file-icon"><DatabaseBackup size={20} /></span><div><strong>{bundle.split(/[\\/]/).pop()}</strong><small>本地备份{inspection?.bundle === bundle && <span role="status"> · {inspection.message}</span>}</small></div><button className="button ghost compact" disabled={busy} onClick={() => void inspect(bundle)}>检查</button><button className="button secondary compact" disabled={busy} onClick={() => void restore(bundle)}><RotateCcw size={16} />恢复</button></article>)}</div> : <div className="data-empty"><DatabaseBackup size={32} /><h3>还没有备份</h3><p>备份包含文章、图片和配置的完整副本。</p><button className="button secondary" disabled={busy} onClick={() => void backup()}>创建第一份备份</button></div>}
       </section>
       <aside className="data-sidebar">
         <section className="panel data-storage"><h3><HardDrive size={20} />本地存储</h3><code>{path || '正在读取…'}</code></section>
-        <section className="panel data-transfer"><h3><FolderArchive size={20} />备份迁移</h3><p>将备份带到其他设备，或核对外部备份后恢复。</p><button className="button secondary" disabled={busy} onClick={() => void portable(false)}><Download size={16} />导出到外部目录</button><small>导出文件不包含密钥。</small><div className="data-transfer-divider" /><button className="button secondary" disabled={busy} onClick={() => void portable(true)}><FolderArchive size={16} />选择外部备份并核对</button></section>
-        <p className="data-note">备份包含模型配置与公众号配置等全部数据，请妥善保存。</p>
+        <section className="panel data-transfer"><h3><FolderArchive size={20} />备份迁移</h3><button className="button secondary" disabled={busy} onClick={() => void portable(false)}><Download size={16} />导出到外部目录</button><small>导出文件不包含密钥。</small><div className="data-transfer-divider" /><button className="button secondary" disabled={busy} onClick={() => void portable(true)}><FolderArchive size={16} />选择外部备份并核对</button></section>
       </aside>
     </div>
     {ConfirmPortal}

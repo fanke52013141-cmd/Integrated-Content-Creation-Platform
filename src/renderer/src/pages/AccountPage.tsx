@@ -1,31 +1,26 @@
-import { useModelTarget } from '../lib/models'
 import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
   Check,
-  ChevronRight,
-  CircleUserRound,
+  ContactRound,
+  ClipboardList,
   Clock3,
   Copy,
   FileText,
   FileUp,
-  Flame,
   Globe,
-  KeyRound,
   Lock,
   Pencil,
   Plus,
   RotateCcw,
   Save,
   Search,
-  Settings2,
+  PanelsTopLeft,
   ShieldAlert,
   Sparkles,
-  Trash2,
-  WandSparkles,
-  X
+  Trash2
 } from 'lucide-react'
 import {
   DEFAULT_ACCOUNT_FIELD_NAMES,
@@ -37,7 +32,6 @@ import {
   type AccountStyleSample,
   type ArticleSummary,
   type GenerateAccountResult,
-  type ProviderSummary,
   type WizardAnswer
 } from '../../../shared/contracts'
 import { DEFAULT_STYLE_SAMPLE_CHAR_BUDGET, serializeAccountXml } from '../../../shared/domain'
@@ -45,10 +39,11 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import type { RouteId } from '../components/Layout'
 import { ImportDialog } from '../components/ImportDialog'
 import { PageHeader } from '../components/PageHeader'
+import { PageBackButton } from '../components/PageBackButton'
 import { Select } from '../components/Select'
 import { useConfirm } from '../components/useConfirm'
 import type { ToastState } from '../components/Toast'
-import { errorMessage, formatFullDate, MISSING_MODEL_MESSAGE } from '../lib'
+import { errorMessage, formatFullDate } from '../lib'
 import { AccountLayoutPanel } from '../components/layout/AccountLayoutPanel'
 
 type AccountMode = 'list' | 'wizard' | 'editor'
@@ -62,7 +57,6 @@ type AccountMode = 'list' | 'wizard' | 'editor'
 
 interface AccountPageProps {
   accounts: AccountProfileSummary[]
-  providers: ProviderSummary[]
   onRefresh(): Promise<void>
   onNavigate(route: RouteId): void
   showToast(toast: ToastState): void
@@ -70,7 +64,6 @@ interface AccountPageProps {
 
 export function AccountPage({
   accounts,
-  providers,
   onRefresh,
   onNavigate,
   showToast
@@ -100,9 +93,7 @@ export function AccountPage({
   if (mode === 'wizard') {
     return (
       <AccountWizard
-        providers={providers}
         onCancel={() => setMode('list')}
-        onNavigate={onNavigate}
         onSaved={(saved) => void refreshAndOpen(saved.id)}
         showToast={showToast}
       />
@@ -190,9 +181,8 @@ function AccountList({
         route="accounts"
         onNavigate={onNavigate}
         title="账号定位"
-        description="先定人群与表达方式，后续选题与成稿都会据此调整"
         actions={<div className="page-intro-actions">
-          <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button>
+          <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入账号定位</button>
           <button className="button primary" onClick={onCreate}><Plus size={16} />新建账号</button>
         </div>}
       />
@@ -214,7 +204,7 @@ function AccountList({
             </label>
             <span>{filtered.length} 个账号</span>
           </div>
-          <section className="account-card-grid">
+          <section className="account-card-grid page-workspace">
             <div className="account-cards">
               {filtered.map(account => (
                 <article
@@ -244,27 +234,10 @@ function AccountList({
             <div className="center-empty"><Search size={24} /><strong>没有匹配的账号</strong></div>
           )}
         </>
-      ) : (
-        <>
-          <section className="account-empty-state">
-            <CircleUserRound size={30} />
-            <strong>还没有账号定位</strong>
-            <p>新建账号并完成定位填写，会生成一张对应的账号卡片。</p>
-            <div className="article-empty-actions">
-              <button className="button primary large" onClick={onCreate}>
-                <WandSparkles size={20} />新建账号
-              </button>
-              <button className="button secondary large" onClick={() => setImportOpen(true)}>
-                <FileUp size={20} />导入账号定位
-              </button>
-            </div>
-          </section>
-        </>
-      )}
+      ) : null}
       <ImportDialog
         open={importOpen}
         kind="account"
-        targetFields={[...DEFAULT_ACCOUNT_FIELD_NAMES]}
         onClose={() => setImportOpen(false)}
         onImported={() => { void onRefresh() }}
         showToast={showToast}
@@ -274,25 +247,25 @@ function AccountList({
   )
 }
 
+const wizardStepLabels: Record<(typeof WIZARD_QUESTIONS)[number]['id'], string> = {
+  name: '账号名称',
+  domain: '内容领域',
+  audience: '目标读者',
+  style: '写作风格',
+  persona: 'IP 人设',
+  difference: '差异化',
+  value: '读者收益'
+}
+
 function AccountWizard({
-  providers,
   onCancel,
-  onNavigate,
   onSaved,
   showToast
 }: {
-  providers: ProviderSummary[]
   onCancel(): void
-  onNavigate(route: RouteId): void
   onSaved(account: AccountProfile): void
   showToast(toast: ToastState): void
 }): React.JSX.Element {
-  const usableProviders = providers.filter((item) => item.enabled && item.hasApiKey && item.capabilities.chat)
-  const availableModels = usableProviders.flatMap((provider) =>
-    provider.models
-      .filter((model) => model.enabled)
-      .map((model) => ({ provider, model }))
-  )
   const [answers, setAnswers] = useState<WizardAnswer[]>(() => {
     const stored = localStorage.getItem('moliu:wizard-draft')
     if (stored) {
@@ -311,7 +284,6 @@ function AccountWizard({
   })
   const [step, setStep] = useState(0)
   const [extraContext, setExtraContext] = useState('')
-  const [modelTarget, setModelTarget] = useModelTarget(availableModels, undefined, 'account.generate')
   const [generating, setGenerating] = useState(false)
   const [generated, setGenerated] = useState<GenerateAccountResult>()
   const [fields, setFields] = useState<AccountField[]>([])
@@ -325,7 +297,7 @@ function AccountWizard({
   }, [answers])
 
   const currentQuestion = WIZARD_QUESTIONS[step]
-  const answeredCount = answers.filter((item) => item.answer.trim()).length
+  const answered = answers.filter((item) => item.answer.trim())
 
   function updateAnswer(value: string): void {
     setAnswers((current) =>
@@ -354,17 +326,10 @@ function AccountWizard({
   }
 
   async function generate(): Promise<void> {
-    const selectedTarget = decodeModelTarget(modelTarget)
-    if (!selectedTarget) {
-      showToast({ type: 'error', message: MISSING_MODEL_MESSAGE })
-      return
-    }
     setGenerating(true)
     try {
       await ensureBaseline()
       const result = await window.moliu.accounts.generate({
-        providerId: selectedTarget.providerId,
-        model: selectedTarget.modelId,
         answers,
         extraContext
       })
@@ -412,15 +377,34 @@ function AccountWizard({
 
   return (
     <div className="page wizard-page">
-      <div className="wizard-topline">
-        <button className="back-button" onClick={onCancel}><X size={20} />退出向导</button>
-        <span>已回答 {answeredCount} / 7</span>
-      </div>
+      <PageHeader
+        title="账号定位"
+        leading={<PageBackButton label="返回账号列表" onClick={onCancel} />}
+        actions={step < 7 || fields.length > 0 ? <>
+          {step < 7 ? <>
+            <button className="button secondary" disabled={step === 0} onClick={() => setStep((current) => Math.max(0, current - 1))}>
+              <ArrowLeft size={16} />上一问
+            </button>
+            <button className="button primary" onClick={() => setStep((current) => Math.min(7, current + 1))}>
+              {answers[step].answer.trim() ? '保存并继续' : '跳过这一问'}<ArrowRight size={16} />
+            </button>
+          </> : fields.length > 0 ? <>
+            <button className="button secondary" onClick={() => setConfirmRegenerate(true)} disabled={generating || saving}>
+              <RotateCcw size={16} />重新生成
+            </button>
+            <button className="button secondary" disabled={saving} onClick={() => void save('draft')}>
+              <Save size={16} />{saving ? '保存中…' : '保存为草稿'}
+            </button>
+            <button className="button primary" disabled={saving} onClick={() => void save('locked')}>
+              <Lock size={16} />{saving ? '保存中…' : '保存并锁定'}
+            </button>
+          </> : null}
+        </> : undefined}
+      />
 
-      <section className="wizard-shell">
-        <aside className="wizard-steps">
+      <section className="wizard-shell page-workspace page-workspace-scroll">
+        <aside className="wizard-steps" aria-label="账号定位步骤">
           
-          <h2>建立账号基线</h2>
           <ol>
             {WIZARD_QUESTIONS.map((question, index) => (
               <li
@@ -428,11 +412,11 @@ function AccountWizard({
                 className={`${step === index ? 'active' : ''} ${answers[index].answer.trim() ? 'done' : ''}`}
               >
                 <span>{answers[index].answer.trim() ? <Check size={16} /> : index + 1}</span>
-                <button onClick={() => setStep(index)}>{question.question}</button>
+                <button aria-current={step === index ? 'step' : undefined} title={question.question} onClick={() => setStep(index)}>{wizardStepLabels[question.id]}</button>
               </li>
             ))}
             <li className={step === 7 ? 'active' : ''}>
-              <span><Sparkles size={16} /></span><button onClick={() => setStep(7)}>生成结果</button>
+              <span><ClipboardList size={15} aria-hidden="true" /></span><button aria-current={step === 7 ? 'step' : undefined} onClick={() => setStep(7)}>生成结果</button>
             </li>
           </ol>
         </aside>
@@ -440,39 +424,31 @@ function AccountWizard({
         <div className="wizard-workspace">
           {step < 7 && currentQuestion ? (
             <div className="question-card">
-              <span className="question-number">问题 {String(step + 1).padStart(2, '0')}</span>
-              <h3>{currentQuestion.question}</h3>
+              <h3 id="wizard-current-question">
+                <span className="question-number" aria-hidden="true">{String(step + 1).padStart(2, '0')}</span>
+                {currentQuestion.question}
+              </h3>
               {currentQuestion.hint && <p className="question-hint">{currentQuestion.hint}</p>}
               <label className="textarea-field">
                 <textarea
                   name="wizardAnswer"
+                  aria-labelledby="wizard-current-question"
                   autoComplete="off"
                   autoFocus
                   value={answers[step].answer}
                   onChange={(event) => updateAnswer(event.target.value)}
-                  placeholder={currentQuestion.hint ? `在这里写下你的想法…（${currentQuestion.hint}）` : '在这里写下你的想法…'}
+                  placeholder="在这里写下你的想法…"
                   maxLength={800}
                 />
                 <span>{answers[step].answer.length} / 800</span>
               </label>
-              <div className="question-actions">
-                <button
-                  className="button secondary"
-                  disabled={step === 0}
-                  onClick={() => setStep((current) => Math.max(0, current - 1))}
-                >
-                  <ArrowLeft size={16} />上一问
-                </button>
-                <button
-                  className="button primary"
-                  onClick={() => setStep((current) => Math.min(7, current + 1))}
-                >
-                  {answers[step].answer.trim() ? '保存并继续' : '跳过这一问'}
-                  <ArrowRight size={16} />
-                </button>
-              </div>
             </div>
           ) : fields.length ? (
+            <>
+            {generated && <div className="generation-meta">
+              <span><Sparkles size={16} />{generated.model}</span>
+              <span><Clock3 size={16} />{generated.latencyMs}ms</span>
+            </div>}
             <GeneratedFields
               fields={fields}
               locked={false}
@@ -480,19 +456,18 @@ function AccountWizard({
               onAdd={() => setFields((current) => [...current, newCustomField()])}
               onRemove={(id) => setFields((current) => current.filter((field) => field.id !== id))}
             />
+            </>
           ) : (
             <div className="generation-ready">
-              <span className="generation-symbol"><WandSparkles size={28} /></span>
-              
-              <h3>生成账号定位</h3>
-              <div className="answer-summary">
-                {answers.map((item, index) => (
+              <h3>确认定位信息</h3>
+              {answered.length > 0 && <dl className="wizard-answer-review">
+                {answered.map(item => (
                   <div key={item.questionId}>
-                    <span>{index + 1}</span>
-                    <p><strong>{item.question}</strong><small>{item.answer || '已跳过'}</small></p>
+                    <dt>{item.question}</dt>
+                    <dd>{item.answer}</dd>
                   </div>
                 ))}
-              </div>
+              </dl>}
               <label className="field">
                 <span>补充说明（可选）</span>
                 <textarea
@@ -503,71 +478,17 @@ function AccountWizard({
                   placeholder="补充边界、偏好或背景"
                 />
               </label>
-              <div className="generation-controls">
-                <label className="field">
-                  <span>生成模型</span>
-                  <Select
-                    value={modelTarget}
-                    onChange={setModelTarget}
-                    placeholder="请选择模型"
-                    ariaLabel="生成模型"
-                    options={[{ value: '', label: '请选择模型' }, ...availableModels.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))]}
-                  />
-                </label>
-                <button
-                  className="button primary large"
-                  disabled={!modelTarget || generating}
-                  onClick={() => void generate()}
-                >
-                  {generating ? <span className="spinner" /> : <Sparkles size={20} />}
+              <div className="wizard-generation-actions">
+                <button className="button secondary" onClick={startManual} disabled={generating}>手动填写字段</button>
+                <button className="button primary" disabled={generating} onClick={() => void generate()}>
+                  {generating && <span className="spinner" />}
                   {generating ? '正在生成定位' : '生成账号定位'}
                 </button>
               </div>
-              {!usableProviders.length && (
-                <button className="inline-alert" onClick={() => onNavigate('providers')}>
-                  <KeyRound size={16} />请先完成模型配置 <ChevronRight size={16} />
-                </button>
-              )}
-              <button className="text-button" onClick={startManual}>手动填写字段</button>
             </div>
           )}
         </div>
 
-        {step === 7 && fields.length > 0 && (
-          <aside className="wizard-actions-panel">
-            
-            <h3>人工确认</h3>
-            {generated && (
-              <div className="generation-meta">
-                <span><Sparkles size={16} />{generated.model}</span>
-                <span><Clock3 size={16} />{generated.latencyMs}ms</span>
-              </div>
-            )}
-            <label className="field regenerate-model-select">
-              <span>重新生成模型</span>
-              <Select
-                value={modelTarget}
-                onChange={setModelTarget}
-                ariaLabel="重新生成模型"
-                options={availableModels.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))}
-              />
-            </label>
-            <button
-              className="button secondary full"
-              onClick={() => setConfirmRegenerate(true)}
-              disabled={generating}
-            >
-              <RotateCcw size={16} />换模型重新生成
-            </button>
-            <div className="divider" />
-            <button className="button secondary full" disabled={saving} onClick={() => void save('draft')}>
-              <Save size={16} />{saving ? '保存中…' : '保存为草稿'}
-            </button>
-            <button className="button primary full" disabled={saving} onClick={() => void save('locked')}>
-              <Lock size={16} />{saving ? '保存中…' : '保存并锁定'}
-            </button>
-          </aside>
-        )}
       </section>
 
       <ConfirmDialog
@@ -684,17 +605,13 @@ function AccountEditor({
 
   return (
     <div className="page account-editor-page">
-      <div className="editor-heading">
-        <button className="back-button" onClick={async () => {
+      <div className="editor-heading page-intro">
+        <div className="editor-back"><PageBackButton label="返回账号列表" onClick={async () => {
           if (layoutDirty && !(await confirm({ title: '离开版式编辑？', message: '当前参数尚未保存为草稿。本窗口会暂存编辑；保存草稿后可跨重启继续。', confirmLabel: '返回账号列表' }))) return
           onBack()
-        }}><ArrowLeft size={20} />账号列表</button>
+        }} /></div>
         <div className="editor-title">
-          <span className="profile-avatar">{loadedAccount.name.slice(0, 1)}</span>
-          <div>
-
-            <h2>{loadedAccount.name}</h2>
-          </div>
+          <h1>{loadedAccount.name}</h1>
           {dirty && <span className="unsaved-dot">未保存</span>}
         </div>
         <div className="editor-heading-actions">
@@ -717,13 +634,13 @@ function AccountEditor({
           )}
           {locked && (
             <button className="button primary" onClick={() => onNavigate('hotspots')}>
-              <Flame size={16} />下一步：找热点<ChevronRight size={16} />
+              找热点
             </button>
           )}
         </div>
       </div>
 
-      <div className="segmented account-dimension-tabs" role="tablist" aria-label="账号维度">
+      <div className="workspace-tabs account-dimension-tabs" role="tablist" aria-label="账号维度">
         {dimensionTabs.map((tab) => (
           <button
             key={tab.id}
@@ -736,12 +653,12 @@ function AccountEditor({
               setDimension(tab.id)
             }}
           >
-            {tab.id === 'fields' && <CircleUserRound size={16} />}
+            {tab.id === 'fields' && <ContactRound size={16} />}
             {tab.id === 'redlines' && <ShieldAlert size={16} />}
             {tab.id === 'samples' && <FileText size={16} />}
             {tab.id === 'platforms' && <Globe size={16} />}
             {tab.id === 'memories' && <BookOpen size={16} />}
-            {tab.id === 'layout' && <Settings2 size={16} />}
+            {tab.id === 'layout' && <PanelsTopLeft size={16} />}
             {tab.label}
             {tab.id === 'redlines' && loadedAccount.redlines.length > 0 && <span className="count-badge">{loadedAccount.redlines.length}</span>}
             {tab.id === 'samples' && loadedAccount.styleSamples.length > 0 && <span className="count-badge">{loadedAccount.styleSamples.length}</span>}
@@ -752,7 +669,7 @@ function AccountEditor({
       </div>
 
       {dimension === 'fields' && (
-        <section className="account-editor-grid">
+        <section className="account-editor-grid page-workspace">
           <div className="panel fields-panel">
             <div className="section-heading">
               <div><h3>定位字段</h3></div>
@@ -1411,15 +1328,21 @@ function GeneratedFields({
         <div className="generated-field" key={field.id}>
           <div>
             <div className="field-name-row">
-              <input
-                className="field-name-input"
-                name="fieldName"
-                autoComplete="off"
-                value={field.name}
-                readOnly={locked}
-                onChange={(event) => update(field.id, { name: event.target.value })}
-                aria-label={`字段 ${index + 1} 名称`}
-              />
+              {locked ? <strong>{field.name}</strong> : (
+                <>
+                  <input
+                    className="field-name-input"
+                    name="fieldName"
+                    autoComplete="off"
+                    value={field.name}
+                    onChange={(event) => update(field.id, { name: event.target.value })}
+                    aria-label={`字段 ${index + 1} 名称`}
+                  />
+                  <button type="button" className="icon-button danger field-remove" onClick={() => onRemove(field.id)} title="删除字段" aria-label={`删除字段：${field.name || index + 1}`}>
+                    <Trash2 size={16} />
+                  </button>
+                </>
+              )}
             </div>
             <textarea
               name="fieldValue"
@@ -1435,11 +1358,6 @@ function GeneratedFields({
               <p className="field-name-hint" role="note">账号名较长，建议精简成好记的名字再锁定，它会显示在创作和发布各处。</p>
             )}
           </div>
-          {!locked && (
-            <button className="icon-button field-remove" onClick={() => onRemove(field.id)} title="删除字段" aria-label="删除字段">
-              <Trash2 size={16} />
-            </button>
-          )}
         </div>
       ))}
       {!locked && (
@@ -1472,18 +1390,4 @@ function baselineFieldsFromAnswers(answers: WizardAnswer[]): AccountField[] {
       source: 'user' as const
     }
   })
-}
-
-
-function encodeModelTarget(providerId: string, modelId: string): string {
-  return JSON.stringify([providerId, modelId])
-}
-
-function decodeModelTarget(value: string): { providerId: string; modelId: string } | null {
-  try {
-    const [providerId, modelId] = JSON.parse(value) as [string, string]
-    return providerId && modelId ? { providerId, modelId } : null
-  } catch {
-    return null
-  }
 }

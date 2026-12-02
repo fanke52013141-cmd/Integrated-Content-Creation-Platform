@@ -210,9 +210,26 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
   const blocks = articleBlocks(article?.rawMarkdown ?? '')
   const unavailable = Boolean(busy || dirty)
   const selectedImageModel = imageModels.find(m => encodeModelTarget(m.provider.id, m.model.modelId) === imageTarget)?.model
-  return <section className="visual-studio-workflow" data-stage={stage} aria-label="内容配图工作台">
-    <div className="studio-step-title"><strong>内容方案 → 风格与提示词 → 图片 → 应用文章</strong><button className="button secondary compact" disabled={Boolean(busy)} onClick={() => { setStyleEdit(newStyle()); setHistory([]); setStyleDirty(false) }}>创建配图风格</button></div>
-    <nav className="studio-stages" aria-label="配图流程步骤">{([['plan','1. 确认内容方案'],['style','2. 风格与提示词'],['images','3. 生成与选图'],['apply','4. 应用文章']] as const).map(([id,title])=><button className={stage===id?'button primary':'button ghost'} disabled={(id==='images'||id==='apply')&&!plan} aria-current={stage===id?'step':undefined} key={id} onClick={()=>setStage(id)}>{title}</button>)}</nav>
+  return <section className="visual-studio-workflow page-workspace" data-stage={stage} aria-label="分步配图">
+    <nav className="studio-stages workflow-rail" aria-label="配图流程步骤">
+      {([['plan', '内容方案'], ['style', '风格与提示词'], ['images', '生成与选图'], ['apply', '应用文章']] as const).map(([id, title], index) => (
+        <button
+          key={id}
+          type="button"
+          className="studio-stage"
+          disabled={(id === 'images' || id === 'apply') && !plan}
+          aria-current={stage === id ? 'step' : undefined}
+          onClick={() => setStage(id)}
+        >
+          <span className="studio-stage-number">{index + 1}</span><span>{title}</span>
+        </button>
+      ))}
+    </nav>
+    <div className="studio-flow-content workflow-content">
+    <header className="studio-workflow-header">
+      <h2 className="workspace-panel-title">配图流程</h2>
+      <button className="button secondary compact" disabled={Boolean(busy)} onClick={() => { setStyleEdit(newStyle()); setHistory([]); setStyleDirty(false) }}>创建配图风格</button>
+    </header>
     {dirty&&<div className="studio-actions"><span role="status">{draftStatus}</span><button className="button secondary" disabled={Boolean(busy)} onClick={()=>void run('保存方案',save)}>保存方案修改</button></div>}
     {conflictDraft?.plan&&<details className="studio-draft-conflict"><summary>发现旧版本草稿，查看与当前方案的差异</summary><div className="studio-diff"><pre>当前方案：{JSON.stringify(plan?.pictures.map(p=>({内容:p.subject,提示词:p.prompt})),null,2)}</pre><pre>保留的草稿：{JSON.stringify(conflictDraft.plan.pictures.map(p=>({内容:p.subject,提示词:p.prompt})),null,2)}</pre></div><button className="button secondary" onClick={()=>{if(plan&&conflictDraft.plan){const original=conflictDraft.plan;let nextSlot=plan.nextSlot;change({...plan,style:original.style,pictures:original.pictures.map(p=>{const current=plan.pictures.find(i=>i.id===p.id);return {...p,slot:current?.slot??(p.kind==='cover'?0:nextSlot++),selectedAssetId:current?.selectedAssetId,approvedAssetSignature:current?.approvedAssetSignature}})});setConflictDraft(null)}}}>将草稿内容载入当前方案检查</button></details>}
     {error && <p className="inline-alert" role="alert">{error}{lastRun.current && !busy && <button className="text-button" onClick={() => { const last = lastRun.current; if (last) void run(last.name, last.action) }}>重试「{lastRun.current.name}」</button>}</p>}{notice && <p role="status" className="form-hint">{notice}</p>}
@@ -223,17 +240,30 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
       <p>本方案已记录图片费用：${assets.reduce((sum,a)=>sum+(a.costUsd??0),0).toFixed(3)}{assets.some(a=>a.costEstimated)?'（含估算）':''}{assets.filter(a=>a.source==='generated'&&a.costUsd===undefined).length?`；${assets.filter(a=>a.source==='generated'&&a.costUsd===undefined).length} 张费用未知`:''}。</p>
     </div>}
     {jobs.length>0&&<details className="studio-jobs" open><summary>后台配图任务 · {jobs.filter(j=>j.status==='completed').length}/{jobs.length} 已完成</summary>{jobs.slice(-20).map(job=><div className="studio-job" key={job.id}><span>{plan?.pictures.find(p=>p.id===job.pictureId)?.subject??'已移除图片项'} · {{queued:'排队中',running:'生成中',recovering:'续查中',completed:'已完成',failed:'失败',paused:'已暂停',unknown:'结果待核对'}[job.status]}{job.error&&<small>{job.error}</small>}</span><div className="studio-actions">{(['queued','running','recovering'].includes(job.status)?['pause']:job.status==='paused'?['resume']:job.status==='failed'?['retry']:job.status==='unknown'?job.remoteTaskId?['check-result','confirm-not-submitted']:['confirm-not-submitted']:[]).map(action=><button className="button ghost compact" key={action} onClick={()=>void run('更新任务',async()=>{if(action==='confirm-not-submitted'&&!(await confirm({title:'已确认供应商没有可用生成结果？',message:'核对供应商后台确认无可用结果后再提交，再次提交可能产生费用。',confirmLabel:'已核对，重新提交'})))return;await api().controlJob({id:job.id,action:action as 'pause'|'resume'|'retry'|'check-result'|'confirm-not-submitted'});if(plan)await refreshProgress(plan.id)})}>{{pause:'暂停',resume:'继续／续查',retry:'重试失败任务','check-result':'再查一次（不重新生图）','confirm-not-submitted':'核对后重试'}[action]}</button>)}</div></div>)}</details>}
+    <div className="studio-plan-workspace">
+    <section className="studio-plan-settings" aria-labelledby="studio-plan-settings-title">
+    <h3 id="studio-plan-settings-title" className="workspace-panel-title">内容方案设置</h3>
     <fieldset disabled={Boolean(busy)} className="studio-controls studio-content-controls">
       <label className="field"><span>文章</span><ArticlePicker value={articleId} onChange={id => void (async () => { if (await canDiscard()) onArticleChange(id) })()} /></label>
       <label className="field"><span>方案模型</span><Select ariaLabel="配图方案模型" value={textTarget} onChange={setTextTarget} options={textModels.map(m => ({ value: encodeModelTarget(m.provider.id,m.model.modelId), label: m.model.displayName, hint: m.provider.displayName }))} /></label>
       <label className="field"><span>生图模型</span><Select ariaLabel="配图生图模型" value={imageTarget} onChange={setImageTarget} emptyText="还没有可用的生图模型：到「模型配置」把供应商的模型类型设为「生图」并启用后，模型会出现在这里" options={imageModels.map(m => ({ value: encodeModelTarget(m.provider.id,m.model.modelId), label: m.model.displayName, hint: m.provider.displayName }))} /></label>
-      <div className="field"><span className="field-label">正文图数量</span><Segmented ariaLabel="正文图数量" value={count} onChange={setCount} options={[{value:'auto',label:'AI 推荐'},...[0,1,2,3,4,5,6,7,8].map(n => ({value:String(n),label:`${n}`}))]} /></div>
+      <div className="field"><span className="field-label">正文图数量</span><Select ariaLabel="正文图数量" value={count} onChange={setCount} options={[{value:'auto',label:'AI 推荐'},...[0,1,2,3,4,5,6,7,8].map(n => ({value:String(n),label:`${n} 张`}))]} /></div>
       <div className="field"><span className="field-label">配图密度</span><Segmented<'minimal'|'standard'|'rich'> ariaLabel="配图密度" value={density} onChange={value => setDensity(value)} options={[{value:'minimal',label:'精简'},{value:'standard',label:'标准'},{value:'rich',label:'丰富'}]} /></div>
       <label className="studio-checkbox"><input type="checkbox" checked={cover} onChange={e => setCover(e.target.checked)} />公众号封面</label>
       <label className="studio-checkbox"><input type="checkbox" checked={header} onChange={e => setHeader(e.target.checked)} />正文顶部图</label>
       <button className="button primary" disabled={!article || !textTarget} onClick={() => void run('规划内容', async () => { if (!(await canDiscard())) return; const next = await api().plan({ ...target(textTarget), articleId, count: count === 'auto' ? 'auto' : Number(count), density, cover, header, maxInline: 8 }); await reload(next.id);setStage('style') })}>AI 生成配图方案</button>
       <button type="button" className="button ghost compact studio-recommend" onClick={() => { setCount('auto'); setDensity('standard'); setCover(true); setHeader(true); setNotice('已应用推荐设置，请确认文章与方案模型后生成方案') }}>使用推荐设置</button>
     </fieldset>
+    </section>
+    <section className="studio-plan-outline" aria-labelledby="studio-plan-outline-title">
+      <h3 id="studio-plan-outline-title" className="workspace-panel-title">文章结构</h3>
+      {blocks.length > 0 ? (
+        <ol>
+          {blocks.map(block => <li key={block.start}>{block.text}</li>)}
+        </ol>
+      ) : <p className="micro-copy">选择有正文的文章后查看段落。</p>}
+    </section>
+    </div>
     <details className="studio-style-library studio-style-section"><summary>配图风格库（{styles.filter(s => !s.archived).length} 个可用风格）</summary><div className="studio-style-grid">{styles.map(style => <article key={style.id} className="studio-style-card">{style.references[0] && <img src={style.references[0].url} alt={`${style.name}参考图`} />}<strong>{style.name} · V{style.version}{style.archived ? ' · 已归档' : ''}</strong><p>{style.description}</p><div className="studio-actions"><button className="button ghost compact" disabled={Boolean(busy)} onClick={() => { setStyleEdit({ id: style.id, expectedVersionId: style.versionId, name: style.name, description: style.description, colors: style.colors, medium: style.medium, composition: style.composition, avoid: style.avoid, references: style.references, extra: style.extra ?? [] }); setStyleDirty(false); setHistory([]) }}>编辑</button><button className="button ghost compact" disabled={Boolean(busy)} onClick={() => void run('归档风格', async () => { await api().archiveStyle(style.id,!style.archived); setStyles(await api().styles()) })}>{style.archived ? '恢复' : '归档'}</button></div></article>)}</div>{!styles.length && <p className="form-hint">还没有风格，创建后可在所有文章的配图方案中复用。</p>}</details>
     {article?.accountId && <label className="field studio-style-section"><span>当前公众号的默认配图风格</span><Select ariaLabel="当前公众号的默认配图风格" disabled={Boolean(busy)} value={defaultId} onChange={value => void run('绑定风格', async () => { await api().bindStyle(article.accountId!,value || null); setDefaultId(value); setNotice('默认风格已更新，下次创建配图方案时生效') })} options={[{value:'',label:'不设置默认'},...styles.filter(s => !s.archived || s.id === defaultId).map(s => ({value:s.id,label:`${s.name}${s.archived ? '（已归档）' : ''}`}))]} /></label>}
     {plans.length > 0 && <label className="field"><span>配图方案</span><Select ariaLabel="配图方案" disabled={Boolean(busy)} value={plan?.id ?? ''} onChange={id => void run('切换方案', async () => { if (await canDiscard()) await reload(id) })} options={plans.map(p => ({value:p.id,label:`${p.title} · ${new Date(p.createdAt).toLocaleString()} · ${p.pictures.length} 张`}))} /></label>}
@@ -280,6 +310,7 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
       <div className="studio-actions"><button className="button primary studio-image-section" disabled={unavailable || !imageTarget || plan.pictures.every(p=>p.promptStale ?? plan.promptsStale)} onClick={() => void run('批量生成',generateBatch)}>生成剩余图片／更新旧图</button><button className="button secondary" disabled={unavailable} onClick={() => void run('预览配图',async () => { setStage('apply');const next = await api().preview(plan.id); const layout = await window.moliu.layouts.renderPreview({articleId:plan.articleId,markdown:next.markdown,platform:'wechat'});setPreview(next);setPreviewHtml(layout.html) })}>预览并应用文章</button><button className="button ghost" disabled={unavailable || !lastAppliedVersion} onClick={() => void run('撤销应用',async () => {await api().undo({planId:plan.id,expectedVersionId:lastAppliedVersion});setLastAppliedVersion('');await onApplied();setNotice('已撤销本次配图，文章保留历史版本') })}>撤销本次应用</button></div>
     </>}
     {busy && <div role="status" className="studio-actions"><span>{busy}…</span><button className="button danger compact" onClick={() => { stop.current=true; void window.moliu.generation.cancel('visuals') }}>停止任务</button></div>}
+    </div>
     {styleEdit && <ModalBase open titleId="visual-style-editor" className="studio-dialog" scrollBody onClose={() => { if(!busy) void closeStyle() }}><header><h2 id="visual-style-editor">{styleEdit.id ? '编辑配图风格' : '创建配图风格'}</h2><button className="icon-button" aria-label="关闭" disabled={Boolean(busy)} onClick={() => void closeStyle()}><X size={20} /></button></header><fieldset disabled={Boolean(busy)}>
       <div className="studio-style-fields">
         {([['name','风格名称'],['medium','表现方式／材质'],['colors','色彩'],['composition','构图规则']] as const).map(([key,title]) => <label className="field" key={key}><span>{title}</span><textarea rows={2} value={styleEdit[key]} onChange={e => updateStyle({[key]:e.target.value})} /></label>)}

@@ -40,7 +40,7 @@ await step('F10 修复：配图方案真实生成成功（zod 容错）', async 
   await shot('fix-visual-plan-success')
   const err = await page.locator('text=Error invoking remote method').count()
   if (err) throw new Error('仍出现原始 IPC 错误')
-  const hasStep2 = await page.locator('button', { hasText: '2. 风格与提示词' }).first().isEnabled().catch(() => false)
+  const hasStep2 = await page.locator('button', { hasText: '2 风格与提示词' }).first().isEnabled().catch(() => false)
   if (!hasStep2) throw new Error('方案未生成（第 2 步仍不可用）')
 })
 

@@ -227,6 +227,10 @@ export class ArticleGenerator {
       state.completion = contentCompletion(response.content, response.finishReason)
       // 缺少或无法识别结束标记但内容非空：照常落库，并在结果里提示核对完整性（截断与拒绝仍判失败）
       if (state.completion !== 'complete' && state.completion !== 'unverified') throw new Error(completionMessage[state.completion])
+      if (isArticleFailureMessage(response.content)) {
+        state.completion = 'invalid'
+        throw new Error('模型返回的是未完成或拒绝说明，未生成可用成稿；原始回复已保留，可调整要求后重试')
+      }
       const normalized = normalizeMarkdown(response.content, resolveFallbackTitle(this.database, prepared))
       let markdown = normalized.markdown
       // 文风体检自动修正：生成后立即执行"体检→改写→复检"循环，轨迹并入结果消息
@@ -305,6 +309,15 @@ export class ArticleGenerator {
     return references
   }
 
+}
+
+/** 只拦截明确的短回复，保留无标题的正常正文，避免将小说对白误判为拒绝。 */
+export function isArticleFailureMessage(content: string): boolean {
+  const text = content.trim()
+  if (!text || text.length > 300 || /^ {0,3}#[ \t]+\S/m.test(text)) return false
+  const compact = text.replace(/\s+/g, ' ')
+  return /^(?:抱歉|对不起|很遗憾)[，,:：!！\s]*(?:我|本次|这(?:一)?篇|该(?:请求|任务|内容))?[^。！？\n]{0,40}(?:无法|不能|未能|没有|没法)[^。！？\n]{0,50}(?:生成|输出|完成|撰写|写出|提供|满足|遵循|按要求)/i.test(compact)
+    || /^(?:i(?:'m| am) sorry|sorry)[,.!\s]+(?:but\s+)?i\s+(?:cannot|can't|am unable to|could not)\s+(?:generate|write|provide|complete|fulfill|comply)\b/i.test(compact)
 }
 
 export function normalizeMarkdown(content: string, fallbackTitle?: string): { markdown: string; notes: string[] } {

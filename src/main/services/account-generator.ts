@@ -25,7 +25,7 @@ export class AccountGenerator {
     private readonly prompts: PromptRegistry
   ) {}
 
-  async generate(input: GenerateAccountInput): Promise<GenerateAccountResult> {
+  async generate(input: GenerateAccountInput & { providerId: string }): Promise<GenerateAccountResult> {
     if (input.answers.length !== 7) {
       throw new Error('账号定位向导必须包含 7 个问题')
     }
