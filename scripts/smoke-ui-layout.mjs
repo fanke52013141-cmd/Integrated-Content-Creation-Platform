@@ -67,6 +67,7 @@ try {
       // 2026-11-06 审查：两个导入入口合并为「导入 ▾」菜单（summary 不暴露 button role，用 locator）
       await page.locator('details.article-more-actions > summary', { hasText: '导入' }).first().click()
     }
+    if (route === 'materials') await page.getByRole('button', {name: /我的素材/}).click()
     await page.getByRole('button', {name, exact: false}).first().click()
     const dialog = page.getByRole('dialog')
     await dialog.waitFor()
@@ -280,14 +281,26 @@ try {
       await page.locator('#main').waitFor()
       await page.waitForTimeout(500)
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), `${route} at ${width}px must not overflow horizontally`)
-      if (route === 'accounts' && width >= 1040) {
+      if (route === 'accounts') {
         const accountLayout = await page.locator('.account-card').first().evaluate(el => {
           const head = el.querySelector('.account-card-head').getBoundingClientRect()
           const badges = el.querySelector('.account-badges').getBoundingClientRect()
           const title = el.querySelector('h3').getBoundingClientRect()
-          return {headRight:head.right,badgesRight:badges.right,titleLeft:title.left}
+          return {inside:badges.right <= head.right + 1 && title.right <= head.right + 1, separated:title.right <= badges.left + 1 || title.bottom <= badges.top + 1}
         })
-        assert.ok(accountLayout.badgesRight <= accountLayout.headRight + 1 && accountLayout.headRight <= accountLayout.titleLeft + 1, 'Account badges do not overlap the account name')
+        assert.ok(accountLayout.inside && accountLayout.separated, 'Account badges do not overlap the account name')
+      }
+      if (route === 'hotspots') {
+        assert.equal(await page.locator('.hotspot-hero-actions').getByRole('button', {name: /微博授权|微博登录/}).count(), 0)
+        const row = page.locator('.hot-item-list li').first()
+        await row.waitFor()
+        const columns = await row.evaluate(el => {
+          const box = el.getBoundingClientRect()
+          const heat = el.querySelector('.hot-value').getBoundingClientRect()
+          const favorite = el.querySelector('.hot-favorite-button').getBoundingClientRect()
+          return {heatVisible:heat.width > 0, aligned:heat.right <= favorite.left + 1, contained:favorite.right <= box.right + 1}
+        })
+        assert.ok(columns.heatVisible && columns.aligned && columns.contained, 'Heat and bookmark remain visible in one row')
       }
       if (route === 'topics') {
         const cardLayout = await page.locator('.topic-card').first().evaluate(el => {

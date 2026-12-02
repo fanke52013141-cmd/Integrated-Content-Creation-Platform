@@ -11,6 +11,8 @@ import type { EmbeddedHotService } from './embedded-hot-service.js'
 import type { KeyStore } from '../security/key-store.js'
 import type { KuaishouCookieService } from './kuaishou-cookie-service.js'
 
+const HOT_LIST_LIMIT = 50
+
 interface UpstreamRoute {
   name?: unknown
   path?: unknown
@@ -213,7 +215,7 @@ export class HotspotService {
 
     try {
       const baseUrl = await this.embedded.start()
-      const response = await fetch(`${baseUrl}${source.path}?limit=20`, {
+      const response = await fetch(`${baseUrl}${source.path}?limit=${HOT_LIST_LIMIT}`, {
         signal: AbortSignal.timeout(16_000)
       })
       if (!response.ok) throw new Error(`请求失败（${response.status}）`)
@@ -227,6 +229,8 @@ export class HotspotService {
       const sourceTitle = text(payload.title) || source.displayName
       const subtitle = text(payload.subtitle) || '热榜'
       const updateTime = text(payload.updateTime) || new Date().toISOString()
+      const ids = new Set<string>()
+      const titles = new Set<string>()
       const items = payload.data
         .map((item, index) => this.normalizeItem(
           item as UpstreamItem,
@@ -237,6 +241,14 @@ export class HotspotService {
           updateTime
         ))
         .filter((item): item is HotItem => Boolean(item))
+        .filter(item => {
+          const title = item.title.trim().replace(/\s+/g, ' ')
+          if (ids.has(item.id) || (source.id === '36kr' && titles.has(title))) return false
+          ids.add(item.id)
+          if (source.id === '36kr') titles.add(title)
+          return true
+        })
+        .map((item, index) => ({ ...item, rank: index + 1 }))
       if (!items.length) throw new Error('该平台暂未返回有效热点')
 
       return {
@@ -276,7 +288,7 @@ export class HotspotService {
     const match = html.match(/<!--s-data:(.*?)-->/s)
     if (!match?.[1]) throw new Error('百度页面结构已变化')
     const state = JSON.parse(match[1]) as unknown
-    const rows = collectBaiduRows(state).slice(0, 20)
+    const rows = collectBaiduRows(state).slice(0, HOT_LIST_LIMIT)
     if (!rows.length) throw new Error('百度备用源没有返回热点')
     const updateTime = new Date().toISOString()
     const items = rows.map((row, index): HotItem => {
@@ -455,7 +467,7 @@ export class HotspotService {
     const id = rawId || createHash('sha1')
       .update(`weibo\n${title}\n${url}`)
       .digest('hex')
-      .slice(0, 20)
+      .slice(0, HOT_LIST_LIMIT)
     const rank = typeof raw.realpos === 'number' ? raw.realpos : index + 1
     return {
       id,
@@ -487,7 +499,7 @@ export class HotspotService {
     const id = rawId || createHash('sha1')
       .update(`${source.id}\n${title}\n${url}`)
       .digest('hex')
-      .slice(0, 20)
+      .slice(0, HOT_LIST_LIMIT)
 
     return {
       id,
@@ -578,5 +590,5 @@ function collectHotBandRecords(payload: unknown): UpstreamItem[] {
     const r = typeof right.realpos === 'number' ? right.realpos : Number.MAX_SAFE_INTEGER
     return l - r
   })
-  return output.slice(0, 20)
+  return output.slice(0, HOT_LIST_LIMIT)
 }

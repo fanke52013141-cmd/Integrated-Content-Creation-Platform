@@ -71,6 +71,47 @@ describe('HotspotService', () => {
     })
   })
 
+  it('requests up to 50 rows and preserves ranks past 20', async () => {
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.endsWith('/all')) return jsonResponse({ code: 200, routes: [{ name: 'ithome', path: '/ithome' }] })
+      return jsonResponse({
+        code: 200,
+        data: Array.from({ length: 35 }, (_, index) => ({
+          id: index + 1, title: '热点 ' + (index + 1), url: 'https://example.com/' + index
+        }))
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const service = new HotspotService(embeddedStub())
+    await service.bootstrap()
+    const [result] = await service.refresh(['ithome'])
+    expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith('/ithome?limit=50'))).toBe(true)
+    expect(result.items).toHaveLength(35)
+    expect(result.items[34].rank).toBe(35)
+  })
+
+  it('deduplicates 36kr rows and numbers the visible results in upstream order', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
+      if (String(input).endsWith('/all')) {
+        return jsonResponse({ code: 200, routes: [{ name: '36kr', path: '/36kr' }] })
+      }
+      return jsonResponse({ code: 200, data: [
+        { id: 1, title: '首条', hot: 10 },
+        {},
+        { id: 2, title: '第二条', hot: 99 },
+        { id: 1, title: '重复 ID' },
+        { id: 3, title: '第二条' },
+        { id: 4, title: '第三条' }
+      ] })
+    }))
+    const service = new HotspotService(embeddedStub())
+    const [result] = await service.refresh(['36kr'])
+    expect(result.items.map(({ title, rank }) => [title, rank])).toEqual([
+      ['首条', 1], ['第二条', 2], ['第三条', 3]
+    ])
+  })
+
   it('isolates a broken platform as an error result', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
       if (String(input).endsWith('/all')) {

@@ -68,7 +68,7 @@ export class MaterialSearchService {
   async search(input: MaterialSearchInput, signal?: AbortSignal): Promise<MaterialSearchResult> {
     throwIfCancelled(signal)
     const searchProvider = this.resolveSearchProvider()
-    if (!searchProvider) throw new Error('尚未配置搜索模型：到「AI 服务」添加「豆包搜索」供应商并保存密钥后可联网搜索素材')
+    if (!searchProvider) throw new Error('尚未配置搜索模型：到「模型配置」添加「豆包搜索」供应商并保存密钥后可联网搜索素材')
     const apiKey = this.keyStore.read(searchProvider.providerId)
     const count = input.type === 'web'
       ? Math.min(50, Math.max(1, input.count ?? 10))

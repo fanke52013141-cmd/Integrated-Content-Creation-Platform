@@ -364,7 +364,7 @@ export class ModelGateway {
         // 推理型模型（GLM-5.3 等）会把输出预算耗在 reasoning 上：finish_reason=length 且正文为空
         const finishReason = result.choices?.[0]?.finish_reason
         throw new GatewayError('ParseError', finishReason === 'length'
-          ? '模型在输出上限内只完成了推理、未输出正文（被长度截断）：请在「AI 服务」调大该模型的输出上限，或改用输出上限更高的模型'
+          ? '模型在输出上限内只完成了推理、未输出正文（被长度截断）：请在「模型配置」调大该模型的输出上限，或改用输出上限更高的模型'
           : '模型返回了空内容，请确认该模型的回复是否放在额外字段中')
       }
 

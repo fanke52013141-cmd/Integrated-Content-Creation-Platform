@@ -92,7 +92,7 @@ export class HotspotFilter {
 export function serializeHotListXml(items: HotItem[]): string {
   const body = items
     .map((item, index) =>
-      `${index + 1}. [${escapeXml(item.sourceTitle)}] ${escapeXml(item.title)}`
+      `${index + 1}. ${escapeXml(item.title)}`
     )
     .join('\n')
   return `<热搜列表>\n${body}\n</热搜列表>`

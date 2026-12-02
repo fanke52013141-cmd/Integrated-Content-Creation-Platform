@@ -1,6 +1,6 @@
 /* 创作台：左侧宽主区承载作品管理，右侧三卡片承载待办、续写与新建入口。 */
-.home-page { width: 100%; max-width: 1240px; margin-inline: auto; }
-.home-studio-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(340px, 1fr); gap: var(--space-lg); align-items: start; }
+.home-page { width: 100%; flex: 1 0 auto; }
+.home-studio-grid { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) minmax(340px, 30%); gap: var(--space-lg); align-items: stretch; }
 .home-studio-main, .home-studio-aside { display: flex; flex-direction: column; gap: var(--space-lg); min-width: 0; }
 .home-studio-main > section, .home-studio-aside > section, .home-recent {
   background: var(--surface-solid); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: var(--space-xl);
@@ -63,7 +63,7 @@
   .home-studio-main > section, .home-pending { padding: var(--space-base); }
   .home-resume-main strong { font-size: 20px; }
 }
-.home-work-board { display: grid; gap: 14px; padding: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); min-width: 0; }
+.home-work-board { display: grid; flex: 1 0 auto; align-content: start; gap: 14px; padding: 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); min-width: 0; }
 .home-work-board > header, .home-board-pages { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .home-board-filters { display: flex; gap: 10px; flex-wrap: wrap; }
 .home-board-filters .select-trigger { width: auto; min-width: 140px; }

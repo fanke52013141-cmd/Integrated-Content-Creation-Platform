@@ -280,7 +280,7 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
   }
 
-  /** F16：不依赖模型也能进入本工具——粘贴现成稿、导入 .md 文件、或从空白开始写 */
+  /** F16：不依赖模型也能进入本工具——粘贴现成稿或从空白开始写 */
   async function importArticle(rawMarkdown: string, label: string): Promise<void> {
     if (importing) return
     if (!rawMarkdown.trim()) return showToast({ type: 'error', message: '内容为空，无法导入' })
@@ -810,37 +810,22 @@ function MarkdownPreview({ markdown }: { markdown: string }): React.JSX.Element 
 function articleTitle(markdown: string): string { return markdownTitle(markdown, '未命名成稿') }
 
 /**
- * F16：没有模型也能用本工具。粘贴成稿、导入 .md 文件、或从空白稿开始写，
- * 三者都直接落成本地草稿版本，后续改稿/评审/配图仍按正常文章流程走。
+ * F16：没有模型也能用本工具。粘贴成稿或从空白稿开始写，
+ * 两种方式都直接落成本地草稿版本，后续改稿/评审/配图仍按正常文章流程走。
  */
 function ImportDraftDialog({ open, busy, onClose, onImport }: { open: boolean; busy?: boolean; onClose(): void; onImport(markdown: string, label: string): void }): React.JSX.Element {
   const [pasted, setPasted] = useState('')
-  const [fileName, setFileName] = useState('')
-  const [error, setError] = useState('')
 
   function withTitle(markdown: string): string {
     if (/^\s*#\s+\S/.test(markdown)) return markdown.trimStart()
-    const title = fileName.replace(/\.(md|markdown|txt)$/i, '').trim() || '导入的稿件'
+    const title = '导入的稿件'
     return `# ${title}\n\n${markdown.trim()}`
-  }
-
-  async function readPickedFile(event: React.ChangeEvent<HTMLInputElement>): Promise<void> {
-    const file = event.target.files?.[0]
-    setError('')
-    if (!file) return
-    const text = await file.text()
-    if (text.length > 190_000) { setError('文件内容过长（上限约 19 万字符），请拆分后再导入'); return }
-    if (!text.trim()) { setError('文件内容为空'); return }
-    setFileName(file.name); setPasted(text)
   }
 
   return <ModalBase open={open} onClose={onClose} titleId="import-draft-title" scrollBody className="import-draft-dialog">
     <header><div><h2 id="import-draft-title">导入现成文章</h2></div><button className="icon-button" onClick={onClose} aria-label="关闭"><X size={20} /></button></header>
-    <label className="field"><span>粘贴 Markdown</span><textarea name="importMarkdown" autoComplete="off" rows={8} value={pasted} maxLength={190000} onChange={(event) => { setPasted(event.target.value); setError('') }} placeholder="# 标题&#10;&#10;把已经写好的正文粘贴到这里…" /></label>
-    {fileName && <p className="micro-copy">已读取文件：{fileName}</p>}
-    {error && <p className="inline-alert danger">{error}</p>}
+    <label className="field"><span>粘贴 Markdown</span><textarea name="importMarkdown" autoComplete="off" rows={8} value={pasted} maxLength={190000} onChange={(event) => setPasted(event.target.value)} placeholder="# 标题&#10;&#10;把已经写好的正文粘贴到这里…" /></label>
     <footer>
-      <label className="button secondary compact file-pick"><FileUp size={16} />选择 .md 文件<input type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onChange={(event) => void readPickedFile(event)} /></label>
       <button className="button ghost" disabled={busy} onClick={onClose}>取消</button>
       <button className="button secondary" disabled={busy || !pasted.trim()} onClick={() => onImport(withTitle(pasted), '粘贴稿')}><ClipboardPaste size={16} />导入粘贴内容</button>
       <button className="button primary" disabled={busy} onClick={() => onImport('# 未命名文章\n\n', '空白稿')}><FilePlus2 size={16} />从空白稿开始写</button>

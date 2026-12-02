@@ -1,8 +1,8 @@
 import DOMPurify from 'dompurify'
 
 // 共享文案（2026-11-06 全页面审查）：同一事项全站一句话，避免多种说法并存。
-export const MISSING_MODEL_MESSAGE = '还没有可用模型：请先在「AI 服务」配置并启用一个供应商'
-export const MISSING_IMAGE_MODEL_MESSAGE = '还没有可用生图模型：请先在「AI 服务」为供应商开启图片能力'
+export const MISSING_MODEL_MESSAGE = '还没有可用模型：请先在「模型配置」配置并启用一个供应商'
+export const MISSING_IMAGE_MODEL_MESSAGE = '还没有可用生图模型：请先在「模型配置」为供应商开启图片能力'
 export const SELECT_MODEL_MESSAGE = '请先选择一个模型'
 /** 评审/配图/排版三个页面的空态共用了这句话，抽成常量防止改一处漏两处。 */
 export const NEED_ARTICLE_MESSAGE = '先准备一篇文章：可以在「文章创作」里写，也可以导入现成稿。'

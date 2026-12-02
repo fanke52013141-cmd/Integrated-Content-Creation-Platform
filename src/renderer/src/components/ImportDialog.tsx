@@ -1,58 +1,15 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, FileDown, FileUp, LoaderCircle, Upload, X } from 'lucide-react'
+import { AlertTriangle, FileUp, LoaderCircle, Upload, X } from 'lucide-react'
 import type {
   ContentImportAssociations,
-  ContentImportFormat,
   ContentImportKind,
   ContentImportPreview,
-  ContentImportResult,
-  PickedImportFile
+  ContentImportResult
 } from '../../../shared/contracts'
 import { errorMessage } from '../lib'
 import { ModalBase } from './ModalBase'
 import { Select } from './Select'
 import type { ToastState } from './Toast'
-
-const FORMAT_OPTIONS: Record<ContentImportKind, Array<{ value: ContentImportFormat; label: string }>> = {
-  account: [
-    { value: 'csv', label: 'CSV 标准表格' },
-    { value: 'markdown', label: '字段文本（字段：值）' },
-    { value: 'json', label: 'JSON' }
-  ],
-  'hot-item': [
-    { value: 'csv', label: 'CSV 标准表格' },
-    { value: 'markdown', label: '一行一条' },
-    { value: 'json', label: 'JSON' }
-  ],
-  topic: [
-    { value: 'csv', label: 'CSV 标准表格' },
-    { value: 'markdown', label: 'Markdown 列表' },
-    { value: 'json', label: 'JSON' }
-  ],
-  framework: [
-    { value: 'csv', label: 'CSV 标准表格' },
-    { value: 'markdown', label: 'Markdown 标题' },
-    { value: 'json', label: 'JSON' }
-  ],
-  article: [
-    { value: 'csv', label: 'CSV 标准表格' },
-    { value: 'markdown', label: 'Markdown' },
-    { value: 'json', label: 'JSON' },
-    { value: 'html', label: 'HTML（会转成 Markdown）' }
-  ],
-  review: [
-    { value: 'csv', label: 'CSV 标准表格' },
-    { value: 'markdown', label: '一行一条' },
-    { value: 'json', label: 'JSON' }
-  ],
-  'visual-plan': [{ value: 'csv', label: 'CSV 图片与配图方案' }, { value: 'json', label: 'JSON 方案' }],
-  layout: [
-    { value: 'html', label: 'HTML（保留结构/内联样式）' },
-    { value: 'json', label: 'JSON（title + html）' }
-  ],
-  'publish-form': [{ value: 'csv', label: 'CSV 标准表格' }, { value: 'json', label: 'JSON 交付信息' }],
-  prompt: [{ value: 'json', label: 'JSON 提示词' }]
-}
 
 const KIND_LABEL: Record<ContentImportKind, string> = {
   account: '账号定位',
@@ -94,10 +51,7 @@ interface ImportDialogProps {
 }
 
 export function ImportDialog({ open, kind, onClose, onImported, showToast, associations, targetFields }: ImportDialogProps): React.JSX.Element {
-  const [mode, setMode] = useState<'file' | 'paste'>('file')
-  const [picked, setPicked] = useState<PickedImportFile | null>(null)
   const [content, setContent] = useState('')
-  const [format, setFormat] = useState<ContentImportFormat>(FORMAT_OPTIONS[kind][0].value)
   const [preview, setPreview] = useState<ContentImportPreview | null>(null)
   const [mapping, setMapping] = useState<Record<string, string>>({})
   const [commitMode, setCommitMode] = useState<'create' | 'new-version'>('create')
@@ -106,10 +60,7 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
 
   useEffect(() => {
     if (!open) return
-    setMode('file')
-    setPicked(null)
     setContent('')
-    setFormat(FORMAT_OPTIONS[kind][0].value)
     setPreview(null)
     setMapping({})
     setCommitMode('create')
@@ -123,47 +74,12 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
     setCommitMode('create')
   }
 
-  async function chooseFile(): Promise<void> {
-    setBusy(true); setError(''); setPreview(null)
-    try {
-      const file = await window.moliu.imports.pickFile({ kind })
-      if (!file) return
-      setPicked(file)
-      setFormat(file.format)
-      const parsed = await window.moliu.imports.preview({ kind, filePath: file.path })
-      adoptPreview(parsed)
-    } catch (reason) {
-      setError(errorMessage(reason))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function parsePaste(): Promise<void> {
     if (!content.trim()) { setError('请先粘贴内容'); return }
     setBusy(true); setError(''); setPreview(null)
     try {
-      // 用户粘贴 JSON 时不必先手动切换格式；只在当前类型支持 JSON 时自动识别。
-      const looksJson = /^[\[{]/.test(content.trim())
-      const effectiveFormat = looksJson && FORMAT_OPTIONS[kind].some((option) => option.value === 'json') ? 'json' : format
-      if (effectiveFormat !== format) setFormat(effectiveFormat)
-      const parsed = await window.moliu.imports.preview({ kind, content, format: effectiveFormat, fileName: `粘贴内容.${effectiveFormat === 'markdown' ? 'md' : effectiveFormat}` })
+      const parsed = await window.moliu.imports.preview({ kind, content, format: 'json', fileName: '粘贴内容.json' })
       adoptPreview(parsed)
-    } catch (reason) {
-      setError(errorMessage(reason))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function downloadTemplate(): Promise<void> {
-    setBusy(true)
-    setError('')
-    try {
-      const result = await window.moliu.imports.downloadTemplate({ kind })
-      showToast(result.path
-        ? { type: 'success', message: `标准模板已下载：${result.path}` }
-        : { type: 'info', message: '已取消下载模板' })
     } catch (reason) {
       setError(errorMessage(reason))
     } finally {
@@ -193,7 +109,6 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
   }
 
   const canImport = Boolean(preview && preview.items.length && !preview.errors.length)
-  const associationLabels = associations ? ([['accountId', '账号'], ['topicId', '选题'], ['frameworkId', '框架'], ['articleId', '文章'], ['layoutId', '排版稿']] as const).filter(([key]) => associations[key]).map(([, label]) => label) : []
 
   return (
     <ModalBase open={open} onClose={onClose} titleId="import-dialog-title" className="import-dialog">
@@ -205,50 +120,25 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
       </header>
 
       <div className="import-dialog-body">
-        <div className="import-template-bar">
-          <span>标准表格已带表头与示例。</span>
-          <button className="button ghost compact" disabled={busy} onClick={() => void downloadTemplate()}><FileDown size={16} />下载标准模板</button>
+        <div className="import-source-panel">
+          <label className="field">
+            <span>粘贴 JSON</span>
+            <textarea
+              name="importContent"
+              data-autofocus
+              autoComplete="off"
+              rows={8}
+              value={content}
+              onChange={(event) => { setContent(event.target.value); setPreview(null); setError('') }}
+              placeholder={`粘贴${KIND_LABEL[kind]}内容…`}
+            />
+          </label>
         </div>
-        {kind === 'visual-plan' && <p className="form-hint">本地图片放在 CSV 表格同目录或子目录，表格中填写相对路径；也可填写公网图片地址。</p>}
-        <div className="segmented import-source-tabs" role="tablist" aria-label="导入方式">
-          <button role="tab" aria-selected={mode === 'file'} className={mode === 'file' ? 'active' : ''} onClick={() => { setMode('file'); setPreview(null); setError(''); setFormat(FORMAT_OPTIONS[kind][0].value) }}>选择文件</button>
-          <button role="tab" aria-selected={mode === 'paste'} className={mode === 'paste' ? 'active' : ''} onClick={() => { setMode('paste'); setPreview(null); setError(''); setFormat(FORMAT_OPTIONS[kind][0].value) }}>粘贴内容</button>
-        </div>
 
-        {mode === 'file' ? (
-          <div className="import-source-panel">
-            <button className="import-file-picker" type="button" data-autofocus onClick={() => void chooseFile()} disabled={busy}>
-              <Upload size={20} />
-              <span>
-                <strong>{picked ? picked.name : `选择${KIND_LABEL[kind]}文件`}</strong>
-                <small>{picked ? `${Math.max(1, Math.round(picked.size / 1024))} KB · ${picked.format.toUpperCase()}` : FORMAT_OPTIONS[kind].map(option => option.label).join(' / ') + (kind === 'article' ? ' / DOCX 文件' : '')}</small>
-              </span>
-            </button>
-          </div>
-        ) : (
-          <div className="import-source-panel">
-            <label className="field">
-              <span>内容格式</span>
-              <Select ariaLabel="内容格式" value={format} onChange={(value) => setFormat(value as ContentImportFormat)} options={FORMAT_OPTIONS[kind]} />
-            </label>
-            <label className="field">
-              <span>粘贴内容</span>
-              <textarea
-                name="importContent"
-                autoComplete="off"
-                rows={8}
-                value={content}
-                onChange={(event) => { setContent(event.target.value); setPreview(null); setError('') }}
-                placeholder={kind === 'article' ? '# 标题\n\n粘贴正文…' : kind === 'framework' ? '# 标题\n\n## 章节\n\n内容…' : `粘贴${KIND_LABEL[kind]}内容，或查看下方 JSON 格式示例`}
-              />
-            </label>
-          </div>
-        )}
-
-        <details className="import-format-help"><summary>查看{KIND_LABEL[kind]}导入格式示例</summary><p className="micro-copy">JSON 适合保留完整字段。确认真实内容后再导入；示例不会自动保存。{kind === 'prompt' ? '提示词 key 必须已存在；模型可用 modelBinding: { providerId, modelId } 指定，不含密钥。' : ''}</p><pre>{JSON.stringify(IMPORT_EXAMPLES[kind], null, 2)}</pre></details>
-
-        {associationLabels.length > 0 && <p className="import-association-note">将关联当前{associationLabels.join('、')}。</p>}
-
+        <section className="import-format-help" aria-label="JSON 示例">
+          <strong>JSON 示例</strong>
+          <pre>{JSON.stringify(IMPORT_EXAMPLES[kind], null, 2)}</pre>
+        </section>
 
         {error && <p className="inline-alert" role="alert"><AlertTriangle size={16} />{error}</p>}
 
@@ -309,7 +199,7 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
         <span />
         <div>
           <button className="button secondary" onClick={onClose} disabled={busy}>取消</button>
-          {mode === 'paste' && !preview && (
+          {!preview && (
             <button className="button secondary" onClick={() => void parsePaste()} disabled={busy || !content.trim()}>
               {busy ? <LoaderCircle size={16} className="spin" /> : <FileUp size={16} />}解析预览
             </button>

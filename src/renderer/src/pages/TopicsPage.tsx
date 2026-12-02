@@ -1,3 +1,4 @@
+import { SourcePlatformIcon } from '../components/SourcePlatformIcon'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookmarkCheck,
@@ -306,15 +307,14 @@ export function TopicsPage({
       <section className="topic-composer">
         <div className="topic-composer-head">
           <div>
-            <h3>开始一个选题批次</h3>
+            <h3>生成选题</h3>
           </div>
-          <span className="topic-schema-note">当前模板 · {schema.length} 个字段</span>
         </div>
           <>
             <div className="topic-generation-layout">
               <div className="topic-generation-main">
                 <div className="field">
-                  <span className="field-label">账号定位<em>{accountIds.size ? `已选 ${accountIds.size} 个，轮换使用` : '不使用账号定位'}</em></span>
+                  <span className="field-label">账号定位</span>
                   <div className="topic-account-pool">
                     {lockedAccounts.map((account) => (
                       <label key={account.id} className={accountIds.has(account.id) ? 'selected' : ''}>
@@ -337,7 +337,7 @@ export function TopicsPage({
                   </div>
                 </div>
                 <label className="field topic-keyword-field">
-                  <span>主题<em>每行一个关键词，多关键词轮换或穷举</em></span>
+                  <span>主题</span>
                   <textarea
                     name="seedKeyword"
                     autoComplete="off"
@@ -349,13 +349,12 @@ export function TopicsPage({
                         void generate()
                       }
                     }}
-                    placeholder={'输入热点关键词或内容方向，每行一个（Ctrl+Enter 直接生成）\n例如：\nAI 编程\n效率工具'}
-                    rows={4}
+                    placeholder="输入主题"
+                    rows={3}
                   />
                 </label>
                 <details className="topic-favorites-picker">
                   <summary className="topic-favorites-heading"><FolderHeart size={20} /><strong>关联热点</strong><span>已选 {favoriteIds.size} 条</span></summary>
-                  <button className="button ghost compact" onClick={() => onNavigate('hotspots')}>管理收藏</button>
                   {favorites.length ? (
                     <div className="topic-favorite-options">
                       {favorites.map((favorite) => (
@@ -372,8 +371,8 @@ export function TopicsPage({
                               return next
                             })}
                           />
-                          <span className="favorite-source-mark">{favorite.hotItem.sourceTitle.slice(0, 1)}</span>
-                          <span>{favorite.hotItem.title}</span>
+                          <span className="source-mark" title={favorite.hotItem.sourceTitle}><SourcePlatformIcon source={{ id: favorite.hotItem.source, displayName: favorite.hotItem.sourceTitle }} /></span>
+                          <span title={favorite.hotItem.title}>{favorite.hotItem.title}</span>
                         </label>
                       ))}
                     </div>
@@ -388,7 +387,7 @@ export function TopicsPage({
                   <Select value={modelTarget} onChange={setModelTarget} placeholder="选择模型" options={models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))} ariaLabel="模型" />
                 </label>
                 <div className="field topic-count-field">
-                  <span className="field-label">数量<em>每组账号×关键词</em></span>
+                  <span className="field-label">数量</span>
                   <Segmented ariaLabel="数量" value={String(count)} onChange={(value) => setCount(Number(value))} options={[1, 2, 3, 4, 5].map((value) => ({ value: String(value), label: `${value} 条` }))} />
                 </div>
                 {(accountIds.size > 1 || seedKeywords.length > 1) && (
@@ -407,13 +406,11 @@ export function TopicsPage({
                 )}
                 <div className="topic-template-summary">
                   <span>输出模板</span>
-                  <strong>{schema.length} 个字段</strong>
-                  <button className="button ghost compact" onClick={() => setSchemaOpen(true)}>编辑模板</button>
+
                 </div>
               </aside>
             </div>
             <footer className="topic-compose-footer">
-              <span><Link2 size={16} />{selectedFavorites.length} 条热点</span>
               {selectedFavorites.length > 0 && <details><summary>核对热点来源（缓存快照）</summary>{selectedFavorites.map(favorite => <p key={favorite.id}>{favorite.hotItem.title} · {favorite.hotItem.sourceTitle} · {favorite.hotItem.updateTime || favorite.createdAt}<br />{favorite.hotItem.url}<br />{favorite.hotItem.desc || '无摘要，请核对来源后使用'}</p>)}</details>}
               {stream.active ? (
                 <button className="button danger" onClick={stream.cancel}><X size={16} />取消生成</button>

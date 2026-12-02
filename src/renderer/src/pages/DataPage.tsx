@@ -85,7 +85,7 @@ export function DataPage({ showToast }: { showToast(toast: ToastState): void }):
       <aside className="data-sidebar">
         <section className="panel data-storage"><h3><HardDrive size={20} />本地存储</h3><code>{path || '正在读取…'}</code></section>
         <section className="panel data-transfer"><h3><FolderArchive size={20} />备份迁移</h3><p>将备份带到其他设备，或核对外部备份后恢复。</p><button className="button secondary" disabled={busy} onClick={() => void portable(false)}><Download size={16} />导出到外部目录</button><small>导出文件不包含密钥。</small><div className="data-transfer-divider" /><button className="button secondary" disabled={busy} onClick={() => void portable(true)}><FolderArchive size={16} />选择外部备份并核对</button></section>
-        <p className="data-note">备份包含 AI 服务与公众号配置等全部数据，请妥善保存。</p>
+        <p className="data-note">备份包含模型配置与公众号配置等全部数据，请妥善保存。</p>
       </aside>
     </div>
     {ConfirmPortal}

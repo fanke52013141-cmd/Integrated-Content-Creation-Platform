@@ -28,7 +28,6 @@ const HotspotsPage = lazy(() => import('./pages/HotspotsPage').then(m => ({ defa
 const TopicsPage = lazy(() => import('./pages/TopicsPage').then(m => ({ default: m.TopicsPage })))
 const MaterialsPage = lazy(() => import('./pages/MaterialsPage').then(m => ({ default: m.MaterialsPage })))
 const ProvidersPage = lazy(() => import('./pages/ProvidersPage').then(m => ({ default: m.ProvidersPage })))
-const PlatformsPage = lazy(() => import('./pages/PlatformsPage').then(m => ({ default: m.PlatformsPage })))
 const FrameworksPage = lazy(() => import('./pages/FrameworksPage').then(m => ({ default: m.FrameworksPage })))
 const ArticlesPage = lazy(() => import('./pages/ArticlesPage').then(m => ({ default: m.ArticlesPage })))
 const ReviewsPage = lazy(() => import('./pages/ReviewsPage').then(m => ({ default: m.ReviewsPage })))
@@ -61,6 +60,7 @@ function AppShell(): React.JSX.Element {
   const routerNavigate = useRouterNavigate()
   const route: RouteId = useMemo(() => {
     const pathname = location.pathname.replace(/^\//, '')
+    if (pathname === 'platforms') return 'hotspots'
     return ROUTE_IDS.includes(pathname) ? (pathname as RouteId) : 'home'
   }, [location.pathname])
 
@@ -115,7 +115,7 @@ function AppShell(): React.JSX.Element {
   }, [focusArticleId, openWork])
 
   // 缺模型的报错高频出现，统一给「去配置」出口，不再让用户自己去侧栏找
-  const MODEL_REQUIRED_PATTERN = /(请先配置|请选择)[^\n。]*(模型|AI 服务)|(没有|暂无|尚未)[^\n。]*可用模型|(请先在|请到)[^\n。]*「?AI\s*服务」?[^\n。]*配置|没有可用的文本模型/
+  const MODEL_REQUIRED_PATTERN = /(请先配置|请选择)[^\n。]*模型|(没有|暂无|尚未)[^\n。]*可用模型|(请先在|请到)[^\n。]*「?模型配置」?[^\n。]*配置|没有可用的文本模型/
   const toastTimers = useRef(new Map<number, number>())
   const removeToast = useCallback((id: number): void => {
     const timer = toastTimers.current.get(id)
@@ -269,7 +269,6 @@ function AppShell(): React.JSX.Element {
               showToast={showToast}
             />
           )}
-          {route === 'platforms' && <PlatformsPage onNavigate={navigate} showToast={showToast} />}
           {route === 'hotspots' && (
             <HotspotsPage
               accounts={data.accounts}

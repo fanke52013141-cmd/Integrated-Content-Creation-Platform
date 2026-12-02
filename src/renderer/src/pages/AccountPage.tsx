@@ -9,15 +9,12 @@ import {
   CircleUserRound,
   Clock3,
   Copy,
-  FileClock,
   FileText,
   FileUp,
   Flame,
-  GitCompare,
   Globe,
   KeyRound,
   Lock,
-  LockOpen,
   Pencil,
   Plus,
   RotateCcw,
@@ -38,7 +35,6 @@ import {
   type AccountProfileSummary,
   type AccountRedlineKind,
   type AccountStyleSample,
-  type AccountVersion,
   type ArticleSummary,
   type GenerateAccountResult,
   type ProviderSummary,
@@ -48,15 +44,11 @@ import { DEFAULT_STYLE_SAMPLE_CHAR_BUDGET, serializeAccountXml } from '../../../
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import type { RouteId } from '../components/Layout'
 import { ImportDialog } from '../components/ImportDialog'
-import { ModalBase } from '../components/ModalBase'
 import { PageHeader } from '../components/PageHeader'
-import { NextStepBar } from '../components/PageHeader'
-import { SourceBadge } from '../components/SourceBadge'
 import { Select } from '../components/Select'
-import { VirtualList } from '../components/VirtualList'
 import { useConfirm } from '../components/useConfirm'
 import type { ToastState } from '../components/Toast'
-import { errorMessage, formatDate, formatFullDate, MISSING_MODEL_MESSAGE } from '../lib'
+import { errorMessage, formatFullDate, MISSING_MODEL_MESSAGE } from '../lib'
 import { AccountLayoutPanel } from '../components/layout/AccountLayoutPanel'
 
 type AccountMode = 'list' | 'wizard' | 'editor'
@@ -66,15 +58,7 @@ type AccountMode = 'list' | 'wizard' | 'editor'
  * 新手面对九个等权空白框容易直接放弃，因此明确标出「最少填哪几个」。
  * 命名与 shared/contracts 中 DEFAULT 字段定义保持一致。
  */
-const CORE_FIELD_NAMES = ['账号名称', '目标受众', '写作风格'] as const
 
-/** 完整度说明：光给百分比不解决问题，用户需要知道「达到多少才够用」 */
-function completenessHint(percent: number): string {
-  if (percent >= 80) return '很好'
-  if (percent >= 40) return '基本够用'
-  if (percent > 0) return '还能用，但成稿会比较泛'
-  return '尚未填写'
-}
 
 interface AccountPageProps {
   accounts: AccountProfileSummary[]
@@ -92,12 +76,10 @@ export function AccountPage({
   showToast
 }: AccountPageProps): React.JSX.Element {
   const [mode, setMode] = useState<AccountMode>('list')
-  const [selectedId, setSelectedId] = useState<string>()
   const [account, setAccount] = useState<AccountProfile | null>(null)
   const [loadingAccount, setLoadingAccount] = useState(false)
 
   async function openAccount(id: string): Promise<void> {
-    setSelectedId(id)
     setLoadingAccount(true)
     setMode('editor')
     try {
@@ -134,17 +116,10 @@ export function AccountPage({
         loading={loadingAccount}
         onBack={() => {
           setMode('list')
-          setSelectedId(undefined)
           setAccount(null)
         }}
         onChanged={(updated) => {
           setAccount(updated)
-          void onRefresh()
-        }}
-        onDeleted={() => {
-          setMode('list')
-          setSelectedId(undefined)
-          setAccount(null)
           void onRefresh()
         }}
         onNavigate={onNavigate}
@@ -156,7 +131,6 @@ export function AccountPage({
   return (
     <AccountList
       accounts={accounts}
-      selectedId={selectedId}
       onCreate={() => setMode('wizard')}
       onOpen={(id) => void openAccount(id)}
       onNavigate={onNavigate}
@@ -168,7 +142,6 @@ export function AccountPage({
 
 function AccountList({
   accounts,
-  selectedId,
   onCreate,
   onOpen,
   onNavigate,
@@ -176,18 +149,39 @@ function AccountList({
   showToast
 }: {
   accounts: AccountProfileSummary[]
-  selectedId?: string
   onCreate(): void
   onOpen(id: string): void
   onNavigate(route: RouteId): void
   onRefresh(): Promise<void>
   showToast(toast: ToastState): void
 }): React.JSX.Element {
+  const { confirm, ConfirmPortal } = useConfirm()
+  const [deleting, setDeleting] = useState(false)
   const [search, setSearch] = useState('')
   const [importOpen, setImportOpen] = useState(false)
   const filtered = accounts.filter((account) =>
     account.name.toLowerCase().includes(search.trim().toLowerCase())
   )
+
+  async function removeAccount(account: AccountProfileSummary): Promise<void> {
+    if (!(await confirm({
+      title: '删除这个账号？',
+      message: `“${account.name}”及其全部版本将被永久删除，且无法恢复。`,
+      danger: true,
+      confirmLabel: '永久删除账号'
+    }))) return
+
+    setDeleting(true)
+    try {
+      await window.moliu.accounts.remove(account.id)
+      await onRefresh()
+      showToast({ type: 'success', message: '账号已删除' })
+    } catch (error) {
+      showToast({ type: 'error', message: errorMessage(error) })
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   return (
     <div className="page account-list-page">
@@ -221,35 +215,30 @@ function AccountList({
             <span>{filtered.length} 个账号</span>
           </div>
           <section className="account-card-grid">
-            <VirtualList
-              className="account-cards"
-              items={filtered}
-              estimateSize={() => 300}
-              renderItem={(account) => (
-                <button
+            <div className="account-cards">
+              {filtered.map(account => (
+                <article
                   key={account.id}
-                  className={`account-card ${selectedId === account.id ? 'selected' : ''}`}
-                  onClick={() => onOpen(account.id)}
+                  className={`account-card ${account.isCurrent ? 'selected' : ''}`}
+                  aria-current={account.isCurrent ? true : undefined}
                 >
                   <div className="account-card-head">
-                    <span className="profile-avatar">{account.name.slice(0, 1)}</span>
-                    {/* 徽章降噪（2026-11-06 审查）：卡片正面只留「当前」一枚；状态与完整度并入元信息行 */}
-                    <div className="account-badges">
-                      {account.isCurrent && <span className="badge primary">当前</span>}
-                    </div>
+                    <h3>{account.name}</h3>
                   </div>
-                  <h3>{account.name}</h3>
-                  <p>{account.intro || '暂未填写账号简介'}</p>
-                  <div className="account-card-domain">{account.domain || '未设置领域'}</div>
                   <footer>
-                    <SourceBadge source={account.importSource} />
-                    <span>{account.status === 'locked' ? '已锁定' : '草稿'} · 完整度 {account.completeness}%</span>
-                    <span>v{account.versionCount} · {formatDate(account.updatedAt)}</span>
-                    <span className="account-edit-link">编辑定位 <ChevronRight size={16} /></span>
+                    <time dateTime={account.updatedAt}>{formatFullDate(account.updatedAt)}</time>
+                    <div className="account-card-actions">
+                      <button type="button" className="icon-button danger" aria-label={`删除 ${account.name}`} title="删除账号" disabled={deleting} onClick={() => void removeAccount(account)}>
+                        <Trash2 size={16} />
+                      </button>
+                      <button type="button" className="icon-button" aria-label={`编辑 ${account.name}`} title="编辑定位" onClick={() => onOpen(account.id)}>
+                        <Pencil size={16} />
+                      </button>
+                    </div>
                   </footer>
-                </button>
-              )}
-            />
+                </article>
+              ))}
+            </div>
           </section>
           {!filtered.length && (
             <div className="center-empty"><Search size={24} /><strong>没有匹配的账号</strong></div>
@@ -280,6 +269,7 @@ function AccountList({
         onImported={() => { void onRefresh() }}
         showToast={showToast}
       />
+      {ConfirmPortal}
     </div>
   )
 }
@@ -535,7 +525,7 @@ function AccountWizard({
               </div>
               {!usableProviders.length && (
                 <button className="inline-alert" onClick={() => onNavigate('providers')}>
-                  <KeyRound size={16} />需要先配置 AI 服务 <ChevronRight size={16} />
+                  <KeyRound size={16} />请先完成模型配置 <ChevronRight size={16} />
                 </button>
               )}
               <button className="text-button" onClick={startManual}>手动填写字段</button>
@@ -608,7 +598,6 @@ function AccountEditor({
   loading,
   onBack,
   onChanged,
-  onDeleted,
   onNavigate,
   showToast
 }: {
@@ -616,7 +605,6 @@ function AccountEditor({
   loading: boolean
   onBack(): void
   onChanged(account: AccountProfile): void
-  onDeleted(): void
   onNavigate(route: RouteId): void
   showToast(toast: ToastState): void
 }): React.JSX.Element {
@@ -624,12 +612,12 @@ function AccountEditor({
   const [fields, setFields] = useState<AccountField[]>([])
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [restoreVersionId, setRestoreVersionId] = useState<string>()
   const [dimension, setDimension] = useState<AccountDimension>('fields')
-  const [diffVersion, setDiffVersion] = useState<AccountVersion>()
+  const [viewVersionId, setViewVersionId] = useState<string>()
   const [layoutDirty, setLayoutDirty] = useState(false)
 
   useEffect(() => {
+    setViewVersionId(undefined)
     setFields(account?.fields ?? [])
     setDirty(false)
   }, [account])
@@ -640,6 +628,8 @@ function AccountEditor({
 
   const loadedAccount = account
   const locked = loadedAccount.status === 'locked'
+  const viewedVersion = loadedAccount.versions.find(version => version.id === viewVersionId && version.id !== loadedAccount.currentVersionId)
+  const visibleFields = viewedVersion?.fields ?? fields
 
   function updateFields(next: AccountField[]): void {
     setFields(next)
@@ -676,7 +666,6 @@ function AccountEditor({
     try {
       const updated = await window.moliu.accounts.setLocked(loadedAccount.id, false)
       onChanged(updated)
-      showToast({ type: 'success', message: '账号已解锁，可以继续编辑' })
     } catch (error) {
       showToast({ type: 'error', message: errorMessage(error) })
     }
@@ -688,41 +677,6 @@ function AccountEditor({
       const updated = await window.moliu.accounts.get(loadedAccount.id)
       if (updated) onChanged(updated)
       showToast({ type: 'success', message: '已设为当前账号' })
-    } catch (error) {
-      showToast({ type: 'error', message: errorMessage(error) })
-    }
-  }
-
-  async function requestRestore(versionId: string): Promise<void> {
-    if (!(await confirm({
-      title: '恢复历史版本？',
-      message: '所选版本会复制为一个新的草稿版本，当前版本仍会保留。',
-      confirmLabel: '恢复为新草稿'
-    }))) return
-    setRestoreVersionId(versionId)
-    await restore()
-  }
-
-  async function restore(): Promise<void> {
-    if (!restoreVersionId) return
-    try {
-      const updated = await window.moliu.accounts.restore({
-        profileId: loadedAccount.id,
-        versionId: restoreVersionId
-      })
-      setRestoreVersionId(undefined)
-      onChanged(updated)
-      showToast({ type: 'success', message: '历史版本已恢复为新草稿' })
-    } catch (error) {
-      showToast({ type: 'error', message: errorMessage(error) })
-    }
-  }
-
-  async function remove(): Promise<void> {
-    try {
-      await window.moliu.accounts.remove(loadedAccount.id)
-      showToast({ type: 'success', message: '账号已删除' })
-      onDeleted()
     } catch (error) {
       showToast({ type: 'error', message: errorMessage(error) })
     }
@@ -741,22 +695,15 @@ function AccountEditor({
 
             <h2>{loadedAccount.name}</h2>
           </div>
-          <span className={`badge ${locked ? 'success' : 'neutral'}`}>
-            {locked ? <Lock size={16} /> : <LockOpen size={16} />}
-            {locked ? '已锁定' : '草稿'}
-          </span>
-          <span className={`badge ${loadedAccount.completeness >= 80 ? 'success' : 'neutral'}`}>
-            完整度 {loadedAccount.completeness}% · {completenessHint(loadedAccount.completeness)}
-          </span>
           {dirty && <span className="unsaved-dot">未保存</span>}
         </div>
         <div className="editor-heading-actions">
           {!loadedAccount.isCurrent && (
             <button className="button secondary" onClick={() => void setCurrent()}>设为当前</button>
           )}
-          {locked ? (
+          {viewedVersion ? null : locked ? (
             <button className="button secondary" onClick={() => void unlock()}>
-              <LockOpen size={16} />解锁编辑
+              编辑
             </button>
           ) : (
             <>
@@ -768,17 +715,13 @@ function AccountEditor({
               </button>
             </>
           )}
+          {locked && (
+            <button className="button primary" onClick={() => onNavigate('hotspots')}>
+              <Flame size={16} />下一步：找热点<ChevronRight size={16} />
+            </button>
+          )}
         </div>
       </div>
-
-      {locked && (
-        <NextStepBar
-          text="账号定位已锁定，可以开始寻找内容方向"
-          actionLabel="下一步：找热点"
-          icon={<Flame size={16} />}
-          onAction={() => onNavigate('hotspots')}
-        />
-      )}
 
       <div className="segmented account-dimension-tabs" role="tablist" aria-label="账号维度">
         {dimensionTabs.map((tab) => (
@@ -813,19 +756,15 @@ function AccountEditor({
           <div className="panel fields-panel">
             <div className="section-heading">
               <div><h3>定位字段</h3></div>
-              {!locked && (
+              {!locked && !viewedVersion && (
                 <button className="button ghost compact" onClick={() => updateFields([...fields, newCustomField()])}>
                   <Plus size={16} />添加字段
                 </button>
               )}
             </div>
-            {/* 告诉用户最少填哪几个就能开始，避免面对九个空框直接放弃 */}
-            <p className="field-priority-hint" role="note">
-              先填 <strong>账号名称、目标受众、写作风格</strong> 这 3 个就能开始写，其余可以之后补。
-            </p>
             <GeneratedFields
-              fields={fields}
-              locked={locked}
+              fields={visibleFields}
+              locked={locked || Boolean(viewedVersion)}
               onChange={updateFields}
               onAdd={() => updateFields([...fields, newCustomField()])}
               onRemove={(id) => {
@@ -846,7 +785,7 @@ function AccountEditor({
                   title="复制"
                   aria-label="复制"
                   onClick={() => {
-                    void navigator.clipboard.writeText(serializeAccountXml(fields, loadedAccount.redlines, {
+                    void navigator.clipboard.writeText(serializeAccountXml(visibleFields, loadedAccount.redlines, {
                       memories: loadedAccount.memories,
                       samples: loadedAccount.styleSamples
                     }))
@@ -857,8 +796,8 @@ function AccountEditor({
                 </button>
               </div>
               <details className="xml-panel-details">
-                <summary>开发者视图（生成时传给模型的结构化资料，含红线、记忆与启用样文）</summary>
-                <pre>{serializeAccountXml(fields, loadedAccount.redlines, {
+                <summary>查看结构化内容</summary>
+                <pre>{serializeAccountXml(visibleFields, loadedAccount.redlines, {
                   memories: loadedAccount.memories,
                   samples: loadedAccount.styleSamples
                 })}</pre>
@@ -872,48 +811,20 @@ function AccountEditor({
               </div>
               <div className="version-list">
                 {loadedAccount.versions.map((version) => (
-                  <div
+                  <button
                     key={version.id}
-                    className={`version-item ${version.id === loadedAccount.currentVersionId ? 'current' : ''}`}
+                    type="button"
+                    className="account-version-row"
+                    aria-pressed={version.id === (viewedVersion?.id ?? loadedAccount.currentVersionId)}
+                    onClick={() => setViewVersionId(version.id)}
                   >
-                    <button
-                      className="version-main"
-                      disabled={version.id === loadedAccount.currentVersionId}
-                      title={version.id === loadedAccount.currentVersionId ? '当前版本' : '点击恢复为当前版本'}
-                      onClick={() => void requestRestore(version.id)}
-                    >
-                      <span className="version-icon"><FileClock size={16} /></span>
-                      <span>
-                        <strong>版本 {version.versionNumber}</strong>
-                        <small>{formatFullDate(version.createdAt)} · {sourceLabel(version.source)}</small>
-                      </span>
-                      {version.id === loadedAccount.currentVersionId && <span className="badge primary">当前</span>}
-                    </button>
-                    <button
-                      className="icon-button version-diff"
-                      title="与当前版本对比"
-                      aria-label={`版本 ${version.versionNumber} 与当前版本对比`}
-                      onClick={() => setDiffVersion(version)}
-                    >
-                      <GitCompare size={16} />
-                    </button>
-                  </div>
+                    <strong>{version.versionNumber}.0</strong>
+                    <time dateTime={version.createdAt}>{formatFullDate(version.createdAt)}</time>
+                  </button>
                 ))}
               </div>
             </section>
 
-            <button className="danger-zone-button" onClick={async () => {
-              if (await confirm({
-                title: '删除这个账号？',
-                message: `“${loadedAccount.name}”及其全部版本将被永久删除，且无法恢复。`,
-                danger: true,
-                confirmLabel: '永久删除'
-              })) {
-                await remove()
-              }
-            }}>
-              <Trash2 size={16} />删除账号
-            </button>
           </aside>
         </section>
       )}
@@ -934,57 +845,9 @@ function AccountEditor({
         <AccountLayoutPanel key={loadedAccount.id} accountId={loadedAccount.id} accountName={loadedAccount.name} showToast={showToast} onDirtyChange={setLayoutDirty} />
       )}
 
-      <ModalBase open={Boolean(diffVersion)} onClose={() => setDiffVersion(undefined)} titleId="version-diff-title" className="version-diff-dialog">
-        {diffVersion && (
-          <>
-            <h2 id="version-diff-title">版本 {diffVersion.versionNumber} ↔ 当前版本对比</h2>
-            <p className="micro-copy">恢复不会丢失当前版本，会另存为新草稿。</p>
-            <div className="version-diff-table">
-              {diffFieldRows(diffVersion, loadedAccount).map((row) => (
-                <div key={row.name} className={`version-diff-row ${row.status}`}>
-                  <span className="version-diff-name">{row.name}</span>
-                  <span className="version-diff-old">{row.oldValue || <em>（空）</em>}</span>
-                  <span className="version-diff-new">{row.newValue || <em>（空）</em>}</span>
-                </div>
-              ))}
-              {!diffFieldRows(diffVersion, loadedAccount).length && (
-                <p className="micro-copy">该版本没有字段内容。</p>
-              )}
-            </div>
-            <div className="modal-actions">
-              <button className="button secondary" onClick={() => setDiffVersion(undefined)}>关闭</button>
-              {diffVersion.id !== loadedAccount.currentVersionId && (
-                <button className="button primary" onClick={() => {
-                  setDiffVersion(undefined)
-                  void requestRestore(diffVersion.id)
-                }}>恢复此版本</button>
-              )}
-            </div>
-          </>
-        )}
-      </ModalBase>
-
       {ConfirmPortal}
     </div>
   )
-}
-
-interface DiffRow { name: string; oldValue: string; newValue: string; status: 'changed' | 'same' }
-
-function diffFieldRows(version: AccountVersion, current: AccountProfile): DiffRow[] {
-  const names: string[] = []
-  for (const field of current.fields) {
-    if (!names.includes(field.name.trim())) names.push(field.name.trim())
-  }
-  for (const field of version.fields) {
-    const name = field.name.trim()
-    if (name && !names.includes(name)) names.push(name)
-  }
-  return names.map((name) => {
-    const oldValue = version.fields.find((field) => field.name.trim() === name)?.value.trim() ?? ''
-    const newValue = current.fields.find((field) => field.name.trim() === name)?.value.trim() ?? ''
-    return { name, oldValue, newValue, status: oldValue === newValue ? 'same' : 'changed' }
-  })
 }
 
 /** 红线面板：要做的 / 禁止的 / 合规底线，全阶段注入生成 prompt */
@@ -1546,10 +1409,6 @@ function GeneratedFields({
     <div className="generated-fields">
       {fields.map((field, index) => (
         <div className="generated-field" key={field.id}>
-          {/* 来源（AI 生成/恢复/手动）只保留悬停提示，不再渲染可见标签 */}
-          <span className="field-index" title={field.source === 'ai' ? 'AI 生成' : field.source === 'restore' ? '来自恢复版本' : '手动填写'}>
-            {String(index + 1).padStart(2, '0')}
-          </span>
           <div>
             <div className="field-name-row">
               <input
@@ -1561,16 +1420,6 @@ function GeneratedFields({
                 onChange={(event) => update(field.id, { name: event.target.value })}
                 aria-label={`字段 ${index + 1} 名称`}
               />
-              {/* 标出最关键的三个字段，其余不标——避免九个框都显得同样重要而无从下手。
-                  锁定后仍显示（措辞改为「关键」），因为查看时用户同样需要知道重点在哪。 */}
-              {(CORE_FIELD_NAMES as readonly string[]).includes(field.name.trim()) && (
-                <span
-                  className="field-required-mark"
-                  title='核心字段：对成稿质量影响最大'
-                >
-                  {locked ? '关键' : '必填'}
-                </span>
-              )}
             </div>
             <textarea
               name="fieldValue"
@@ -1578,9 +1427,7 @@ function GeneratedFields({
               value={field.value}
               readOnly={locked}
               onChange={(event) => update(field.id, { value: event.target.value })}
-              placeholder={(CORE_FIELD_NAMES as readonly string[]).includes(field.name.trim())
-                ? '这个字段会直接影响成稿，优先填写'
-                : '可稍后补充'}
+              placeholder="填写内容"
               aria-label={`${field.name || `字段 ${index + 1}`}内容`}
             />
             {/* 账号名常被整句想法占位：锁定前就地提醒精简，避免后续到处显示一长串 */}
@@ -1627,9 +1474,6 @@ function baselineFieldsFromAnswers(answers: WizardAnswer[]): AccountField[] {
   })
 }
 
-function sourceLabel(source: 'ai' | 'manual' | 'restore'): string {
-  return source === 'ai' ? '智能生成' : source === 'restore' ? '版本恢复' : '手动保存'
-}
 
 function encodeModelTarget(providerId: string, modelId: string): string {
   return JSON.stringify([providerId, modelId])

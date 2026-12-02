@@ -9,6 +9,12 @@ import { SourceBadge } from '../components/SourceBadge'
 import { useConfirm } from '../components/useConfirm'
 import { errorMessage } from '../lib'
 
+const formatPromptDate = (value: string, includeTime = false): string => {
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return '—'
+  return includeTime ? date.toLocaleString('zh-CN', { hour12: false }) : date.toLocaleDateString('zh-CN')
+}
+
 export function PromptsPage({ showToast }: { showToast(toast: ToastState): void }): React.JSX.Element {
   const { confirm, ConfirmPortal } = useConfirm()
   const [defs, setDefs] = useState<PromptDefSummary[]>([])
@@ -23,11 +29,6 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
   const models = availableModels(providers)
 
   const selected = useMemo(() => defs.find((d) => d.key === selectedKey), [defs, selectedKey])
-  const variables = useMemo(() => {
-    const found = new Set<string>()
-    draft.replace(/{{\s*([^}\s]+)\s*}}/g, (_m, name: string) => { found.add(name); return '' })
-    return [...found]
-  }, [draft])
   const savedTarget = selected?.modelBinding ? encodeModelTarget(selected.modelBinding.providerId, selected.modelBinding.modelId) : ''
   const dirty = selected ? draft !== selected.activeContent || bindingTarget !== savedTarget : false
 
@@ -151,12 +152,13 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
                 className={`provider-card prompt-card ${selectedKey === d.key ? 'selected' : ''}`}
                 onClick={() => void switchTo(d.key)}
               >
-                <span className="provider-logo"><Braces size={20} /></span>
                 <span className="prompt-card-copy">
                   <strong>{d.title}</strong>
-                  <small>{d.description}</small>
+                  <span className="prompt-card-meta">
+                    <time dateTime={d.updatedAt}>{formatPromptDate(d.updatedAt)}</time>
+                    <span className="prompt-version-tag">{d.activeVersion}.0</span>
+                  </span>
                 </span>
-                <span className="status-pill">v{d.activeVersion}</span>
               </button>
             ))}
           </div>
@@ -170,7 +172,6 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
                 <div className="editor-title">
                   <div>
                     <h2>{selected.title}</h2>
-                    <p className="prompt-meta">当前生效 v{selected.activeVersion} · 共 {selected.versionCount} 个版本</p>
                   </div>
                 </div>
                 <div className="editor-heading-actions">
@@ -182,7 +183,7 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
 
               <div className="prompt-edit-workspace">
               <div className="prompt-main">
-              <label className="field"><span>默认文本模型</span><Select ariaLabel="提示词默认模型" value={bindingTarget} onChange={setBindingTarget} options={[{ value: '', label: '沿用生成页面的模型' }, ...models.map(({provider, model}) => ({value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName})), ...(bindingTarget && !models.some(({provider, model}) => encodeModelTarget(provider.id, model.modelId) === bindingTarget) ? [{value: bindingTarget, label: '绑定的模型已不可用，请重新选择'}] : [])]} /></label>
+              <label className="field"><span>模型</span><Select ariaLabel="提示词默认模型" value={bindingTarget} onChange={setBindingTarget} options={[{ value: '', label: '沿用生成页面的模型' }, ...models.map(({provider, model}) => ({value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName})), ...(bindingTarget && !models.some(({provider, model}) => encodeModelTarget(provider.id, model.modelId) === bindingTarget) ? [{value: bindingTarget, label: '绑定的模型已不可用，请重新选择'}] : [])]} /></label>
               <label className="field prompt-textarea">
                 <span>生成要求</span>
                 <textarea
@@ -208,16 +209,6 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
               )}
               </div>
               <aside className="prompt-inspector">
-              <details className="prompt-advanced">
-                <summary>变量与接入信息</summary>
-                <p className="micro-copy">接入标识：<code>{selected.key}</code>。变量由对应生成环节提供，保留已有变量可确保上下文正常传入。</p>
-              <div className="prompt-vars">
-                <h3>当前使用的变量</h3>
-                {variables.length
-                  ? variables.map((v) => <code key={v} className="preset-chip var-chip">{'{'}{'{'} {v} {'}'}{'}'}</code>)
-                  : <span className="prompt-vars-empty">当前内容未使用变量</span>}
-              </div>
-              </details>
 
               <div className="panel version-panel">
                 <div className="version-panel-head">
@@ -226,16 +217,13 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
                 </div>
                 <div className="version-list">
                   {versions.map((v) => (
-                    <div key={v.id} className={`version-item ${v.version === selected.activeVersion ? 'current' : ''}`}>
-                      <span className="version-icon">{v.source === 'builtin' ? '内' : '改'}</span>
-                      <span>
-                        <strong>v{v.version} {v.note && <em>{v.note}</em>}</strong>
-                        <small>{new Date(v.createdAt).toLocaleString()} {v.source === 'builtin' ? '· 内置' : '· 用户'}</small>
-                      </span>
-                      {v.version !== selected.activeVersion && (
-                        <button className="button secondary compact" onClick={() => void restore(v.version)} disabled={busy}>回滚</button>
+                    <div key={v.id} className="prompt-history-row">
+                      <time dateTime={v.createdAt}>{formatPromptDate(v.createdAt, true)}</time>
+                      {v.version === selected.activeVersion ? (
+                        <span className="prompt-version-tag">{v.version}.0</span>
+                      ) : (
+                        <button type="button" className="prompt-version-tag" title="回滚到此版本" aria-label={'回滚到 ' + v.version + '.0'} onClick={() => void restore(v.version)} disabled={busy}>{v.version}.0</button>
                       )}
-                      {v.version === selected.activeVersion && <span className="status-pill success">当前</span>}
                     </div>
                   ))}
                 </div>

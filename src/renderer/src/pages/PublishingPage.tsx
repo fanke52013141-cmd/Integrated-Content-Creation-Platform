@@ -51,7 +51,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
   const generateDigest = async (): Promise<void> => {
     if (!article || generatingDigest) return
     const firstModel = availableModels(providers)[0]
-    if (!firstModel) { showToast({ type: 'warning', message: '请先在 AI 服务中配置可用文本模型' }); return }
+    if (!firstModel) { showToast({ type: 'warning', message: '请先在「模型配置」中配置可用文本模型' }); return }
     setGeneratingDigest(true)
     try {
       const result = await window.moliu.articles.generateTitles({

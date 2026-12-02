@@ -11,7 +11,6 @@ import {
   Image,
   LoaderCircle,
   LockKeyhole,
-  KeyRound,
   Newspaper,
   PenLine,
   Send,
@@ -51,8 +50,7 @@ const NAV_ICONS: Partial<Record<RouteId, typeof CircleUserRound>> = {
   visuals: Image,
   layouts: Palette,
   publishing: Send,
-  materials: Newspaper,
-  platforms: KeyRound
+  materials: Newspaper
 }
 
 /** 总览入口 */
@@ -244,7 +242,7 @@ export function Layout({
         </nav>
 
         {/* 系统：与「创作」「资源」并列的第三组（2026-10-06）。
-              网关状态点留在「AI 服务」行内——它是该行的状态，不是组的状态。 */}
+              网关状态点留在「模型配置」行内——它是该行的状态，不是组的状态。 */}
         <div className="sidebar-system">
           <span className="nav-group-title">系统</span>
           <button className={`nav-item ${route === 'data' ? 'active' : ''}`} onClick={() => onNavigate('data')}><span className="nav-icon"><FolderArchive size={16} /></span><span>数据与备份</span></button>
@@ -253,17 +251,10 @@ export function Layout({
             onClick={() => onNavigate('providers')}
           >
             <span className="nav-icon"><Settings2 size={16} /></span>
-            <span>AI 服务</span>
+            <span>模型配置</span>
             {gatewayState && (
               <span className={`gateway-status-dot ${gatewayState.state}`} title={gatewayState.label} aria-label={gatewayState.label} />
             )}
-          </button>
-          <button
-            className={`nav-item ${route === 'platforms' ? 'active' : ''}`}
-            onClick={() => onNavigate('platforms')}
-          >
-            <span className="nav-icon"><KeyRound size={16} /></span>
-            <span>平台授权</span>
           </button>
           <button
             className={`nav-item ${route === 'prompts' ? 'active' : ''}`}
@@ -327,7 +318,6 @@ export function Layout({
                   {currentAccount?.name.slice(0, 1) || <CircleUserRound size={16} />}
                 </span>
                   <strong>{currentAccount?.name || '尚未创建'}</strong>
-                {currentAccount?.status === 'locked' && <LockKeyhole size={16} />}
               </button>
               {accountMenuOpen && accounts.length > 0 && (
                 <div ref={accountMenuPanelRef} className="account-menu-popover" id="account-switcher" role="menu" aria-label="切换当前账号" onKeyDown={onAccountMenuKeyDown}>

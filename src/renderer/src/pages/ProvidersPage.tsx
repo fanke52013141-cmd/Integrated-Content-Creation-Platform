@@ -1,25 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
-  ChevronRight,
   CircleAlert,
 
 
-  KeyRound,
+  Copy,
   Plus,
-  Radio,
 
-  ScrollText,
-  Server,
   ShieldCheck,
   Trash2,
   Unplug,
-  WandSparkles,
-  X,
   Zap
 } from 'lucide-react'
 import type {
-  ModelCallLog,
   ProviderModelKind,
   ProviderPreset,
   SaveProviderModelInput,
@@ -31,11 +24,9 @@ import type {
 import type { ToastState } from '../components/Toast'
 import { useConfirm } from '../components/useConfirm'
 import { Segmented } from '../components/Segmented'
-import { ModalBase } from '../components/ModalBase'
 import { FieldError, useFormErrors } from '../components/useFormErrors'
-import { ProviderSetupWizard } from '../components/ProviderSetupWizard'
 import type { RouteId } from '../components/Layout'
-import { errorMessage, formatDate, formatFullDate, isSafeUrl } from '../lib'
+import { errorMessage, isSafeUrl } from '../lib'
 
 interface ProvidersPageProps {
   providers: ProviderSummary[]
@@ -82,20 +73,6 @@ const emptyForm = (): SaveProviderInput => ({
   apiKey: ''
 })
 
-/** 把"配置已保存"和"连通性已验证"分成两件事展示，验证失败或配置改动后不再显示为可用 */
-function providerState(provider: ProviderSummary): { label: string; tone: string; note: string } {
-  const { verification } = provider
-  const testedAt = verification.lastTestAt ? `${formatDate(verification.lastTestAt)}验证` : ''
-  if (!provider.enabled) return { label: '已停用', tone: 'muted', note: `${formatDate(provider.updatedAt)} 更新` }
-  if (!verification.configured) return { label: '未配置密钥', tone: 'muted', note: `保存访问密钥后才能验证连接 · ${formatDate(provider.updatedAt)} 更新` }
-  if (verification.verified) return { label: '已验证', tone: 'success', note: testedAt }
-  if (verification.lastTestStatus === 'failure') {
-    return { label: '验证失败', tone: 'danger', note: `${testedAt} · ${verification.lastTestError || '连接不可用'}` }
-  }
-  if (verification.stale) return { label: '需重新验证', tone: 'warning', note: `配置已修改，${testedAt || '此前验证'}已失效` }
-  return { label: '未验证', tone: 'warning', note: `配置已保存但尚未验证连接 · ${formatDate(provider.updatedAt)} 更新` }
-}
-
 function newModel(isDefault = false, kind: ProviderModelKind = 'text'): SaveProviderModelInput {
   return {
     modelId: '',
@@ -125,15 +102,8 @@ export function ProvidersPage({
   const [form, setForm] = useState<SaveProviderInput>(emptyForm)
   const [selectedId, setSelectedId] = useState<string>()
   const [saving, setSaving] = useState(false)
-  const [testingId, setTestingId] = useState<string>()
-  const [testStatus, setTestStatus] = useState<Record<string, string>>({})
   const [draftTesting, setDraftTesting] = useState(false)
   const [draftStatus, setDraftStatus] = useState<{ ok: boolean; message: string }>()
-  const [logsOpen, setLogsOpen] = useState(false)
-  const [wizardOpen, setWizardOpen] = useState(false)
-  const [logsTarget, setLogsTarget] = useState<{ id?: string; name: string }>()
-  const [logs, setLogs] = useState<ModelCallLog[]>([])
-  const [logsLoading, setLogsLoading] = useState(false)
   /** 模型请求参数的编辑草稿（按模型下标）；保存时才解析成对象，允许中途是半截 JSON */
   const [paramsDrafts, setParamsDrafts] = useState<Record<number, string>>({})
   /** 即梦 CLI：接入状态与 headless 登录（应用不接触 token，登录态由 CLI 持久化） */
@@ -184,6 +154,15 @@ export function ProvidersPage({
     }, 2_500)
     return () => clearInterval(timer)
   }, [isCli, cliLoginInfo, cliStatus?.loggedIn])
+
+  async function copyCliHelp(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(cliStatus?.message || '即梦暂无法连接。请检查本机即梦 CLI 是否已安装，然后重新打开模型配置检测。')
+      showToast({ type: 'success', message: '已复制说明' })
+    } catch (error) {
+      showToast({ type: 'error', message: errorMessage(error) })
+    }
+  }
 
   async function startCliLogin(): Promise<void> {
     setCliLoggingIn(true)
@@ -466,41 +445,6 @@ export function ProvidersPage({
     }
   }
 
-  async function test(provider: ProviderSummary): Promise<void> {
-    setTestingId(provider.id)
-    setTestStatus((current) => ({ ...current, [provider.id]: '正在连接…' }))
-    try {
-      const result = await window.moliu.providers.test(provider.id)
-      setTestStatus((current) => ({
-        ...current,
-        [provider.id]: `${result.message} · ${result.latencyMs}ms`
-      }))
-      if (!result.ok) showToast({ type: 'error', message: result.message })
-      // 结果已在主进程落库，刷新后卡片上的验证状态与页面提示保持一致
-      await onRefresh()
-    } catch (error) {
-      setTestStatus((current) => ({
-        ...current,
-        [provider.id]: errorMessage(error)
-      }))
-    } finally {
-      setTestingId(undefined)
-    }
-  }
-
-  async function openLogs(target?: { id: string; name: string }): Promise<void> {
-    setLogsTarget(target ?? { name: '全部连接' })
-    setLogsOpen(true)
-    setLogsLoading(true)
-    try {
-      setLogs(await window.moliu.providers.logs(target?.id))
-    } catch (error) {
-      showToast({ type: 'error', message: errorMessage(error) })
-    } finally {
-      setLogsLoading(false)
-    }
-  }
-
   async function remove(): Promise<void> {
     if (!selected || !(await confirm({
       title: `删除供应商“${selected.displayName}”？`,
@@ -585,22 +529,13 @@ export function ProvidersPage({
     <div className="page providers-page">
       <section className="page-intro">
         <div>
-          <h1>AI 服务</h1>
+          <h1>模型配置</h1>
         </div>
         <div className="page-intro-actions">
           <button
             className="button primary"
             onClick={() => void (async () => {
-              if (!(await guardUnsavedForm('打开场景式配置'))) return
-              setWizardOpen(true)
-            })()}
-          >
-            <WandSparkles size={16} />场景式配置
-          </button>
-          <button
-            className="button secondary"
-            onClick={() => void (async () => {
-              if (!(await guardUnsavedForm('新建空白配置'))) return
+              if (!(await guardUnsavedForm('新增配置'))) return
               setSelectedId(undefined)
               const next = emptyForm()
               setForm(next)
@@ -608,7 +543,7 @@ export function ProvidersPage({
               formBaseline.current = JSON.stringify(next)
             })()}
           >
-            <Plus size={16} />空白配置
+            <Plus size={16} />新增配置
           </button>
         </div>
       </section>
@@ -617,78 +552,27 @@ export function ProvidersPage({
         <div className="provider-list-column">
           <div className="section-heading">
             <div><h3>已配置供应商</h3></div>
-            <div className="section-heading-actions">
-              <button
-                className="button ghost compact"
-                onClick={() => void openLogs()}
-                title="查看全部模型调用日志"
-              >
-                <ScrollText size={16} />调用日志
-              </button>
-              <span className="count-badge">{providers.length}</span>
-            </div>
           </div>
 
           <div className="provider-list">
-            {providers.length ? providers.map((provider) => (
-              <article
-                key={provider.id}
-                className={`provider-card ${selectedId === provider.id ? 'selected' : ''}`}
-              >
-                <button type="button" className="provider-select" aria-pressed={selectedId === provider.id} onClick={() => chooseProvider(provider)}>
-                <span className="provider-logo"><Server size={20} /></span>
-                <div className="provider-card-copy">
-                  <div>
-                    <strong>{provider.displayName}</strong>
-                    <span className={`status-pill ${providerState(provider).tone}`}>
-                      {providerState(provider).label}
-                    </span>
-                  </div>
-                  <p>{provider.defaultModel} · {provider.models.length} 个模型{provider.accessMode === 'dreamina-cli' ? ' · 本机 CLI' : ''}</p>
-                  <small>{testStatus[provider.id] || providerState(provider).note}</small>
-                </div>
-                </button>
-                <div className="provider-actions">
-                  <button
-                    className="icon-button"
-                    disabled={testingId === provider.id}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      void openLogs({ id: provider.id, name: provider.displayName })
-                    }}
-                    title="调用日志"
-                    aria-label="调用日志"
-                  >
-                    <ScrollText size={16} />
+            {providers.length ? providers.map((provider) => {
+              const model = provider.models.find((item) => item.modelId === provider.defaultModel) ?? provider.models[0]
+              return (
+                <article key={provider.id} className={`provider-card ${selectedId === provider.id ? 'selected' : ''}`}>
+                  <button type="button" className="provider-select" aria-pressed={selectedId === provider.id} onClick={() => void chooseProvider(provider)}>
+                    <strong title={provider.displayName}>{provider.displayName}</strong>
+                    <span>{model?.displayName || model?.modelId || provider.defaultModel || '未配置模型'}{provider.models.length > 1 ? ` · ${provider.models.length} 个模型` : ''}</span>
                   </button>
-                  <button
-                    className="icon-button"
-                    disabled={!provider.hasApiKey || testingId === provider.id}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      void test(provider)
-                    }}
-                    title="测试连接"
-                    aria-label="测试连接"
-                  >
-                    {testingId === provider.id ? <span className="spinner tiny" /> : <Zap size={16} />}
-                  </button>
-                  <ChevronRight size={16} />
-                </div>
-              </article>
-            )) : (
+                </article>
+              )
+            }) : (
               <div className="provider-empty">
                 <Unplug size={24} />
                 <strong>暂无供应商</strong>
-                <p className="micro-copy">从右侧预设选择供应商并填入密钥，或使用「空白配置」。</p>
               </div>
             )}
           </div>
 
-          <div className="security-note">
-            <KeyRound size={20} />
-            <div><strong>本机加密存储</strong></div>
-          </div>
         </div>
 
         <fieldset disabled={saving || draftTesting} className="panel provider-editor">
@@ -704,16 +588,17 @@ export function ProvidersPage({
             )}
           </div>
 
-          <details className="provider-presets">
-            <summary>从服务商预设开始</summary>
-          <div className="preset-grid">
-            {presets.map((preset) => (
-              <button key={preset.id} className="preset-chip" onClick={() => choosePreset(preset)}>
-                <Radio size={16} />{preset.displayName}
-              </button>
-            ))}
-          </div>
-          </details>
+          {presets.length > 0 && (
+            <div className="provider-presets">
+              <div className="preset-grid" role="group" aria-label="服务商">
+                {presets.map((preset) => (
+                  <button key={preset.id} className="preset-chip" onClick={() => choosePreset(preset)}>
+                    {preset.displayName}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="form-grid">
             <label className={`field full ${errorOf('displayName') ? 'has-error' : ''}`}>
@@ -730,35 +615,26 @@ export function ProvidersPage({
             </label>
             {isCli ? (
               <div className="cli-access-panel">
-                <KeyRound size={18} />
                 <div className="cli-access-copy">
-                  <strong>即梦本机 CLI 接入</strong>
+                  <strong>即梦</strong>
                   <p className="micro-copy">
-                    {cliStatus?.installed
-                      ? `已检测到 CLI：${cliStatus.cliPath}`
-                      : (cliStatus?.message ?? (cliChecking ? '正在检测 CLI…' : '尚未检测'))}
+                    {cliChecking ? '检测中…' : cliStatus?.loggedIn ? '已连接' : cliStatus?.installed && cliLoginInfo ? '等待授权' : cliStatus?.installed ? '待登录' : '暂无法连接'}
                   </p>
-                  {cliStatus?.loggedIn && (
-                    <p className="micro-copy">
-                      已登录
-                      {cliStatus.totalCredit !== undefined ? ` · 剩余额度 ${cliStatus.totalCredit}` : ''}
-                      {cliStatus.vipLevel ? ` · ${cliStatus.vipLevel}` : ''}
-                    </p>
-                  )}
-                  {cliLoginInfo && !cliStatus?.loggedIn && (
-                    <p className="micro-copy">
-                      已打开浏览器授权（设备码 {cliLoginInfo.userCode ?? cliLoginInfo.deviceCode ?? '—'}），完成后此处自动更新；浏览器没弹出时可手动访问 {cliLoginInfo.authUrl}
-                    </p>
-                  )}
-                  <p className="micro-copy">登录态由即梦 CLI 持久化在本机，应用不接触 token；生图按即梦会员额度计费，仅开放图片 5.0 / 5.0Pro。</p>
                 </div>
                 <div className="cli-access-actions">
-                  <button className="button secondary compact" disabled={cliChecking} onClick={() => void refreshCliStatus()}>
-                    {cliChecking ? '检测中' : '重新检测'}
-                  </button>
-                  <button className="button primary compact" disabled={cliLoggingIn || cliStatus?.loggedIn} onClick={() => void startCliLogin()}>
-                    {cliStatus?.loggedIn ? '已登录' : '登录即梦'}
-                  </button>
+                  {!cliChecking && !cliStatus?.installed && (
+                    <button className="button secondary compact" onClick={() => void copyCliHelp()}>
+                      <Copy size={16} />复制说明
+                    </button>
+                  )}
+                  {cliStatus?.installed && !cliStatus.loggedIn && (
+                    <button className="button primary compact" disabled={cliLoggingIn} onClick={() => void startCliLogin()}>
+                      登录即梦
+                    </button>
+                  )}
+                  {cliStatus?.installed && cliLoginInfo && !cliStatus.loggedIn && isSafeUrl(cliLoginInfo.authUrl) && (
+                    <a className="button secondary compact" href={cliLoginInfo.authUrl} target="_blank" rel="noreferrer">打开授权页</a>
+                  )}
                 </div>
               </div>
             ) : (
@@ -1045,64 +921,9 @@ export function ProvidersPage({
         </fieldset>
       </section>
 
-      {logsOpen && (
-        <ModalBase open onClose={() => setLogsOpen(false)} titleId="provider-logs-title" bare className="source-manager-dialog provider-logs-dialog">
-          <header>
-            <div>
-              
-              <h2 id="provider-logs-title">调用日志 · {logsTarget?.name}</h2>
-              <p>最近 100 条记录，包含内容生成、连接测试与保存前测试。</p>
-            </div>
-            <button className="icon-button" aria-label="关闭" onClick={() => setLogsOpen(false)}>
-              <X size={20} />
-            </button>
-          </header>
-          <div className="provider-logs-list">
-            {logsLoading ? (
-              <div className="provider-logs-empty"><span className="spinner" /><span>正在读取日志…</span></div>
-            ) : logs.length ? (
-              logs.map((log) => (
-                <article key={log.id} className={`provider-log-row ${log.success ? 'ok' : 'fail'}`}>
-                  <span className={`log-state ${log.success ? 'success' : 'error'}`}>
-                    {log.success ? '成功' : '失败'}
-                  </span>
-                  <div className="provider-log-main">
-                    <strong>{log.model}</strong>
-                    <small>
-                      {formatFullDate(log.createdAt)} · {log.latencyMs}ms
-                      {log.promptTokens !== undefined || log.completionTokens !== undefined
-                        ? ` · ${log.promptTokens ?? 0} / ${log.completionTokens ?? 0} tokens`
-                        : ''}
-                      {log.costUsd !== undefined ? ` · $${log.costUsd.toFixed(4)}` : ''}
-                      {!log.success && log.errorKind ? ` · ${errorKindLabel(log.errorKind)}` : ''}
-                    </small>
-                    {!log.success && log.errorMessage && <p>{log.errorMessage}</p>}
-                  </div>
-                </article>
-              ))
-            ) : (
-              <div className="provider-logs-empty"><ScrollText size={20} /><span>暂无调用记录</span></div>
-            )}
-          </div>
-        </ModalBase>
-      )}
-      <ProviderSetupWizard open={wizardOpen} onClose={() => setWizardOpen(false)} onSaved={onRefresh} showToast={showToast} />
       {ConfirmPortal}
     </div>
   )
-}
-
-function errorKindLabel(kind: string): string {
-  const labels: Record<string, string> = {
-    AuthError: '密钥或权限问题',
-    RateLimitError: '频率/额度限制',
-    TimeoutError: '请求超时',
-    NetworkError: '网络错误',
-    ProviderError: '供应商返回错误',
-    ParseError: '响应解析失败',
-    ProviderConfigError: '配置错误'
-  }
-  return labels[kind] ?? kind
 }
 
 function normalizeOptionalNumber(value: number | undefined): number | undefined {

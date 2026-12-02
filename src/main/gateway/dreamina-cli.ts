@@ -45,7 +45,7 @@ function requireCliPath(): string {
 /** 把 CLI 的常见错误映射为用户可读的提示 */
 function mapCliError(raw: string): GatewayError {
   if (/DREAMINA_AUTH_REQUIRED|not\s*logged|未登录|login\s*required/i.test(raw)) {
-    return new GatewayError('AuthError', '尚未登录即梦：请在「AI 服务」选择即梦供应商，点击「登录即梦」完成授权')
+    return new GatewayError('AuthError', '尚未登录即梦：请在「模型配置」选择即梦供应商，点击「登录即梦」完成授权')
   }
   if (/AigcComplianceConfirmationRequired/i.test(raw)) {
     return new GatewayError('ProviderError', '该即梦模型需要先在即梦网页端手动生成一次完成合规确认，之后即可在应用内使用')
