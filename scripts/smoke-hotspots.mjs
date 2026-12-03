@@ -126,6 +126,8 @@ try {
   await favoriteRow.getByRole('button', { name: '恢复收藏' }).click()
   await window.getByRole('group', { name: '收藏夹视图' }).getByRole('button', { name: '待处理' }).click()
   await favoriteRow.getByText(favoriteTitle, { exact: true }).waitFor()
+  await window.setViewportSize({ width: 1280, height: 1024 })
+  await window.locator('.toast-stack').waitFor({ state: 'hidden', timeout: 15_000 })
   await capture(window, {
     path: resolve(artifactDir, 'hotspot-favorites.png'),
     fullPage: false,

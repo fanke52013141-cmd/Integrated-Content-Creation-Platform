@@ -92,6 +92,7 @@ try {
   await window.getByText('已生成 2 条选题草稿').waitFor({ timeout: 30_000 })
   if (await window.locator('.topic-card').count() !== 2) throw new Error('选题生成没有产出 2 个候选')
   await window.getByText('AI Agent 真正落地前，先跨过这三道业务坎').first().waitFor()
+  await window.setViewportSize({ width: 1280, height: 1024 })
   await capture(window, { path: resolve(artifactDir, 'topic-generation.png'), fullPage: false, animations: 'disabled' })
 
   const card = window.locator('.topic-card').first()

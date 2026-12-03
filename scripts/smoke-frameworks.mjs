@@ -158,6 +158,7 @@ try {
   await window.getByRole('button', { name: '生成框架' }).click()
   await window.getByText('已生成 3 个可编辑框架').waitFor({ timeout: 30_000 })
   await window.getByText('先有框架，创作才有方向').first().waitFor()
+  await window.setViewportSize({ width: 1280, height: 1024 })
   await capture(window, { path: resolve(artifactDir, 'framework-generation.png'), fullPage: false, animations: 'disabled' })
 
   const card = window.locator('.framework-card').first()
