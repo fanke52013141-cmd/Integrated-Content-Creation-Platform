@@ -158,3 +158,4 @@ html[data-writing-focus="true"] .articles-page .article-editor.layout-desk.two-c
 .title-digest-box { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
 .title-digest-box .button { justify-self: end; }
 @media (max-width: 760px) { .selection-compare-grid { grid-template-columns: minmax(0, 1fr); } }
+.article-inherited-materials { background: var(--surface-muted); color: var(--text-secondary); }

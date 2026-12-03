@@ -464,6 +464,14 @@ try {
         assert.ok(cardLayout.titleTop >= cardLayout.headerBottom && cardLayout.titleTop - cardLayout.headerBottom < 40 && cardLayout.actionsRight <= cardLayout.cardRight, 'Topic controls and title remain aligned')
       }
       await page.screenshot({animations:'disabled',path:resolve(evidence,`${route}-${width}.png`)})
+      if (route === 'home' && width === 1280) {
+        const pending = page.locator('.home-pending')
+        await pending.getByRole('button', {name:'查看',exact:true}).click()
+        await page.getByRole('dialog', {name:'生成任务'}).waitFor()
+        await page.keyboard.press('Escape')
+        await pending.getByRole('button', {name:'打开',exact:true}).click()
+        await page.waitForFunction(() => location.hash.startsWith('#/articles'))
+      }
       if (['frameworks','articles','publishing','providers'].includes(route)) {
         await page.locator('#main').evaluate(el=>{el.style.scrollBehavior='auto';el.scrollTop=el.scrollHeight})
         await page.waitForTimeout(250)

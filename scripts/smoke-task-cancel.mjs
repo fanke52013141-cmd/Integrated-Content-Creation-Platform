@@ -47,6 +47,11 @@ try {
   await failedRow.getByRole('button', { name: '查看结果与失败原因' }).click()
   await taskDialog.waitFor({ state: 'hidden' })
   await page.waitForFunction(() => location.hash.startsWith('#/topics'))
+  await page.getByRole('button', { name: '创作台', exact: true }).click()
+  const pending = page.locator('.home-pending')
+  await pending.getByText('1 个任务需要检查').waitFor()
+  await pending.getByRole('button', { name: '查看', exact: true }).click()
+  await taskDialog.getByText('失败', { exact: true }).waitFor()
   console.log('Task smoke passed: cancellation and failed status persisted and displayed')
 } finally {
   await app.close()
