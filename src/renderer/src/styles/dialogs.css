@@ -23,6 +23,8 @@
 .task-item { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr) auto auto; gap: 16px; align-items: center; min-height: 60px; padding: 8px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
 .task-item-main strong { font-size: 15px; }
 .task-item-main small, .task-item-detail { font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.task-item > .badge { justify-self: start; }
+.task-item-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
 .task-center-dialog > footer { position: sticky; bottom: -28px; flex-wrap: wrap; margin: 20px -28px -28px; padding: 20px 28px; background: var(--surface); }
 .shortcut-panel-dialog { width: min(760px, calc(100vw - 48px)); max-height: calc(100vh - 64px); overflow: auto; padding: 28px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-lg); }
 .shortcut-panel-dialog > header { display: flex; justify-content: space-between; gap: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--border); }

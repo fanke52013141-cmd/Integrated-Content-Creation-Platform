@@ -121,9 +121,46 @@ try {
   assert.equal(await comparison.locator('.modal-scroll-body').count(), 1, 'Fragment-based version comparison uses scroll body')
   await page.screenshot({animations:'disabled',path:resolve(evidence,'version-comparison-960.png')})
   await page.keyboard.press('Escape')
+  await page.evaluate(() => {
+    const startedAt = new Date().toISOString()
+    window.moliu.generation.list = async () => [
+      { id:'audit-success', domain:'topics', label:'完成的任务', status:'succeeded', startedAt, detail:'完成详情' },
+      { id:'audit-failed', domain:'topics', label:'失败的任务', status:'failed', startedAt, detail:'模型连接失败' },
+      { id:'audit-partial', domain:'topics', label:'部分完成的任务', status:'partial', startedAt, detail:'部分结果已保存' },
+      { id:'audit-running', domain:'topics', label:'运行中的任务', status:'running', startedAt, detail:'正在处理' }
+    ]
+    window.moliu.generation.cancel = async domain => { window.__auditCancelledDomain = domain; return {cancelled:true} }
+  })
   await page.getByRole('button', {name:'生成任务',exact:true}).click()
-  assert.equal(await page.getByRole('dialog').locator('.modal-scroll-body').count(), 1)
-  await page.keyboard.press('Escape')
+  const taskDialog = page.getByRole('dialog', {name:'生成任务'})
+  assert.equal(await taskDialog.locator('.modal-scroll-body').count(), 1)
+  await taskDialog.getByText('模型连接失败').waitFor()
+  assert.equal(await taskDialog.getByRole('button', {name:'查看结果与失败原因'}).count(), 2, 'Failed and partial tasks expose their results and reasons')
+  assert.equal(await taskDialog.getByRole('button', {name:'取消任务'}).count(), 1, 'Running task exposes cancellation')
+  const taskActions = await taskDialog.locator('.task-item').filter({hasText:'运行中的任务'}).locator('.task-item-actions').evaluate(el => {
+    const bounds = el.getBoundingClientRect(), buttons = [...el.querySelectorAll('button')].map(button => button.getBoundingClientRect())
+    return {left:bounds.left,right:bounds.right,buttons:buttons.map(rect => ({top:rect.top,right:rect.right}))}
+  })
+  assert.equal(taskActions.buttons.length, 2)
+  assert.ok(Math.abs(taskActions.buttons[0].top - taskActions.buttons[1].top) < 1 && taskActions.buttons.every(button => button.right <= taskActions.right + 1), 'Running task actions share a row and fit their group')
+  await page.screenshot({animations:'disabled',path:resolve(evidence,'task-center-states-960.png')})
+  await page.setViewportSize({width: 640, height: 640})
+  const compactTaskBounds = await taskDialog.locator('.task-item').filter({hasText:'运行中的任务'}).evaluate(el => {
+    const row = el.getBoundingClientRect()
+    return [...el.querySelectorAll('button')].every(button => {
+      const rect = button.getBoundingClientRect()
+      return rect.left >= row.left && rect.right <= row.right
+    })
+  })
+  assert.ok(compactTaskBounds, 'Running task buttons fit inside their row on a narrow window')
+  assert.ok(await taskDialog.locator('.task-item .badge').first().evaluate(el => el.getBoundingClientRect().width < 120), 'Task status badge does not stretch across the row')
+  await page.screenshot({animations:'disabled',path:resolve(evidence,'task-center-states-640.png')})
+  await page.setViewportSize({width: 960, height: 640})
+  await taskDialog.getByRole('button', {name:'取消任务'}).click()
+  assert.equal(await page.evaluate(() => window.__auditCancelledDomain), 'topics', 'Task cancellation targets its domain')
+  await taskDialog.locator('.task-item').filter({hasText:'失败的任务'}).getByRole('button', {name:'查看结果与失败原因'}).click()
+  await page.waitForFunction(() => location.hash.startsWith('#/topics'))
+  await taskDialog.waitFor({state:'hidden'})
   await page.goto('http://127.0.0.1:5176/?ui-fixtures=1#/reviews')
   await page.getByRole('button', {name:'评审角色',exact:true}).click()
   const roleDialog = page.getByRole('dialog')

@@ -59,8 +59,9 @@ export function TaskCenterDialog({ open, onClose, onNavigate }: { open: boolean;
                   <strong>{task.label}</strong>
                   <small><Clock3 size={16} /> {formatDate(task.finishedAt ?? task.startedAt)}</small>
                 </span>
-                {task.detail && <span className="task-item-detail" title={task.detail}>{task.detail}</span>}
+                <span className="task-item-detail" title={task.detail}>{task.detail}</span>
                 <span className={`badge ${state.badge}`}>{state.label}</span>
+                <span className="task-item-actions">
                 {task.status === 'running' && <button className="button ghost compact" onClick={() => void window.moliu.generation.cancel(task.domain)}>取消任务</button>}
                 <button className="button ghost compact" onClick={() => {
                   // 生成任务按域携带定位参数：文章带 articleId、框架带 frameworkId（进文章页）、选题带 topicId（直接展开该条），
@@ -74,6 +75,7 @@ export function TaskCenterDialog({ open, onClose, onNavigate }: { open: boolean;
                         : undefined
                   onNavigate(task.articleId ? DOMAIN_ROUTE[task.domain] : task.domain === 'frameworks' && target ? 'articles' : DOMAIN_ROUTE[task.domain], target); onClose()
                 }}>{task.status === 'failed' || task.status === 'partial' ? '查看结果与失败原因' : '打开结果'}</button>
+                </span>
               </li>
             )
           })}
