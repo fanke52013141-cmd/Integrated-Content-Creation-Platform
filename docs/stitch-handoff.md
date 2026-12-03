@@ -28,6 +28,7 @@
 - 排版稿导入已验证无效 JSON、解析预览及保存到所选文章。
 - 配图方案导入已验证无效 JSON、解析预览、关联文章及插图锚点保存。
 - 交付信息导入已验证无效 JSON、解析预览及文章和排版稿关联保存；未触发真实发布。
+- 修复交付信息导入的字段映射：支持单个外部字段映射到标准目标；无有效映射时保留输入和既有表单，部分字段导入保留其他现有信息。
 - 账号定位导入已验证无效 JSON 和账号字段保存。
 - 选题导入已验证外部字段映射到核心观点并持久化。
 - 现成文章导入已验证空内容、取消和粘贴正文保存。
@@ -50,7 +51,7 @@
 ## 验证与证据
 
 - `npm run build`：通过（含 TypeScript 检查）。
-- `npm test`：2026-12-03 运行 85 个文件、710 项测试通过；后续修改后应重新运行。
+- `npm test`：2026-12-03 本轮运行 85 个文件、710 项测试通过；之后只细化交付字段空白校验，并重跑相关 27 项测试通过。
 - `node scripts/smoke-ui-layout.mjs`：14 个路由、4 种窗口尺寸及若干弹窗/键盘路径通过；不等价于逐像素验收。
 - 专项冒烟已覆盖账号、热点、选题、框架、文章、评审、配图、排版、发布、素材、备份、提示词及工作区；按修改范围重新运行相应脚本。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-frameworks.mjs`：框架导入、系统模板保存和恢复、手动创建、生成、锁定、版本保存及进入写作通过；截图位于本机 `artifacts/framework-system-template.png`、`artifacts/framework-system-manual.png` 和 `artifacts/framework-import-preview.png`。
@@ -60,7 +61,7 @@
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-hotspots.mjs`：热点收藏、平台管理和导入示例进入收藏通过；依赖可用的实时热榜数据。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-layout-import.mjs`：排版稿导入验证通过，不操作系统剪贴板。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-visual-import.mjs`：配图方案导入和插图锚点验证通过。
-- `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-delivery-import.mjs`：交付信息导入及关联验证通过，不触发发布。
+- `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-delivery-import.mjs`：交付信息导入、单字段映射、失败保留输入及关联验证通过，不触发发布。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-account-import.mjs`：账号导入错误提示及字段保存通过。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-article-import.mjs`：现成文章粘贴、取消和持久化通过。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-task-cancel.mjs`：使用本地模拟模型验证任务中心取消及失败状态、原因显示与跳转。

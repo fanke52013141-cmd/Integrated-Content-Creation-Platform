@@ -39,7 +39,7 @@
 | 16 | 导入现成文章 | 1634162578995200252 | `app-dialog-article-import.png` | 已初比；空内容禁用、取消不保存及粘贴正文保存已验证；仍需复核短窗口和视觉细节 |
 | 17 | 导入框架 | 8675526490479490803 | `app-dialog-framework-import.png` / `artifacts/framework-import-preview.png` | 已初比；无效 JSON、解析预览、导入及章节持久化已验证；仍需复核冲突、短窗口及视觉细节 |
 | 18 | 编辑框架模板 | 10529420338897208868 | `artifacts/framework-system-template.png` | 已初比；系统模板章节、排序取消、修改保存及恢复默认已通过冒烟；仍需复核窄窗口及视觉细节 |
-| 19 | 导入交付信息 | 8822866164370718026 | `app-dialog-delivery-import.png` | 已初比；无效 JSON、解析预览及文章、排版稿关联保存已验证；仍需复核字段映射、尺寸和视觉细节 |
+| 19 | 导入交付信息 | 8822866164370718026 | `app-dialog-delivery-import.png` | 已初比；无效 JSON、单字段映射、失败保留输入、文章及排版稿关联保存已验证；仍需复核其他映射、尺寸和视觉细节 |
 | 20 | 有未保存的修改 | 3595582804180771999 | `artifacts/ui-layout-optimized/account-unsaved-dialog.png` | 已初比；账号切换时取消保留修改、确认放弃并切换已验证；仍需复核其他入口和视觉细节 |
 | 21 | 新建草稿 | 5678509125848391204 | `artifacts/composer-framework-material.png` | 已初比；框架带入素材、长列表搜索选择已验证，继承提示色已调整；仍需复核更多数据、尺寸和视觉细节 |
 | 22 | 新建评审角色 | 2435853814916255205 | `app-dialog-review-role.png` / `artifacts/review-role-rule.png` | 已初比；解析规则展开、标签、取块方式及模型绑定保存已验证；仍需复核其他尺寸和视觉细节 |

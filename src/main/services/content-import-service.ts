@@ -627,7 +627,7 @@ function parsePublishFormContent(content: string, format: ContentImportFormat): 
   const fields = { ...record }
   delete fields.articleId
   delete fields.layoutId
-  if (!fields.author && !fields.digest && !fields.contentSourceUrl) return []
+  if (!Object.values(fields).some(value => value.trim())) return []
   return [{ title: fields.title || '外部交付信息', fields, warnings: [] }]
 }
 
@@ -1130,15 +1130,17 @@ export class ContentImportService {
           const layout = this.database.getArticleLayout(associations.layoutId)
           if (!article || !layout || layout.articleId !== article.id) throw new Error('排版稿不属于当前文章')
           const fields = mapFields(item.fields)
+          if (![fields.author, fields.digest, fields.contentSourceUrl].some(value => value?.trim())) throw new Error('请将至少一个字段映射到作者、摘要或原文链接')
+          const existing = this.database.workflow.getForm(article.id)
           const form: PublishFormDraft = {
             articleId: article.id,
             layoutId: layout.id,
-            appId: fields.appId || this.database.getWechatPublishChannel().appId,
-            coverAssetId: fields.coverAssetId || '',
-            thumbMediaId: fields.thumbMediaId || '',
-            author: fields.author || '',
-            digest: fields.digest || '',
-            contentSourceUrl: fields.contentSourceUrl || '',
+            appId: fields.appId ?? existing?.appId ?? this.database.getWechatPublishChannel().appId,
+            coverAssetId: fields.coverAssetId ?? existing?.coverAssetId ?? '',
+            thumbMediaId: fields.thumbMediaId ?? existing?.thumbMediaId ?? '',
+            author: fields.author ?? existing?.author ?? '',
+            digest: fields.digest ?? existing?.digest ?? '',
+            contentSourceUrl: fields.contentSourceUrl ?? existing?.contentSourceUrl ?? '',
             importSource: batch.source
           }
           this.database.workflow.saveForm(form)

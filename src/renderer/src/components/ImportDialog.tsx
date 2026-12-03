@@ -107,6 +107,11 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
         mode: directImport ? 'create' : commitMode,
         mapping: directImport ? undefined : mapping
       })
+      if (!result.created.length && result.failed.length) {
+        setPreview(null)
+        setError(result.failed.map((failure) => failure.message).join('；'))
+        return
+      }
       showToast({
         type: result.failed.length ? 'warning' : 'success',
         message: result.failed.length
@@ -175,7 +180,7 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
               <label><input type="radio" name="import-mode" checked={commitMode === 'new-version'} onChange={() => setCommitMode('new-version')} />更新为已有条目的新版本</label>
             </div>
           )}
-          {MAPPABLE.has(kind) && preview.sourceFields.length > 1 && (
+          {MAPPABLE.has(kind) && preview.sourceFields.length > 0 && (
             <details className="import-mapping">
               <summary>字段映射（{preview.sourceFields.length} 个源字段）</summary>
               <div className="import-mapping-grid">

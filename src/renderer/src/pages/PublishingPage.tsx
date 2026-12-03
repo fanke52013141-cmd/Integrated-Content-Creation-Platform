@@ -301,6 +301,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     <ImportDialog
       open={importOpen}
       kind="publish-form"
+      targetFields={['appId', 'coverAssetId', 'thumbMediaId', 'author', 'digest', 'contentSourceUrl']}
       associations={{ articleId: article?.id, layoutId }}
       onClose={() => setImportOpen(false)}
       onImported={() => setFormReloadKey((current) => current + 1)}
