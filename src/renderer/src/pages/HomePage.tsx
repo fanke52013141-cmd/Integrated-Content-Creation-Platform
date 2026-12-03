@@ -28,18 +28,21 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
   const [articles, setArticles] = useState<ArticleSummary[]>([])
   const [tasks, setTasks] = useState<GenerationTask[]>([])
   const [pendingDrafts, setPendingDrafts] = useState(0)
+  const [unlockedDrafts, setUnlockedDrafts] = useState(0)
   const [loading, setLoading] = useState(true)
   const [articleError, setArticleError] = useState('')
   const [taskError, setTaskError] = useState('')
   const [draftError, setDraftError] = useState('')
+  const [unlockedError, setUnlockedError] = useState('')
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true)
-    setArticleError(''); setTaskError(''); setDraftError('')
-    const [articleResult, taskResult, draftResult] = await Promise.allSettled([
+    setArticleError(''); setTaskError(''); setDraftError(''); setUnlockedError('')
+    const [articleResult, taskResult, draftResult, unlockedResult] = await Promise.allSettled([
       window.moliu.articles.listSummaries({ limit: 30 }),
       window.moliu.generation.list(20),
-      window.moliu.articles.listSummaries({ dirtyOnly: true, limit: 1 })
+      window.moliu.articles.listSummaries({ dirtyOnly: true, limit: 1 }),
+      window.moliu.articles.listSummaries({ status: 'draft', limit: 1 })
     ])
     const failures: string[] = []
     if (articleResult.status === 'fulfilled') setArticles(articleResult.value.items)
@@ -50,6 +53,8 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
       // 工作草稿存在本地而非库里，因此这里能直接告诉用户"有稿子还没保存回去"
       setPendingDrafts(draftResult.value.total)
     } else { const message = errorMessage(draftResult.reason); setDraftError(message); failures.push(`本地修改：${message}`) }
+    if (unlockedResult.status === 'fulfilled') setUnlockedDrafts(unlockedResult.value.total)
+    else { const message = errorMessage(unlockedResult.reason); setUnlockedError(message); failures.push(`草稿：${message}`) }
     setLoading(false)
     if (failures.length) showToast({ type: 'error', message: `部分首页数据未能读取：${failures.join('；')}` })
   }, [showToast])
@@ -70,7 +75,6 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
 
   const resume = useMemo(() => articles.find((article) => article.id === work?.articleId), [articles, work])
   const stuckTasks = useMemo(() => tasks.filter((task) => task.status === 'failed' || task.status === 'partial' || task.status === 'interrupted'), [tasks])
-  const unlockedDrafts = useMemo(() => articles.filter((article) => article.status === 'draft').length, [articles])
 
   const entryPoints: Array<{ label: string; hint: string; icon: typeof PenLine; route: RouteId; params?: Record<string, string> }> = [
     { label: '从主题开始', hint: '已有明确主题，直接想框架再成稿', icon: Sparkles, route: 'frameworks' },
@@ -96,12 +100,12 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
             <header><h3><Clock3 size={16} />需要处理</h3>{stuckTasks.length > 0 && <button className="text-button" onClick={onShowTasks}>查看任务</button>}</header>
             <ul className="home-pending-list">
               {loading ? <li className="micro-copy">正在读取待处理事项…</li> : <>
-                {!taskError && !draftError && !articleError && stuckTasks.length === 0 && unlockedDrafts === 0 && pendingDrafts === 0 && (
+                {!taskError && !draftError && !articleError && !unlockedError && stuckTasks.length === 0 && unlockedDrafts === 0 && pendingDrafts === 0 && (
                   <li className="home-pending-clear"><ListChecks size={18} /><strong>一切就绪</strong></li>
                 )}
                 {taskError ? <li className="inline-alert" role="alert">任务未能读取：{taskError}<button className="text-button" onClick={() => void load()}>重试</button></li> : stuckTasks.length > 0 && <li><span><strong>{stuckTasks.length} 个任务需要检查</strong><small>生成结果未全部完成</small></span><button className="button secondary compact" onClick={onShowTasks}>查看</button></li>}
                 {draftError ? <li className="inline-alert" role="alert">未保存修改未能读取：{draftError}<button className="text-button" onClick={() => void load()}>重试</button></li> : pendingDrafts > 0 && <li><span><strong>{pendingDrafts} 篇修改待保存</strong><small>本地修改尚未保存为版本</small></span><button className="text-button" onClick={() => onNavigate('articles', { dirty: '1' })}>查看</button></li>}
-                {!articleError && unlockedDrafts > 0 && <li><span><strong>{unlockedDrafts} 篇草稿待完善</strong><small>继续打磨后再交付</small></span><button className="button secondary compact" onClick={() => onNavigate('articles')}>打开</button></li>}
+                {unlockedError ? <li className="inline-alert" role="alert">草稿数量未能读取：{unlockedError}<button className="text-button" onClick={() => void load()}>重试</button></li> : unlockedDrafts > 0 && <li><span><strong>{unlockedDrafts} 篇草稿待完善</strong><small>继续打磨后再交付</small></span><button className="button secondary compact" onClick={() => onNavigate('articles')}>打开</button></li>}
               </>}
             </ul>
           </section>

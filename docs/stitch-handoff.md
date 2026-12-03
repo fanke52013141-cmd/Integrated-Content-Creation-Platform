@@ -37,6 +37,7 @@
 - 未保存修改弹窗已验证账号切换时取消保留修改、确认放弃并切换。
 - 新建草稿已验证从框架继承并勾选素材；继承提示由警告色调整为设计稿中的中性蓝色。
 - 创作台待处理和续写卡片已收紧间距；待处理操作跳转及真实失败任务计数已验证。
+- 修复创作台仅统计最近 30 篇作品中草稿的问题；已用 39 篇隔离作品验证 35 篇草稿总数、分页和搜索重置，以及较早作品的续写入口。
 - 平台授权旧冒烟入口已更新；隔离环境使用占位凭证验证微博授权状态显示、清除确认与取消，未进行真实登录。
 - 配图风格与应用预览通过本地模拟服务验证：参考图无效文件提示、导入与移除、样图、风格提取、应用文章新版本和撤销；文章变化后的插图位置冲突及建议确认已验证。
 
@@ -67,6 +68,7 @@
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-task-cancel.mjs`：使用本地模拟模型验证任务中心取消及失败状态、原因显示与跳转。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-account-layouts.mjs`：账号版式流程及未保存修改确认、取消通过。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-composer-framework.mjs`：框架带入素材及截图验证通过。
+- `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-home-count.mjs`：大于 30 篇作品时草稿计数、作品分页和搜索通过。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-platforms.mjs`：热点页平台授权弹窗的状态显示及清除确认、取消通过；凭证为测试占位值。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-visual-studio.mjs`：模拟配图服务下的风格、方案、预览、应用和撤销通过。
 - `%TEMP%/stitch-design-review/manifest.json` 和 `node_*.png` 是本机临时设计参考；`artifacts/ui-layout-optimized/` 是本机截图，可能不被 Git 跟踪或可能随测试覆盖。接手环境若没有这些文件，应通过 Stitch 项目重新获取设计，不要假定临时目录随仓库上传。
