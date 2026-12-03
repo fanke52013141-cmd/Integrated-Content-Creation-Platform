@@ -18,6 +18,18 @@
 - 修复选题字段“恢复默认”立即改写数据库的问题：现在先在弹窗预览，保存后才生效；已验证恢复后取消保留已保存字段。
 - 框架导入已验证无效 JSON 报错、解析预览、提交及章节持久化。
 - 修复手动框架把空章节静默丢弃的问题；有空名称或重复名称时不能创建，删除空章节后可继续。
+- 文字素材已验证标题和摘要必填、来源链接格式校验，以及摘要、来源说明和关联选题入库。
+- 网页抓取弹窗已验证空链接禁用和本机地址拒绝提示；尚未通过此轮 UI 验证公开网页抓取成功态。
+- 评审角色已验证解析规则展开、标签、取块方式与模型绑定保存。
+- 人工评审问题已验证必填、高中低严重度及默认建议保存。
+- 评审导入已验证无效 JSON 提示、解析预览及关联文章后的问题保存。
+- 热点导入示例已验证解析、提交及进入收藏；手动热点已验证标题必填及标题、摘要保存。
+- 排版稿导入已验证无效 JSON、解析预览及保存到所选文章。
+- 配图方案导入已验证无效 JSON、解析预览、关联文章及插图锚点保存。
+- 交付信息导入已验证无效 JSON、解析预览及文章和排版稿关联保存；未触发真实发布。
+- 账号定位导入已验证无效 JSON 和账号字段保存。
+- 选题导入已验证外部字段映射到核心观点并持久化。
+- 现成文章导入已验证空内容、取消和粘贴正文保存。
 
 ## 尚未完成
 
@@ -35,6 +47,14 @@
 - 专项冒烟已覆盖账号、热点、选题、框架、文章、评审、配图、排版、发布、素材、备份、提示词及工作区；按修改范围重新运行相应脚本。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-frameworks.mjs`：框架导入、系统模板保存和恢复、手动创建、生成、锁定、版本保存及进入写作通过；截图位于本机 `artifacts/framework-system-template.png`、`artifacts/framework-system-manual.png` 和 `artifacts/framework-import-preview.png`。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-topics.mjs`：选题字段新增持久化、排序与删除操作、恢复默认后取消和保存，以及生成和版本流转通过。
+- `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-materials.mjs`：文字素材校验及入库、搜索快照和素材选择通过。
+- `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-reviews.mjs`：角色解析规则保存、评审版本绑定、失败状态及采纳操作通过。
+- `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-hotspots.mjs`：热点收藏、平台管理和导入示例进入收藏通过；依赖可用的实时热榜数据。
+- `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-layout-import.mjs`：排版稿导入验证通过，不操作系统剪贴板。
+- `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-visual-import.mjs`：配图方案导入和插图锚点验证通过。
+- `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-delivery-import.mjs`：交付信息导入及关联验证通过，不触发发布。
+- `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-account-import.mjs`：账号导入错误提示及字段保存通过。
+- `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-article-import.mjs`：现成文章粘贴、取消和持久化通过。
 - `%TEMP%/stitch-design-review/manifest.json` 和 `node_*.png` 是本机临时设计参考；`artifacts/ui-layout-optimized/` 是本机截图，可能不被 Git 跟踪或可能随测试覆盖。接手环境若没有这些文件，应通过 Stitch 项目重新获取设计，不要假定临时目录随仓库上传。
 
 ## 安全的续接方式

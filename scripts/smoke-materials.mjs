@@ -71,6 +71,14 @@ try {
   await window.getByRole('button', { name: '素材库', exact: true }).click()
   await window.getByText('全网搜索服务尚未配置').waitFor()
   await window.getByRole('button', { name: '去配置密钥' }).waitFor()
+  await window.getByRole('button', { name: '抓取网页正文' }).click()
+  const urlDialog = window.getByRole('dialog', { name: '抓取网页正文入素材库' })
+  const clipButton = urlDialog.getByRole('button', { name: '抓取并入库' })
+  if (!(await clipButton.isDisabled())) throw new Error('空链接不应开始抓取')
+  await urlDialog.getByLabel('网页链接（http / https）').fill('http://127.0.0.1/private')
+  await clipButton.click()
+  await window.getByText('出于安全限制，不允许抓取本机或内网地址').waitFor()
+  await urlDialog.getByRole('button', { name: '取消' }).click()
   await window.setViewportSize({ width: 1280, height: 1024 })
   await capture(window, { path: resolve(artifactDir, 'material-unconfigured.png'), animations: 'disabled' })
   await window.getByRole('searchbox', { name: '搜索本地素材' }).fill('本地关键词')
@@ -80,7 +88,7 @@ try {
   // 搜索已并入供应商体系：直接建一个「搜索」类型模型的供应商（端点指向本脚本 mock）。
   // 同时标记首启引导已完成：本冒烟不建文章（articles=0 会触发首页引导弹窗），
   // reload 后引导遮罩会盖住侧栏导航导致点击超时——真实用户完成过引导即等价于此标记。
-  await window.evaluate(async port => {
+  const relatedTopicId = await window.evaluate(async port => {
     localStorage.setItem('moliu:first-creation-guide:v1', 'done')
     await window.moliu.providers.save({
       id: 'doubao-search', displayName: '豆包搜索', protocol: 'openai-compatible',
@@ -89,6 +97,8 @@ try {
       models: [{ modelId: 'web-search', displayName: '豆包搜索', kind: 'search', reasoningVariants: [], isDefault: true, enabled: true }],
       apiKey: 'material-smoke-key'
     })
+    const topic = await window.moliu.topics.save({ seedKeyword: '素材关联验收', accountIds: [], relatedHotIds: [], status: 'draft', source: 'manual', fields: { '选题主题': '素材关联验收' } })
+    return topic.id
   }, address.port)
 
   // 供应商保存绕过了 UI 的刷新链路：reload 重新拉 bootstrap，素材页横幅才会感知到搜索已配置
@@ -112,12 +122,23 @@ try {
 
   await window.getByRole('button', { name: '导入文字 / 研究报告' }).click()
   const dialog = window.locator('.manual-material-dialog')
+  await dialog.getByRole('button', { name: '加入素材库' }).click()
+  await dialog.getByText('请填写标题').waitFor()
+  await dialog.getByText('请填写摘要或摘录').waitFor()
   await dialog.getByLabel('标题').fill('访谈摘录')
   await dialog.getByLabel('摘要 / 摘录').fill('创作者应该先定义问题，再让 AI 帮助整理材料。')
+  await dialog.getByLabel('来源链接（可选）').fill('javascript:alert(1)')
+  await dialog.getByRole('button', { name: '加入素材库' }).click()
+  await dialog.getByText('请填写有效的 http(s) URL').waitFor()
+  await dialog.getByLabel('来源链接（可选）').fill('')
   await dialog.getByLabel('来源说明（可选）').fill('个人访谈整理')
+  await dialog.getByRole('button', { name: '关联选题（可选）' }).click()
+  await window.getByRole('option', { name: '素材关联验收' }).click()
   await dialog.getByRole('button', { name: '加入素材库' }).click()
   // 用持久状态断言，避免短暂 toast 在高负载下消失导致误报。
   await window.waitForFunction(async () => (await window.moliu.materials.list()).some(material => material.title === '访谈摘录'))
+  const manualMaterial = await window.evaluate(async () => (await window.moliu.materials.list()).find(material => material.title === '访谈摘录'))
+  if (manualMaterial?.sourceNote !== '个人访谈整理' || !manualMaterial.summary.includes('先定义问题') || manualMaterial.relatedTopicId !== relatedTopicId) throw new Error('文字素材摘要、来源说明或关联选题未保存')
   await window.getByRole('button', { name: /我的素材/ }).click()
   await window.getByText('访谈摘录').waitFor()
   await capture(window, { path: resolve(artifactDir, 'material-collection.png'), fullPage: false, animations: 'disabled' })
