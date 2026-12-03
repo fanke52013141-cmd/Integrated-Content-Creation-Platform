@@ -37,21 +37,21 @@
 |---|---|---|---|---|
 | 15 | 生成任务 | 2250469683695682063 | `app-dialog-task.png` | 已初比；复核多任务及失败状态 |
 | 16 | 导入现成文章 | 1634162578995200252 | `app-dialog-article-import.png` | 已初比；复核粘贴、取消及短窗口 |
-| 17 | 导入框架 | 8675526490479490803 | `app-dialog-framework-import.png` | 已初比；复核解析预览及导入结果 |
-| 18 | 编辑框架模板 | 10529420338897208868 | `artifacts/framework-system-template.png` | 已初比；已用真实系统模板核对章节及排序取消，仍需复核恢复默认、保存与窄窗口 |
+| 17 | 导入框架 | 8675526490479490803 | `app-dialog-framework-import.png` / `artifacts/framework-import-preview.png` | 已初比；无效 JSON、解析预览、导入及章节持久化已验证；仍需复核冲突、短窗口及视觉细节 |
+| 18 | 编辑框架模板 | 10529420338897208868 | `artifacts/framework-system-template.png` | 已初比；系统模板章节、排序取消、修改保存及恢复默认已通过冒烟；仍需复核窄窗口及视觉细节 |
 | 19 | 导入交付信息 | 8822866164370718026 | `app-dialog-delivery-import.png` | 已初比；复核解析预览及实际关联 |
 | 20 | 有未保存的修改 | 3595582804180771999 | `artifacts/ui-layout-optimized/account-unsaved-dialog.png` | 已初比；复核不同入口的确认与取消 |
 | 21 | 新建草稿 | 5678509125848391204 | `app-dialog-article-new.png` | 已初比；复核有框架、有素材和长列表状态 |
 | 22 | 新建评审角色 | 2435853814916255205 | `app-dialog-review-role.png` | 已初比；复核解析规则展开和保存 |
-| 23 | 手动新建框架 | 6775494968936305977 | `app-dialog-framework-manual.png` | 已初比；模板内容随数据变化，需复核模板切换、章节排序与创建 |
+| 23 | 手动新建框架 | 6775494968936305977 | `artifacts/framework-system-manual.png` / `artifacts/ui-layout-optimized/framework-manual-long-960.png` | 已初比；模板切换、默认章节、排序、校验、创建与进入编辑器已通过冒烟；960×640 长列表操作区可见，仍需复核完整视觉细节及其他尺寸 |
 | 24 | 导入评审 | 2163327115914940770 | `app-dialog-review-import.png` | 已初比；示例与基本布局相近，需复核解析、关联和错误状态 |
 | 25 | 手动添加评审问题 | 4750930287860446327 | `app-dialog-review-problem.png` | 已初比；复核不同严重度和保存 |
 | 26 | 导入热点 | 16652643207099206468 | `app-dialog-hot-import.png` | 已初比；示例解析通过，仍需复核导入结果 |
-| 27 | 新建框架模板 | 4418355773442942113 | `app-dialog-framework-template-new.png` | 已初比；复核章节增删排序和默认模板 |
+| 27 | 新建框架模板 | 4418355773442942113 | `app-dialog-framework-template-new.png` | 已初比；自定义模板保存及在手动新建中切换已验证，仍需复核章节增删排序、默认模板及视觉细节 |
 | 28 | 平台授权 | 17113947666851080195 | `app-dialog-platform-auth.png` | 已初比；复核已授权、未授权及连接状态 |
 | 29 | 管理热榜平台 | 7353963242598145330 | `app-dialog-hot-manager.png` | 已初比；拖拽、键盘排序及长列表已检查，仍需终验 |
 | 30 | 导入选题 | 4508631969488560786 | `app-dialog-topic-import.png` | 已初比；复核字段映射及导入结果 |
-| 31 | 配置选题字段 | 4843123515168002980 | `app-dialog-topic-schema.png` | 已初比；复核字段增删、排序及持久化 |
+| 31 | 配置选题字段 | 4843123515168002980 | `artifacts/topic-schema-default.png` / `artifacts/ui-layout-optimized/topic-schema-long-960.png` | 已初比；默认字段与设计稿布局接近，新增、排序和删除的持久化、恢复后取消及保存、短窗口长列表已验证；仍需复核完整视觉细节及其他尺寸 |
 | 32 | 手动添加热点 | 18266939853140049409 | `app-dialog-hot-manual.png` | 已初比；复核校验和收藏结果 |
 | 33 | 添加文字素材 | 9923479584708342068 | `app-dialog-material-text.png` | 已初比；复核校验、关联选题及短窗口 |
 | 34 | 抓取网页正文入素材库 | 1640582838971405537 | `app-dialog-material-web.png` | 已初比；复核抓取中、失败和完成状态 |

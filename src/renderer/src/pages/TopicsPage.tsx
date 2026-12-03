@@ -29,6 +29,7 @@ import type {
   Topic,
   TopicSchemaField
 } from '../../../shared/contracts'
+import { createDefaultTopicSchema } from '../../../shared/domain'
 import type { RouteId } from '../components/Layout'
 import type { ToastState } from '../components/Toast'
 import { useConfirm } from '../components/useConfirm'
@@ -676,13 +677,8 @@ function SchemaDialog({
   }
   async function reset(): Promise<void> {
     if (!(await confirm({ title: '恢复默认选题字段？', message: '恢复默认的 7\u00A0个字段，当前自定义字段不会保留。', danger: true, confirmLabel: '确认' }))) return
-    try {
-      const restored = await window.moliu.topics.resetSchema()
-      setFields(restored)
-      showToast({ type: 'success', message: '已恢复默认字段，请保存后生效' })
-    } catch (error) {
-      showToast({ type: 'error', message: errorMessage(error) })
-    }
+    setFields(createDefaultTopicSchema())
+    showToast({ type: 'success', message: '已恢复默认字段，请保存后生效' })
   }
   return (
     <ModalBase open onClose={onClose} titleId="topic-schema-title" bare scrollBody className="topic-schema-dialog">

@@ -153,6 +153,18 @@ try {
   await page.waitForFunction(() => document.activeElement?.matches('textarea[name="importContent"]'))
   await page.keyboard.press('Escape')
   await frameworkImport.waitFor({state:'hidden'})
+  await page.getByRole('button', {name:'手动新建',exact:true}).click()
+  const manualFramework = page.getByRole('dialog', {name:'手动新建框架'})
+  for (let i = 0; i < 8; i++) await manualFramework.getByRole('button', {name:'添加章节'}).click()
+  const frameworkGeometry = await manualFramework.evaluate(el => {
+    const body = el.querySelector('.modal-scroll-body').getBoundingClientRect()
+    const footer = el.querySelector('footer').getBoundingClientRect()
+    return {bodyBottom:body.bottom,footerTop:footer.top,footerBottom:footer.bottom,viewport:innerHeight}
+  })
+  assert.ok(frameworkGeometry.bodyBottom <= frameworkGeometry.footerTop + 1 && frameworkGeometry.footerBottom <= frameworkGeometry.viewport, 'Manual framework actions stay visible with many sections in a short window')
+  await page.screenshot({animations:'disabled',path:resolve(evidence,'framework-manual-long-960.png')})
+  await page.keyboard.press('Escape')
+  await manualFramework.waitFor({state:'hidden'})
   await page.goto('http://127.0.0.1:5176/?ui-fixtures=1#/topics')
   await page.locator('.topic-page-actions > summary').click()
   await page.locator('.topic-page-actions').getByRole('button', {name:'导出',exact:true}).click()
