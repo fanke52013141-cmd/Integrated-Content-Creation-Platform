@@ -55,6 +55,7 @@
 .layouts-page .layout-versions .layout-version-item { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 6px; min-width: 0; max-width: 280px; padding: 5px 8px; border: 0; border-radius: 6px; }
 .layouts-page .layout-versions .layout-version-item.active { background: var(--primary-wash); }
 .layouts-page .layout-version-item strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.layouts-page .layout-version-title { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .layouts-page .layout-preview-pane { grid-row: 2; }
 .layouts-page .layout-preview:not(.layout-sample-preview) { gap: 12px; padding: 16px 24px 24px; }
 .layout-preview-info > summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }

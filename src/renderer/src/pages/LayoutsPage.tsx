@@ -591,10 +591,11 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
         <section className="layout-workbench">
           <aside className="layout-versions">
             <header><h2 className="workspace-panel-title">排版稿</h2><span aria-label="排版稿数量">{articleLayouts.length}</span></header>
-            {articleLayouts.length ? articleLayouts.map((item) => (
-              <button key={item.id} title={formatDate(item.createdAt)} aria-pressed={item.id === effectiveSelectedId} className={`layout-version-item ${item.id === effectiveSelectedId ? 'active' : ''}`} onClick={() => setSelectedId(item.id)}>
+            {articleLayouts.length ? articleLayouts.map((item, index) => (
+              <button key={item.id} title={`${item.title} · ${formatDate(item.createdAt)}`} aria-label={`第 ${index + 1} 份 · ${item.title} · ${platformNames[item.platform]} · ${formatDate(item.createdAt)}`} aria-pressed={item.id === effectiveSelectedId} className={`layout-version-item ${item.id === effectiveSelectedId ? 'active' : ''}`} onClick={() => setSelectedId(item.id)}>
                 <strong>{platformNames[item.platform]}{item.themeId && item.themeId !== 'custom' ? ` · ${themes.find((theme) => theme.id === item.themeId)?.name ?? item.themeId}` : ''}{item.layoutVersionId ? ' · 账号版式快照' : ''}</strong>
                 <SourceBadge source={item.importSource} />
+                {articleLayouts.filter(layout => layout.platform === item.platform && layout.themeId === item.themeId).length > 1 && <span className="layout-version-title">{index + 1}. {item.title}</span>}
                 <small>{formatDate(item.createdAt)}</small>
               </button>
             )) : null}

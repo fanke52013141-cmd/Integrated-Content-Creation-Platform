@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { electron } from './lib/electron-test.mjs'
+import { capture } from './lib/evidence.mjs'
 
 const root = await mkdtemp(join(tmpdir(), 'moliu-delivery-import-'))
 const app = await electron.launch({
@@ -43,6 +44,10 @@ try {
   await dialog.waitFor({ state: 'hidden' })
   const form = await page.evaluate(id => window.moliu.publishing.getForm(id), data.articleId)
   if (form?.layoutId !== data.layoutId || form.author !== '验收作者' || form.digest !== '原摘要' || form.contentSourceUrl !== 'https://example.com/old') throw new Error('交付信息映射或原有未导入字段保存失败')
+  await page.setViewportSize({ width: 1280, height: 1024 })
+  await page.locator('.delivery-issues').first().waitFor()
+  if (!(await page.locator('.publish-section-foot').getByRole('button', { name: '推送草稿箱' }).isDisabled())) throw new Error('缺少公众号连接或封面时不应允许推送')
+  await capture(page, { path: resolve('artifacts/publishing-real-preflight.png'), animations: 'disabled' })
   console.log('Delivery import smoke passed: invalid JSON, preview, article and layout association')
 } finally {
   await app.close()

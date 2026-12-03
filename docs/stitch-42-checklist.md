@@ -22,8 +22,8 @@
 | 6 | 文章创作 | 16916076239061377445 | `articles-1280.png` | 已初比；隔离数据验证未保存草稿、改稿、版本恢复、缩放键盘操作及长列表；编辑工具和信息密度与设计稿仍有差异 |
 | 7 | 内容评审 | 461274325788031800 | `reviews-1280.png` / `review-populated-1280.png` | 已初比；复核有结果时的问题卡片及采纳状态 |
 | 8 | 智能配图 | 1070107466700724096 | `visuals-1280.png` | 已初比；分步流程各阶段及右侧工作区仍需核对 |
-| 9 | 文章排版 | 1800593180614297821 | `layouts-1280.png` / `layout-populated-1280.png` | 已初比；复核有排版稿时的工具栏、预览与版本切换 |
-| 10 | 发布管理 | 5661679154873999217 | `publishing-1280.png` / `publishing-populated-1280.png` | 已初比；复核连接、封面和交付状态 |
+| 9 | 文章排版 | 1800593180614297821 | `layout-populated-1280.png` / `artifacts/layout-import-real.png` | 已初比；隔离数据验证导入、关联文章及两份同类稿件切换，补充标题序号以便辨认；真实工具区有额外操作，仍需复核其他尺寸和视觉细节 |
+| 10 | 发布管理 | 5661679154873999217 | `artifacts/publishing-real-preflight.png` | 已初比；真实页面核对未配置连接和封面时的检查提示与禁用推送；仍需复核已连接、已选封面及视觉细节 |
 | 11 | 素材库 | 16822264164466996421 | `artifacts/material-unconfigured.png` / `artifacts/material-search.png` | 已初比；隔离数据复核未配置且有素材、模拟配置及搜索入库；分类命名与设计稿不同，仍需复核其他数据状态和视觉细节 |
 | 12 | 数据与备份 | 15981694620899041384 | `artifacts/backup-audit/empty.png` / `artifacts/backup-audit/populated.png` | 已初比；隔离数据验证空态、创建、校验和取消恢复不丢账号；仍需复核多备份、窗口尺寸和视觉细节 |
 | 13 | 模型配置 | 116956196127426455 | `artifacts/provider-real-presets.png` | 已初比；真实应用有 11 个预设，完整展示及文本、搜索、生图配置保存已验证；底部操作区固定并在 1280×1024、960×640 可见，仍需核对字段差异和其他尺寸 |
@@ -36,7 +36,7 @@
 | # | 弹窗 | Stitch 节点 ID | 本地截图 | 当前状态 / 待核实重点 |
 |---|---|---|---|---|
 | 15 | 生成任务 | 2250469683695682063 | `artifacts/ui-layout-optimized/task-center-states-960.png` / `artifacts/ui-layout-optimized/task-center-states-640.png` | 已初比；演示数据覆盖各状态，选题任务的结果跳转、取消、模拟模型失败及原因显示已验证；修复按钮换行与窄窗口标签拉伸，仍需核对视觉细节 |
-| 16 | 导入现成文章 | 1634162578995200252 | `app-dialog-article-import.png` | 已初比；空内容禁用、取消不保存及粘贴正文保存已验证；仍需复核短窗口和视觉细节 |
+| 16 | 导入现成文章 | 1634162578995200252 | `app-dialog-article-import.png` / `artifacts/article-import-960.png` | 已初比；空内容禁用、取消、粘贴保存、空白稿创建及短窗口操作区已验证；仍需复核视觉细节 |
 | 17 | 导入框架 | 8675526490479490803 | `app-dialog-framework-import.png` / `artifacts/framework-import-preview.png` | 已初比；无效 JSON、解析预览、导入及章节持久化已验证；仍需复核冲突、短窗口及视觉细节 |
 | 18 | 编辑框架模板 | 10529420338897208868 | `artifacts/framework-system-template.png` | 已初比；系统模板章节、排序取消、修改保存及恢复默认已通过冒烟；仍需复核窄窗口及视觉细节 |
 | 19 | 导入交付信息 | 8822866164370718026 | `app-dialog-delivery-import.png` | 已初比；无效 JSON、单字段映射、失败保留输入、文章及排版稿关联保存已验证；仍需复核其他映射、尺寸和视觉细节 |
