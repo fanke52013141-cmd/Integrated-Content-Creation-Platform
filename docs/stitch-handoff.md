@@ -75,7 +75,7 @@
 - 设置 `MOLIU_SMOKE_LIVE_WEB=1` 运行同一脚本额外验证公开示例网页抓取；该部分依赖网络和示例网站内容。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-reviews.mjs`：角色解析规则保存、评审版本绑定、失败状态及采纳操作通过。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-hotspots.mjs`：热点收藏、平台管理和导入示例进入收藏通过；依赖可用的实时热榜数据。
-- `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-layout-import.mjs`：排版稿导入验证通过，不操作系统剪贴板。
+- `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-layout-import.mjs`：排版稿导入、同类稿件切换及 960×640 窗口验证通过，不操作系统剪贴板。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-visual-import.mjs`：配图方案导入和插图锚点验证通过。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-delivery-import.mjs`：交付信息导入、单字段映射、失败保留输入和已有表单、成功时保留未导入字段及关联验证通过，不触发发布。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-account-import.mjs`：账号导入错误提示及字段保存通过。

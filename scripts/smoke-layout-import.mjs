@@ -42,6 +42,11 @@ try {
   await page.frameLocator('iframe[title="公众号排版预览"]').getByText('已导入的排版内容').waitFor()
   await page.locator('.layout-version-item').filter({ hasText: '另一份排版验收' }).click()
   await page.frameLocator('iframe[title="公众号排版预览"]').getByText('第二份排版内容').waitFor()
+  await page.setViewportSize({ width: 960, height: 640 })
+  await page.locator('.layout-version-item').filter({ hasText: '外部排版验收' }).scrollIntoViewIfNeeded()
+  await page.locator('.layout-version-item').filter({ hasText: '外部排版验收' }).click()
+  await page.frameLocator('iframe[title="公众号排版预览"]').getByText('已导入的排版内容').waitFor()
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('窄窗口下排版稿列表造成横向溢出')
   console.log('Layout import smoke passed: invalid JSON, preview and persistence to selected article')
 } finally {
   await app.close()
