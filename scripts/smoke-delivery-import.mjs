@@ -16,6 +16,7 @@ try {
   const data = await page.evaluate(async () => {
     const article = await window.moliu.articles.save({ materialIds: [], manualOutline: '', status: 'draft', rawMarkdown: '# 交付导入验收\n\n正文内容。', source: 'manual' })
     const layout = await window.moliu.layouts.create({ articleId: article.id, platform: 'wechat' })
+    await window.moliu.publishing.saveForm({ articleId: article.id, layoutId: layout.id, appId: '', coverAssetId: '', thumbMediaId: '', author: '原作者', digest: '原摘要', contentSourceUrl: 'https://example.com/old' })
     return { articleId: article.id, layoutId: layout.id }
   })
   await page.reload({ waitUntil: 'domcontentloaded' })
@@ -32,6 +33,8 @@ try {
   await dialog.getByRole('button', { name: '导入 1 条' }).click()
   await dialog.getByRole('alert').getByText(/请将至少一个字段映射/).waitFor()
   if ((await content.inputValue()) !== JSON.stringify({ writer: '验收作者' })) throw new Error('映射失败后原始输入丢失')
+  const originalForm = await page.evaluate(id => window.moliu.publishing.getForm(id), data.articleId)
+  if (originalForm?.author !== '原作者' || originalForm.digest !== '原摘要') throw new Error('映射失败后原有表单被覆盖')
   await dialog.getByRole('button', { name: '解析预览' }).click()
   await dialog.locator('.import-mapping > summary').click()
   await dialog.getByRole('button', { name: 'writer 映射到' }).click()
@@ -39,7 +42,7 @@ try {
   await dialog.getByRole('button', { name: '导入 1 条' }).click()
   await dialog.waitFor({ state: 'hidden' })
   const form = await page.evaluate(id => window.moliu.publishing.getForm(id), data.articleId)
-  if (form?.layoutId !== data.layoutId || form.author !== '验收作者') throw new Error('交付信息未保存到所选文章和排版稿')
+  if (form?.layoutId !== data.layoutId || form.author !== '验收作者' || form.digest !== '原摘要' || form.contentSourceUrl !== 'https://example.com/old') throw new Error('交付信息映射或原有未导入字段保存失败')
   console.log('Delivery import smoke passed: invalid JSON, preview, article and layout association')
 } finally {
   await app.close()
