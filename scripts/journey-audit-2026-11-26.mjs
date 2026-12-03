@@ -227,6 +227,7 @@ try {
   await stage('04-framework', async () => {
     await page.locator('.topic-card').first().getByRole('button', { name: '生成框架→' }).click()
     await page.locator('.frameworks-page h1').waitFor()
+    await page.locator('.framework-advanced > summary').click()
     await page.getByRole('group', { name: '生成数量' }).getByRole('button', { name: '1 个', exact: true }).click()
     await page.getByRole('button', { name: '生成框架' }).click()
     await page.getByText(/已生成\s*1\s*个可编辑框架/).waitFor({ timeout: 90_000 })

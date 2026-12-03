@@ -11,7 +11,7 @@ import { GENERATION_DOMAIN_LABELS } from '../../shared/contracts'
 import { Layout, type RouteId } from './components/Layout'
 import { ALL_ROUTE_IDS } from '../../shared/creation-flow'
 import { DOMAIN_ROUTE, TaskCenterDialog } from './components/WorkContext'
-import { ActiveWorkProvider, useOpenWork } from './active-work'
+import { ActiveWorkProvider, useActiveWork, useOpenWork } from './active-work'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Toast, type ToastItem, type ToastState } from './components/Toast'
 import { useAutoAriaHidden } from './components/Icon'
@@ -69,6 +69,7 @@ function AppShell(): React.JSX.Element {
     routerNavigate(`/${next}${search}`)
   }, [routerNavigate])
   const [searchParams] = useSearchParams()
+  const { work } = useActiveWork()
   const focusArticleId = searchParams.get('articleId') ?? undefined
   const focusTopicId = searchParams.get('topicId') ?? undefined
   const focusFrameworkId = searchParams.get('frameworkId') ?? undefined
@@ -234,7 +235,11 @@ function AppShell(): React.JSX.Element {
         accounts={data.accounts}
         currentAccount={currentAccount}
         generationLabel={generationLabel}
-        onNavigate={navigate}
+        onNavigate={(next, params) => {
+          const articleStages: RouteId[] = ['articles', 'reviews', 'visuals', 'layouts', 'publishing']
+          const preserveWork = !params && next !== route && articleStages.includes(route) && articleStages.includes(next) && work?.articleId
+          navigate(next, preserveWork ? { articleId: work.articleId } : params)
+        }}
         onSwitchAccount={(id) => void handleSwitchAccount(id)}
         onShowTasks={() => setTaskCenterOpen(true)}
       >

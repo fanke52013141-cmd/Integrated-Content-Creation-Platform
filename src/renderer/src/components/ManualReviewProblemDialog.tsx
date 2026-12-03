@@ -38,7 +38,7 @@ export function ManualReviewProblemDialog({ taskId, onClose, onSaved, showToast 
   }
 
   return (
-    <ModalBase open onClose={onClose} titleId="manual-review-problem-title" className="manual-topic-dialog">
+    <ModalBase open onClose={onClose} titleId="manual-review-problem-title" className="manual-topic-dialog manual-review-dialog">
       <header>
         <div>
           <h2 id="manual-review-problem-title">手动添加评审问题</h2>
@@ -57,7 +57,6 @@ export function ManualReviewProblemDialog({ taskId, onClose, onSaved, showToast 
         {error && <p className="inline-alert" role="alert">{error}</p>}
       </div>
       <footer>
-        <span className="micro-copy">保存后不会自动采纳，可在结果里勾选。</span>
         <div>
           <button className="button secondary" onClick={onClose} disabled={busy}>取消</button>
           <button className="button primary" onClick={() => void save()} disabled={busy}>

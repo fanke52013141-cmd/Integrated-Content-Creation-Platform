@@ -145,6 +145,7 @@ await step('排版：生成并导出 HTML 文件（mock 保存对话框）', asy
   await waitText(page, '排版稿已生成|排版稿就绪', 60_000)
   await page.waitForTimeout(1200)
   await mockSaveDialog(app, join(exportDir, 'layout-export.html'))
+  await page.locator('.layout-more-actions > summary').click()
   const exportBtn = page.getByRole('button', { name: '导出 HTML 文件' })
   if (await exportBtn.count()) {
     await exportBtn.click()

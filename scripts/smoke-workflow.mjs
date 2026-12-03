@@ -36,7 +36,7 @@ try {
   for (let tries = 0; tries < 50; tries++) { const draft = await page.evaluate(id => window.moliu.articles.getDraft(id), ids.a); if (draft?.content.includes('重启后必须保留')) break; if (tries === 49) throw new Error('Draft not persisted for selected article'); await new Promise(resolve => setTimeout(resolve, 100)) }
   await page.getByRole('button', { name: '文章排版', exact: true }).click()
   await page.locator('.saved-version-gate').waitFor()
-  assert.match(await page.locator('.work-bar').innerText(), /待保存版本/)
+  assert.match(await page.locator('.saved-version-gate').innerText(), /本地修改/)
   await page.screenshot({ path: join(screenshots, 'unsaved-gate.png') })
   await app.close()
   page = await launch()

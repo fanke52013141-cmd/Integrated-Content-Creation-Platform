@@ -40,6 +40,7 @@ try {
   const railCount = await sourceCards.count()
   if (railCount < 5) throw new Error(`默认展示的信号源过少，received ${railCount}`)
 
+  await window.locator('.hotspot-page-actions > summary').click()
   await window.getByRole('button', { name: '平台设置' }).click()
   const sourceManager = window.locator('.source-manager-dialog')
   await sourceManager.waitFor()
@@ -51,6 +52,14 @@ try {
   if (railCount >= sourceCount) {
     throw new Error(`平台设置应列出全部信号源：rail ${railCount} / manager ${sourceCount}`)
   }
+  const lastCheckbox = managedSources.last().locator('input[type="checkbox"]')
+  await lastCheckbox.scrollIntoViewIfNeeded()
+  const lastChecked = await lastCheckbox.isChecked()
+  await lastCheckbox.setChecked(!lastChecked)
+  await lastCheckbox.setChecked(lastChecked)
+  const footerVisible = await sourceManager.getByRole('button', { name: '保存设置' }).isVisible()
+  if (!footerVisible) throw new Error('滚动平台列表后保存设置不可见')
+  await managedSources.first().scrollIntoViewIfNeeded()
   await capture(window, {
     path: resolve(artifactDir, 'hotspot-platform-manager.png'),
     fullPage: false,
@@ -63,21 +72,15 @@ try {
   })))
   const rowsBeforeDrag = await readRows()
   await managedSources.first().locator('input[type="checkbox"]').uncheck()
-  // 拖拽要先在界面上真的换位，再谈有没有落库。Playwright 的原生拖拽模拟在整机负载高时偶发不落地，
-  // 所以这里以"界面前后差异"为准并有限重试，而不是硬编码"第一条移到第二条之后"。
-  let rowsAfterDrag = rowsBeforeDrag
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    await managedSources.first().dragTo(managedSources.nth(1))
-    rowsAfterDrag = await readRows()
-    if (rowsAfterDrag[0]?.id === rowsBeforeDrag[1].id && rowsAfterDrag[1]?.id === rowsBeforeDrag[0].id) break
-    if (attempt === 3) {
-      console.log('Native drag did not land; checking keyboard reordering instead.')
-      await managedSources.first().locator('.source-drag-handle').focus()
-      await window.keyboard.press('ArrowDown')
-      rowsAfterDrag = await readRows()
-      if (rowsAfterDrag[0]?.id !== rowsBeforeDrag[1].id || rowsAfterDrag[1]?.id !== rowsBeforeDrag[0].id) throw new Error('键盘排序未改变界面顺序')
-    }
-  }
+  await managedSources.first().locator('.source-drag-handle').focus()
+  await window.keyboard.press('ArrowDown')
+  if ((await readRows())[1]?.id !== rowsBeforeDrag[0].id) throw new Error('键盘排序未改变界面顺序')
+  await window.keyboard.press('ArrowUp')
+  if ((await readRows())[0]?.id !== rowsBeforeDrag[0].id) throw new Error('键盘排序未恢复界面顺序')
+  // 拖动可拖拽手柄，而非其父级行；验证实际顺序变化后再检查持久化。
+  await managedSources.first().locator('.source-drag-handle').dragTo(managedSources.nth(1))
+  const rowsAfterDrag = await readRows()
+  if (rowsAfterDrag[0]?.id !== rowsBeforeDrag[1].id || rowsAfterDrag[1]?.id !== rowsBeforeDrag[0].id) throw new Error('拖动手柄未改变界面顺序')
   await sourceManager.getByRole('button', { name: '保存设置' }).click()
   if (await sourceCards.count() !== railCount - 1) {
     throw new Error('Hidden platform remained visible on the hotspot wall')
@@ -129,6 +132,16 @@ try {
     animations: 'disabled',
     timeout: 90_000
   })
+  const menu = window.locator('.hotspot-page-actions')
+  if (!(await menu.evaluate(el => el.open))) await menu.locator('summary').click()
+  await menu.getByRole('button', { name: '导入', exact: true }).click()
+  const importDialog = window.getByRole('dialog', { name: '导入热点' })
+  const example = await importDialog.locator('.import-format-help code').innerText()
+  JSON.parse(example)
+  await importDialog.locator('textarea[name="importContent"]').fill(example)
+  await importDialog.getByRole('button', { name: '解析预览' }).click()
+  await importDialog.getByRole('button', { name: '导入 1 条' }).waitFor()
+  await importDialog.getByRole('button', { name: '取消', exact: true }).click()
   console.log(`Embedded hotspot smoke passed: ${sourceCount} sources, ${readyCount} loaded so far, favorite locked`)
 } catch (error) {
   // 先把真正的失败原因打出来：诊断截图本身也可能超时，绝不能盖掉原始错误

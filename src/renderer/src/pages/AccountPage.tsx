@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -46,7 +46,7 @@ import type { ToastState } from '../components/Toast'
 import { errorMessage, formatFullDate } from '../lib'
 import { AccountLayoutPanel } from '../components/layout/AccountLayoutPanel'
 
-type AccountMode = 'list' | 'wizard' | 'editor'
+type AccountMode = 'list' | 'wizard'
 
 /**
  * 账号定位的九个默认字段里，真正影响成稿质量的是前三个。
@@ -71,22 +71,36 @@ export function AccountPage({
   const [mode, setMode] = useState<AccountMode>('list')
   const [account, setAccount] = useState<AccountProfile | null>(null)
   const [loadingAccount, setLoadingAccount] = useState(false)
+  const [editorDirty, setEditorDirty] = useState(false)
+  const accountRequest = useRef(0)
+  const { confirm, ConfirmPortal } = useConfirm()
 
   async function openAccount(id: string): Promise<void> {
+    const request = ++accountRequest.current
     setLoadingAccount(true)
-    setMode('editor')
     try {
-      setAccount(await window.moliu.accounts.get(id))
+      const result = await window.moliu.accounts.get(id)
+      if (request === accountRequest.current) setAccount(result)
     } catch (error) {
-      showToast({ type: 'error', message: errorMessage(error) })
-      setMode('list')
+      if (request === accountRequest.current) showToast({ type: 'error', message: errorMessage(error) })
     } finally {
-      setLoadingAccount(false)
+      if (request === accountRequest.current) setLoadingAccount(false)
     }
   }
 
+  async function mayLeaveEditor(): Promise<boolean> {
+    return !editorDirty || confirm({ title: '有未保存的修改', message: '切换账号后，当前未保存的修改将丢失。', danger: true, confirmLabel: '放弃修改' })
+  }
+
+  useEffect(() => {
+    if (mode !== 'list' || !accounts.length || (account && accounts.some(item => item.id === account.id))) return
+    const initial = accounts.find(item => item.isCurrent) ?? accounts[0]
+    if (initial) void openAccount(initial.id)
+  }, [accounts, mode, account?.id])
+
   async function refreshAndOpen(id: string): Promise<void> {
     await onRefresh()
+    setMode('list')
     await openAccount(id)
   }
 
@@ -100,39 +114,36 @@ export function AccountPage({
     )
   }
 
-  if (mode === 'editor') {
-    return (
-      <AccountEditor
-        account={account}
-        loading={loadingAccount}
-        onBack={() => {
-          setMode('list')
-          setAccount(null)
-        }}
-        onChanged={(updated) => {
-          setAccount(updated)
-          void onRefresh()
-        }}
-        onNavigate={onNavigate}
-        showToast={showToast}
-      />
-    )
-  }
-
   return (
+    <>
     <AccountList
       accounts={accounts}
-      onCreate={() => setMode('wizard')}
-      onOpen={(id) => void openAccount(id)}
+      selectedId={account?.id}
+      onCreate={() => { void (async () => { if (await mayLeaveEditor()) { setEditorDirty(false); setMode('wizard') } })() }}
+      onOpen={(id) => { void (async () => { if (id !== account?.id && await mayLeaveEditor()) { setEditorDirty(false); await openAccount(id) } })() }}
       onNavigate={onNavigate}
       onRefresh={onRefresh}
       showToast={showToast}
+      detail={account || loadingAccount ? <AccountEditor
+        account={account}
+        loading={loadingAccount}
+        embedded
+        onDirtyChange={setEditorDirty}
+        onBack={() => {}}
+        onChanged={(updated) => { setAccount(updated); void onRefresh() }}
+        onNavigate={onNavigate}
+        showToast={showToast}
+      /> : null}
     />
+    {ConfirmPortal}
+    </>
   )
 }
 
 function AccountList({
   accounts,
+  selectedId,
+  detail,
   onCreate,
   onOpen,
   onNavigate,
@@ -140,6 +151,8 @@ function AccountList({
   showToast
 }: {
   accounts: AccountProfileSummary[]
+  selectedId?: string
+  detail: React.ReactNode
   onCreate(): void
   onOpen(id: string): void
   onNavigate(route: RouteId): void
@@ -183,12 +196,14 @@ function AccountList({
         title="账号定位"
         actions={<div className="page-intro-actions">
           <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入账号定位</button>
-          <button className="button primary" onClick={onCreate}><Plus size={16} />新建账号</button>
+          <button className="button secondary" onClick={onCreate}><Plus size={16} />新建账号</button>
         </div>}
       />
 
       {accounts.length ? (
         <>
+          <section className="account-workspace page-workspace">
+          <div className="account-directory">
           <div className="list-toolbar">
             <label className="search-field">
               <Search size={16} />
@@ -202,37 +217,39 @@ function AccountList({
                 placeholder="搜索账号名称…"
               />
             </label>
-            <span>{filtered.length} 个账号</span>
           </div>
-          <section className="account-card-grid page-workspace">
+          <div className="account-directory-count"><span>全部账号</span><span>{filtered.length} 个</span></div>
+          <div className="account-card-grid">
             <div className="account-cards">
               {filtered.map(account => (
                 <article
                   key={account.id}
-                  className={`account-card ${account.isCurrent ? 'selected' : ''}`}
-                  aria-current={account.isCurrent ? true : undefined}
+                  className={`account-card ${account.id === selectedId ? 'selected' : ''}`}
+                  aria-current={account.id === selectedId ? true : undefined}
                 >
+                  <button type="button" className="account-card-select" onClick={() => onOpen(account.id)} aria-label={`查看 ${account.name}`}>
                   <div className="account-card-head">
                     <h3>{account.name}</h3>
                   </div>
+                  <time dateTime={account.updatedAt}>{formatFullDate(account.updatedAt)}</time>
+                  </button>
                   <footer>
-                    <time dateTime={account.updatedAt}>{formatFullDate(account.updatedAt)}</time>
                     <div className="account-card-actions">
                       <button type="button" className="icon-button danger" aria-label={`删除 ${account.name}`} title="删除账号" disabled={deleting} onClick={() => void removeAccount(account)}>
                         <Trash2 size={16} />
-                      </button>
-                      <button type="button" className="icon-button" aria-label={`编辑 ${account.name}`} title="编辑定位" onClick={() => onOpen(account.id)}>
-                        <Pencil size={16} />
                       </button>
                     </div>
                   </footer>
                 </article>
               ))}
             </div>
-          </section>
+          </div>
           {!filtered.length && (
             <div className="center-empty"><Search size={24} /><strong>没有匹配的账号</strong></div>
           )}
+          </div>
+          <div className="account-detail">{detail}</div>
+          </section>
         </>
       ) : null}
       <ImportDialog
@@ -520,7 +537,9 @@ function AccountEditor({
   onBack,
   onChanged,
   onNavigate,
-  showToast
+  showToast,
+  embedded = false,
+  onDirtyChange
 }: {
   account: AccountProfile | null
   loading: boolean
@@ -528,6 +547,8 @@ function AccountEditor({
   onChanged(account: AccountProfile): void
   onNavigate(route: RouteId): void
   showToast(toast: ToastState): void
+  embedded?: boolean
+  onDirtyChange?(dirty: boolean): void
 }): React.JSX.Element {
   const { confirm, ConfirmPortal } = useConfirm()
   const [fields, setFields] = useState<AccountField[]>([])
@@ -542,6 +563,8 @@ function AccountEditor({
     setFields(account?.fields ?? [])
     setDirty(false)
   }, [account])
+
+  useEffect(() => { onDirtyChange?.(dirty || layoutDirty) }, [dirty, layoutDirty, onDirtyChange])
 
   if (loading || !account) {
     return <div className="page loading-page"><span className="spinner" /><p>正在读取账号…</p></div>
@@ -606,11 +629,12 @@ function AccountEditor({
   return (
     <div className="page account-editor-page">
       <div className="editor-heading page-intro">
-        <div className="editor-back"><PageBackButton label="返回账号列表" onClick={async () => {
+        {!embedded && <div className="editor-back"><PageBackButton label="返回账号列表" onClick={async () => {
           if (layoutDirty && !(await confirm({ title: '离开版式编辑？', message: '当前参数尚未保存为草稿。本窗口会暂存编辑；保存草稿后可跨重启继续。', confirmLabel: '返回账号列表' }))) return
           onBack()
-        }} /></div>
+        }} /></div>}
         <div className="editor-title">
+          {embedded && <span className="account-profile-label">当前选中 · ACCOUNT PROFILE</span>}
           <h1>{loadedAccount.name}</h1>
           {dirty && <span className="unsaved-dot">未保存</span>}
         </div>
@@ -693,6 +717,8 @@ function AccountEditor({
             />
           </div>
 
+          <details className="account-context-details">
+          <summary>结构预览与版本历史</summary>
           <aside className="account-context">
             <section className="panel xml-panel">
               <div className="section-heading">
@@ -743,6 +769,7 @@ function AccountEditor({
             </section>
 
           </aside>
+          </details>
         </section>
       )}
 

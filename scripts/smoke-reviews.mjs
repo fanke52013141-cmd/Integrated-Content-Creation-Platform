@@ -109,6 +109,8 @@ try {
       failedApplyRejected = error instanceof Error ? error.message : String(error)
     }
     return {
+      articleId: article.id,
+      partialTaskId: partial.task.id,
       opinions: started.task.opinions.filter((opinion) => opinion.roleId).length,
       checkerPresent: started.task.opinions.some((opinion) => opinion.roleName === '机器体检'),
       problems: started.task.opinions.find((opinion) => opinion.roleId)?.problems.length ?? 0,
@@ -141,9 +143,15 @@ try {
   if (data.partialOpinions !== 1 || data.partialFailedCount !== 1) throw new Error('Partial review run lost the successful opinion or the failure')
   if (!data.failedApplyRejected) throw new Error('A fully failed review task was still applied')
   await page.getByRole('button', { name: '内容评审' }).first().click()
-  await page.waitForTimeout(800)
+  await page.evaluate((id) => { location.hash = `/reviews?articleId=${encodeURIComponent(id)}` }, data.articleId)
+  const pendingTask = page.locator(`[data-review-task-id="${data.partialTaskId}"]`)
+  await pendingTask.getByRole('button', { name: '全部采纳', exact: true }).click()
+  await pendingTask.locator('input[name="problemAdopted"]:not(:checked)').first().waitFor({ state: 'detached' })
+  await pendingTask.locator('.review-task-more > summary').click()
+  await pendingTask.getByRole('button', { name: '全部忽略', exact: true }).click()
+  await pendingTask.locator('input[name="problemAdopted"]:checked').first().waitFor({ state: 'detached' })
   await capture(page, { path: resolve('artifacts', 'review-history.png'), animations: 'disabled' })
-  console.log('Review smoke passed: version binding, stale baseline rejection, forced apply, partial/failed statuses')
+  console.log('Review smoke passed: version binding, stale baseline rejection, forced apply, partial/failed statuses, UI adopt and ignore actions')
 } finally {
   await app.close()
   await new Promise((r) => server.close(r))

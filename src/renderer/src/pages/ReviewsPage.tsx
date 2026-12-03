@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Check, CircleCheckBig, FileText, FileUp, Plus, RotateCcw, UsersRound, Sparkles, X
+  Check, CircleCheckBig, FileText, FileUp, MoreHorizontal, Plus, RotateCcw, UsersRound, Sparkles, X
 } from 'lucide-react'
 import type { ArticleSummary, ProviderSummary, ReviewFailure, ReviewRole, ReviewTask, ReviewTaskStatus } from '../../../shared/contracts'
 import type { RouteId } from '../components/Layout'
@@ -271,11 +271,16 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
       onNavigate={onNavigate}
       title="内容评审"
       actions={<div className="page-intro-actions">
-        <button className="button secondary" disabled={!selectedArticle} onClick={() => void openManualProblem()} title={selectedArticle ? undefined : '先选择一篇文章'}><Plus size={16} />手动加问题</button>
-        <button className="button secondary" disabled={!selectedArticle} onClick={() => setImportOpen(true)} title={selectedArticle ? undefined : '先选择一篇文章'}><FileUp size={16} />导入评审</button>
         <button className="button secondary" onClick={() => setRoleDialogOpen(true)}><UsersRound size={16} aria-hidden="true" />评审角色</button>
-        <button className="button secondary" disabled={!roles.length} onClick={() => void exportRoles()} title={!roles.length ? '还没有评审角色' : '导出全部角色为 JSON，可跨机导入'}>导出角色</button>
-        <button className="button secondary" onClick={() => void importRoles()} title="导入角色集 JSON，同名角色并排保留">导入角色</button>
+        <button className="button secondary" disabled={!selectedArticle} onClick={() => void openManualProblem()} title={selectedArticle ? undefined : '先选择一篇文章'}><Plus size={16} />手动加问题</button>
+        <details className="review-more-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
+          <summary className="button secondary" aria-label="更多评审操作"><MoreHorizontal size={16} /></summary>
+          <div>
+            <button className="button ghost" disabled={!selectedArticle} onClick={() => setImportOpen(true)} title={selectedArticle ? undefined : '先选择一篇文章'}><FileUp size={16} />导入评审</button>
+            <button className="button ghost" disabled={!roles.length} onClick={() => void exportRoles()} title={!roles.length ? '还没有评审角色' : '导出全部角色为 JSON，可跨机导入'}>导出角色</button>
+            <button className="button ghost" onClick={() => void importRoles()} title="导入角色集 JSON，同名角色并排保留">导入角色</button>
+          </div>
+        </details>
         {stream.active ? (
           <button className="button danger" onClick={stream.cancel}><X size={16} />取消评审</button>
         ) : (
@@ -304,8 +309,9 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
     ) : (
       <div className="review-studio page-workspace">
         <section className="review-composer">
+          <h2>评审配置</h2>
           <label className="field"><span>文章</span>
-            <ArticlePicker value={articleId} onChange={setArticleId} />
+            <ArticlePicker compact value={articleId} onChange={setArticleId} />
           </label>
           <label className="field"><span>模型<em>角色未指定时使用</em></span>
             <Select value={modelTarget} onChange={setModelTarget} ariaLabel="模型" options={models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))} />
@@ -322,7 +328,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
         </section>
 
         <section className="review-output" aria-labelledby="review-output-title">
-        <header><h2 id="review-output-title">评审结果</h2></header>
+        <header className={articleTasks.length ? 'visually-hidden' : undefined}><h2 id="review-output-title">评审结果</h2></header>
         {stream.active && <StreamingPreview progress={stream.progress} content={stream.content} label="正在评审…" />}
 
         {lastFailed.length > 0 && !stream.active && (
@@ -342,7 +348,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
             />
           ) : articleTasks.map((task) => {
             const status = reviewStatusOf(task, reviewRunning)
-            return <article className="review-task" key={task.id}>
+            return <article className="review-task" data-review-task-id={task.id} key={task.id}>
               <header className="review-task-head">
                 <div>
                   <strong>{markdownTitle(selectedArticle?.rawMarkdown ?? '')}</strong>
@@ -362,19 +368,18 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
                   </button>
                 )}
                 {task.status !== 'applied' && (
-                  <button className="button secondary compact" onClick={() => setManualTaskId(task.id)}>
-                    <Plus size={16} />手动加问题
-                  </button>
+                  <details className="review-more-actions review-task-more" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
+                    <summary className="button secondary compact" aria-label="更多本次评审操作"><MoreHorizontal size={16} /></summary>
+                    <div>
+                      <button className="button ghost compact" onClick={() => setManualTaskId(task.id)}><Plus size={16} />手动加问题</button>
+                      {allProblemsCount(task) > 0 && <button className="button ghost compact" disabled={stream.active || allAdoptedCount(task) === 0} onClick={() => void setTaskAdopted(task, false)}>全部忽略</button>}
+                    </div>
+                  </details>
                 )}
                 {task.status !== 'applied' && allProblemsCount(task) > 0 && (
-                  <>
-                    <button className="button secondary compact" disabled={stream.active || allAdoptedCount(task) === 0} onClick={() => void setTaskAdopted(task, false)}>
-                      全部忽略
-                    </button>
-                    <button className="button secondary compact" disabled={stream.active || allAdoptedCount(task) === allProblemsCount(task)} onClick={() => void setTaskAdopted(task, true)}>
-                      全部采纳
-                    </button>
-                  </>
+                  <button className="button secondary compact" disabled={stream.active || allAdoptedCount(task) === allProblemsCount(task)} onClick={() => void setTaskAdopted(task, true)}>
+                    全部采纳
+                  </button>
                 )}
                 {task.status !== 'applied' && (
                   <button className="button secondary compact" onClick={() => void apply(task)} disabled={stream.active || !task.opinions.length}>
@@ -516,7 +521,6 @@ function RoleDialog({ roles, providers, onClose, onSaved, showToast }: { roles: 
         <p className="micro-copy">默认取输出中最后一个「评审意见」块，抗模型先写思考再写结论。仅当角色指令改用了别的输出标签时才需要调整。</p>
       </details>
       <footer>
-        <span className="micro-copy">现有 {roles.length} 个角色</span>
         <span style={{ flex: 1 }} />
         <button className="button secondary" onClick={onClose}>取消</button>
         <button className="button primary" disabled={saving || !name.trim() || !prompt.trim() || !extractionTag.trim()} onClick={async () => {

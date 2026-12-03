@@ -11,6 +11,7 @@ import {
   LoaderCircle,
   Lock,
   LockOpen,
+  MoreHorizontal,
   Pencil,
   Plus,
   RotateCcw,
@@ -18,6 +19,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Zap,
   X
 } from 'lucide-react'
 import type {
@@ -265,13 +267,15 @@ export function TopicsPage({
     }
   }
 
-  async function toggleLocked(topic: Topic): Promise<void> {
+  async function toggleLocked(topic: Topic): Promise<boolean> {
     try {
       await window.moliu.topics.setLocked(topic.id, topic.status !== 'locked')
       await refresh()
       showToast({ type: 'success', message: topic.status === 'locked' ? '已解锁为草稿' : '已锁定为创作基线' })
+      return true
     } catch (error) {
       showToast({ type: 'error', message: errorMessage(error) })
+      return false
     }
   }
 
@@ -295,9 +299,10 @@ export function TopicsPage({
         actions={<div className="page-intro-actions">
           <button className="button secondary" onClick={() => onNavigate('hotspots')}>从热点找选题</button>
           <button className="button secondary" onClick={() => setManualOpen(true)}>手动新建</button>
-          <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button>
-          <ExportMenu disabled={exporting || !topics.length} onExport={(format) => void exportAll(format)} />
-          <button className="button ghost compact" onClick={() => setSchemaOpen(true)}>配置选题字段</button>
+          <details className="topic-page-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
+            <summary className="button secondary" aria-label="更多选题操作"><MoreHorizontal size={16} /></summary>
+            <div><button className="button ghost compact" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button><ExportMenu disabled={exporting || !topics.length} onExport={(format) => void exportAll(format)} /><button className="button ghost compact" onClick={() => setSchemaOpen(true)}>配置选题字段</button></div>
+          </details>
           {stream.active ? (
             <button className="button danger" onClick={stream.cancel}><X size={16} />取消生成</button>
           ) : (
@@ -314,11 +319,19 @@ export function TopicsPage({
         </div>}
       />
 
+      <div className="topic-tabs workspace-tabs" aria-label="选题视图">
+        <button className={view === 'drafts' ? 'active' : ''} onClick={() => setView('drafts')}>
+          选题草稿 <small>{topics.filter((topic) => !topic.isInLibrary).length}</small>
+        </button>
+        <button className={view === 'library' ? 'active' : ''} onClick={() => setView('library')}>
+          我的选题库 <small>{topics.filter((topic) => topic.isInLibrary).length}</small>
+        </button>
+      </div>
       <div className="topic-studio page-workspace page-workspace-scroll">
       <section className="topic-composer">
         <div className="topic-composer-head">
           <div>
-            <h3>生成选题</h3>
+            <h3>生成配置</h3>
           </div>
         </div>
           <>
@@ -348,7 +361,7 @@ export function TopicsPage({
                   </div>
                 </div>
                 <label className="field topic-keyword-field">
-                  <span>主题</span>
+                  <span>主题方向</span>
                   <textarea
                     name="seedKeyword"
                     autoComplete="off"
@@ -394,11 +407,11 @@ export function TopicsPage({
               </div>
               <aside className="topic-generation-settings">
                 <label className="field">
-                  <span>模型</span>
+                  <span>模型选择</span>
                   <Select value={modelTarget} onChange={setModelTarget} placeholder="选择模型" options={models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))} ariaLabel="模型" />
                 </label>
                 <div className="field topic-count-field">
-                  <span className="field-label">数量</span>
+                  <span className="field-label">生成数量</span>
                   <Segmented ariaLabel="数量" value={String(count)} onChange={(value) => setCount(Number(value))} options={[1, 2, 3, 4, 5].map((value) => ({ value: String(value), label: `${value} 条` }))} />
                 </div>
                 {(accountIds.size > 1 || seedKeywords.length > 1) && (
@@ -415,10 +428,6 @@ export function TopicsPage({
                     />
                   </div>
                 )}
-                <div className="topic-template-summary">
-                  <span>输出模板</span>
-
-                </div>
               </aside>
             </div>
             {selectedFavorites.length > 0 && <footer className="topic-compose-footer">
@@ -443,14 +452,6 @@ export function TopicsPage({
 
       <section className="topic-wall">
         <header className="topic-wall-head">
-          <div className="topic-tabs workspace-tabs">
-            <button className={view === 'drafts' ? 'active' : ''} onClick={() => setView('drafts')}>
-              选题草稿 <small>{topics.filter((topic) => !topic.isInLibrary).length}</small>
-            </button>
-            <button className={view === 'library' ? 'active' : ''} onClick={() => setView('library')}>
-              我的选题库 <small>{topics.filter((topic) => topic.isInLibrary).length}</small>
-            </button>
-          </div>
           <div className="topic-wall-tools">
             <div className="segmented account-filter" role="group" aria-label="账号筛选">
               <button className={accountFilter === 'all' ? 'active' : ''} onClick={() => setAccountFilter('all')}>全部账号</button>
@@ -494,7 +495,7 @@ export function TopicsPage({
                   onNavigate={onNavigate}
                   onEdit={setEditing}
                   onToggleLibrary={() => void toggleLibrary(topic)}
-                  onToggleLocked={() => void toggleLocked(topic)}
+                  onToggleLocked={() => toggleLocked(topic)}
                   onRemove={() => void remove(topic)}
                   onOpenMaterials={() => {
                     localStorage.setItem('moliu:material-related-topic-id', topic.id)
@@ -573,7 +574,7 @@ function TopicCard({
   onNavigate(route: RouteId, params?: Record<string, string>): void
   onEdit(topic: Topic): void
   onToggleLibrary(): void
-  onToggleLocked(): void
+  onToggleLocked(): Promise<boolean>
   onRemove(): void
   onOpenMaterials(): void
 }): React.JSX.Element {
@@ -628,15 +629,6 @@ function TopicCard({
           </div>
         ))}
       </dl>
-      {topic.status === 'locked' && <button className="button primary topic-next-step" onClick={() => onNavigate('frameworks', { topicId: topic.id })}><Sparkles size={16} />生成框架→</button>}
-      {topic.status !== 'locked' && (
-        <button
-          className="button primary topic-next-step"
-          onClick={() => { onToggleLocked(); onNavigate('frameworks', { topicId: topic.id }) }}
-        >
-          <Lock size={16} />锁定并生成框架→
-        </button>
-      )}
       {detailFields.length > 4 && (
         <button className="topic-expand" onClick={() => setExpanded((value) => !value)}>
           {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -649,6 +641,7 @@ function TopicCard({
         <span>关键词：{topic.seedKeyword}</span>
         <span><Link2 size={16} />{topic.relatedHotIds.length} 条热点引用</span>
         <span>{formatDate(topic.updatedAt)}</span>
+        {topic.status === 'locked' ? <button className="button secondary compact topic-next-step" onClick={() => onNavigate('frameworks', { topicId: topic.id })}>生成框架 →</button> : <button className="button secondary compact topic-next-step" aria-label="锁定并生成框架" title="锁定选题后生成框架" onClick={() => { void (async () => { if (await onToggleLocked()) onNavigate('frameworks', { topicId: topic.id }) })() }}>生成框架 →</button>}
       </footer>
     </article>
   )
@@ -764,14 +757,14 @@ function TopicEditor({
     }
   }
   return (
-    <ModalBase open onClose={onClose} titleId="topic-editor-title" bare className="topic-editor-dialog">
+    <ModalBase open onClose={onClose} titleId="topic-editor-title" bare scrollBody className="topic-editor-dialog">
         <header><div><h2 id="topic-editor-title">打磨选题草稿</h2></div><button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button></header>
         <div className="topic-editor-fields">
           {Object.entries(fields).map(([name, value]) => (
-            <label className="field" key={name}><span>{name}</span><textarea name="topicField" autoComplete="off" rows={name === '选题主题' ? 2 : 3} value={value} onChange={(event) => setFields((current) => ({ ...current, [name]: event.target.value }))} /></label>
+            <label className={`field ${name === '目标读者' || name === '情绪基调' ? 'topic-editor-half' : ''}`} key={name}><span>{name}</span><textarea name="topicField" autoComplete="off" rows={2} value={value} onChange={(event) => setFields((current) => ({ ...current, [name]: event.target.value }))} /></label>
           ))}
         </div>
-        <footer><span>关联 {topic.relatedHotIds.length} 条热点快照</span><button className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={saving} onClick={() => void save()}>{saving ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />}保存新版本</button></footer>
+        <footer><span><Zap size={16} aria-hidden="true" />关联 {topic.relatedHotIds.length} 条热点快照</span><button className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={saving} onClick={() => void save()}>{saving ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />}保存新版本</button></footer>
     </ModalBase>
   )
 }

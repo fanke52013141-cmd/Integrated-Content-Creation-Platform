@@ -264,7 +264,7 @@ export function MaterialsPage({
         </div>
         <div className="page-intro-actions">
           <button className="button secondary" onClick={() => setUrlOpen(true)}><Link2 size={16} />抓取网页正文</button>
-          <button className="button secondary" onClick={() => setManualOpen(true)}><Upload size={16} />导入文字 / 研究报告</button>
+          <button className="button primary" onClick={() => setManualOpen(true)}><Upload size={16} />导入文字 / 研究报告</button>
         </div>
       </section>
 
@@ -275,13 +275,23 @@ export function MaterialsPage({
 
       {view === 'search' ? (
         <section className="material-search-workspace page-workspace">
+          <aside className="material-category-rail" aria-label="素材分类">
+            <h2>素材分类</h2>
+            {([['all', '全部素材'], ['web', '网页'], ['image', '图片'], ['text', '文字']] as const).map(([kind, label]) => (
+              <button key={kind} className={kind === 'all' ? 'active' : ''} onClick={() => { setCollectionKind(kind); setView('collection') }}>
+                <span>{label}</span><small>{kind === 'all' ? materials.length : materials.filter(item => item.kind === kind).length}</small>
+              </button>
+            ))}
+          </aside>
           <div className="material-search-main">
           {!searchService.hasApiKey || !searchService.enabled ? (
+            <>
+            <label className="search-field material-local-query"><Search size={16} /><input type="search" value={query} onChange={event => { queryDirty.current = true; setQuery(event.target.value) }} onKeyDown={event => { if (event.key === 'Enter') { setCollectionQuery(query); setCollectionKind('all'); setView('collection') } }} placeholder="在本地素材中搜索关键词…" aria-label="搜索本地素材" /></label>
             <div className="material-search-disabled">
-              <Search size={24} />
-              <div><strong>搜索服务未配置</strong></div>
-              <button className="button primary compact" onClick={() => onNavigate('providers')}>去配置搜索密钥</button>
+              <div><strong>全网搜索服务尚未配置</strong></div>
+              <button className="button secondary compact" onClick={() => onNavigate('providers')}>去配置密钥</button>
             </div>
+            </>
           ) : (
             <>
               <div className="material-search-controls">
@@ -330,9 +340,17 @@ export function MaterialsPage({
                     </div>
                   )}
                 </div>
-              ) : <div className="material-search-empty"><Search size={32} /><h3>输入关键词开始搜索</h3></div>}
+              ) : !materials.length && <div className="material-search-empty"><Search size={32} /><h3>输入关键词开始搜索</h3></div>}
             </>
           )}
+          {!searchResult && materials.length > 0 && <section className="material-recent-import">
+            <h3>最近导入</h3>
+            <button onClick={() => { setCollectionKind('all'); setView('collection') }}>
+              <small>{materials[0].sourceName || materials[0].sourceNote || '个人整理'} · {formatDate(materials[0].createdAt)}</small>
+              <strong>{materials[0].title}</strong>
+              {materials[0].summary && <span>{materials[0].summary}</span>}
+            </button>
+          </section>}
           </div>
           <aside className="material-saved-rail">
             <header><div><h3>已保存 <small>{materials.length}</small></h3></div><button className="button ghost compact" onClick={() => setView('collection')}>查看全部</button></header>
@@ -364,7 +382,7 @@ export function MaterialsPage({
 
       {manualOpen && <ManualMaterialDialog topics={topics} onClose={() => setManualOpen(false)} onSaved={async () => { setManualOpen(false); await refresh() }} showToast={showToast} />}
       {ConfirmPortal}
-      <ModalBase open={urlOpen} onClose={() => { if (!clipping) setUrlOpen(false) }} titleId="url-material-title" className="manual-material-dialog">
+      <ModalBase open={urlOpen} onClose={() => { if (!clipping) setUrlOpen(false) }} titleId="url-material-title" scrollBody className="manual-material-dialog material-url-dialog">
         <header>
           <div><h3 id="url-material-title">抓取网页正文入素材库</h3><p className="micro-copy">粘贴外部 Deep Research 公开页或深度参考文章链接，自动提取正文全文并保留出处。</p></div>
           <button className="icon-button" disabled={clipping} aria-label="关闭" onClick={() => setUrlOpen(false)}><X size={18} /></button>
@@ -402,7 +420,7 @@ export function MaterialsPage({
           />
         </label>
         <div className="modal-actions">
-          <button className="button ghost" disabled={clipping} onClick={() => setUrlOpen(false)}>取消</button>
+          <button className="button secondary" disabled={clipping} onClick={() => setUrlOpen(false)}>取消</button>
           <button
             className="button primary"
             disabled={clipping || !clipUrl.trim()}
@@ -464,5 +482,5 @@ function ManualMaterialDialog({ topics, onClose, onSaved, showToast }: { topics:
       showToast({ type: 'success', message: '文字素材已加入可复用集合' })
     } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) } finally { setSaving(false) }
   }
-  return <ModalBase open onClose={onClose} titleId="manual-material-title" scrollBody className="manual-material-dialog"><header><div><h2 id="manual-material-title">添加文字素材</h2></div><button className="icon-button" onClick={onClose} aria-label="关闭"><X size={20} /></button></header><div className="manual-material-fields"><label className={`field ${errorOf('title') ? 'has-error' : ''}`}><span>标题</span><input name="title" autoComplete="off" ref={setErrorRef('title')} value={title} maxLength={500} onChange={(event) => { setTitle(event.target.value); clearError('title') }} placeholder="例如：专家访谈摘录…" /><FieldError message={errorOf('title')} /></label><label className={`field ${errorOf('summary') ? 'has-error' : ''}`}><span>摘要 / 摘录</span><textarea name="summary" autoComplete="off" ref={setErrorRef('summary')} value={summary} maxLength={3_000} onChange={(event) => { setSummary(event.target.value); clearError('summary') }} rows={8} placeholder="粘贴相关笔记、观点、事实或访谈摘录…" /><small>{summary.length}/3000</small><FieldError message={errorOf('summary')} /></label><label className={`field ${errorOf('sourceUrl') ? 'has-error' : ''}`}><span>来源链接（可选）</span><input type="url" inputMode="url" name="sourceUrl" autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off" ref={setErrorRef('sourceUrl')} value={sourceUrl} onChange={(event) => { setSourceUrl(event.target.value); clearError('sourceUrl') }} placeholder="https://…" /><FieldError message={errorOf('sourceUrl')} /></label><label className="field"><span>来源说明（可选）</span><input name="sourceNote" autoComplete="off" value={sourceNote} maxLength={500} onChange={(event) => setSourceNote(event.target.value)} placeholder="例如：个人访谈整理…" /></label><label className="field"><span>关联选题（可选）</span><Select value={relatedTopicId} onChange={setRelatedTopicId} placeholder="不关联选题" ariaLabel="关联选题（可选）" options={[{ value: '', label: '不关联选题' }, ...topics.map((topic) => ({ value: topic.id, label: topic.fields['选题主题'] || topic.seedKeyword }))]} /></label></div><footer><span /><button className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={saving} onClick={() => void save()}>{saving ? <LoaderCircle size={16} className="spin" /> : <Upload size={16} />}加入素材库</button></footer></ModalBase>
+  return <ModalBase open onClose={onClose} titleId="manual-material-title" scrollBody className="manual-material-dialog"><header><div><h2 id="manual-material-title">添加文字素材</h2></div><button className="icon-button" onClick={onClose} aria-label="关闭"><X size={20} /></button></header><div className="manual-material-fields"><label className={`field ${errorOf('title') ? 'has-error' : ''}`}><span>标题</span><input name="title" autoComplete="off" ref={setErrorRef('title')} value={title} maxLength={500} onChange={(event) => { setTitle(event.target.value); clearError('title') }} placeholder="例如：专家访谈摘录…" /><FieldError message={errorOf('title')} /></label><label className={`field ${errorOf('summary') ? 'has-error' : ''}`}><span>摘要 / 摘录</span><textarea name="summary" autoComplete="off" ref={setErrorRef('summary')} value={summary} maxLength={3_000} onChange={(event) => { setSummary(event.target.value); clearError('summary') }} rows={5} placeholder="粘贴相关笔记、观点、事实或访谈摘录…" /><small>{summary.length}/3000</small><FieldError message={errorOf('summary')} /></label><label className={`field ${errorOf('sourceUrl') ? 'has-error' : ''}`}><span>来源链接（可选）</span><input type="url" inputMode="url" name="sourceUrl" autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off" ref={setErrorRef('sourceUrl')} value={sourceUrl} onChange={(event) => { setSourceUrl(event.target.value); clearError('sourceUrl') }} placeholder="https://…" /><FieldError message={errorOf('sourceUrl')} /></label><label className="field"><span>来源说明（可选）</span><input name="sourceNote" autoComplete="off" value={sourceNote} maxLength={500} onChange={(event) => setSourceNote(event.target.value)} placeholder="例如：个人访谈整理…" /></label><label className="field"><span>关联选题（可选）</span><Select value={relatedTopicId} onChange={setRelatedTopicId} placeholder="不关联选题" ariaLabel="关联选题（可选）" options={[{ value: '', label: '不关联选题' }, ...topics.map((topic) => ({ value: topic.id, label: topic.fields['选题主题'] || topic.seedKeyword }))]} /></label></div><footer><span /><button className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={saving} onClick={() => void save()}>{saving ? <LoaderCircle size={16} className="spin" /> : <Upload size={16} />}加入素材库</button></footer></ModalBase>
 }

@@ -94,6 +94,7 @@ try {
   await window.getByRole('button', { name: '生成改稿' }).click()
   await window.getByText('改稿新版本已保存').waitFor({ timeout: 30_000 })
   await window.getByText('更锋利的开头：别急着写').first().waitFor()
+  if (await window.locator('.article-history > .article-history-current').count() !== 1 || !(await window.locator('.article-history > .article-history-current').innerText()).includes('第 2 版')) throw new Error('改稿后当前版本标识没有更新')
   if (!reviseSawUnsavedDraft) throw new Error('改稿请求未携带屏幕上的未保存草稿')
 
   // §7.4：历史版本要能命名——版本堆多之后，光靠"第 N 版"认不出哪一版是什么
@@ -146,6 +147,7 @@ try {
   await window.getByText('已从历史版本创建新草稿').waitFor()
   await window.getByRole('heading', { name: '先搭框架，再写文章' }).first().waitFor()
   if (await window.locator('.article-history > div').count() !== 3) throw new Error('恢复历史版本没有另起新版本')
+  if (await window.locator('.article-history > .article-history-current').count() !== 1 || !(await window.locator('.article-history > .article-history-current').innerText()).includes('第 3 版')) throw new Error('恢复后当前版本标识没有更新')
   await window.getByRole('button', { name: '源码编辑' }).click()
   const rolledBack = await window.locator(editorSelector).inputValue()
   if (!rolledBack.includes('很多创作者不是不会写') || rolledBack.includes('别急着写')) throw new Error('撤销 AI 修改后编辑器正文没有回到旧版本')
@@ -163,6 +165,7 @@ try {
     let onExport = false
     for (let index = 0; index < 80 && !onExport; index += 1) {
       await window.keyboard.press('Tab')
+      if (await window.evaluate(() => document.activeElement?.matches('.article-extra-tools > summary'))) await window.keyboard.press('Enter')
       onExport = await window.evaluate(() => {
         const element = document.activeElement
         return Boolean(element?.matches('button') && element.innerText.trim() === 'HTML')
@@ -274,6 +277,7 @@ try {
   await window.getByRole('button', { name: '文章排版' }).first().click()
   await window.locator('.layouts-page h1').waitFor()
   const articleTrigger = window.locator('.layout-composer .select-trigger').first()
+  await window.locator('.article-picker-search > summary').click()
   const pickerSearch = window.getByLabel('搜索可选文章')
   await pickerSearch.fill('批量作品 57')
   await articleTrigger.click()

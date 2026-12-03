@@ -2457,10 +2457,6 @@
 }
 
 @media (max-width: 1280px) {
-  .app-shell {
-    grid-template-columns: 220px minmax(0, 1fr);
-  }
-
   .account-card-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -3650,14 +3646,6 @@
 }
 .article-list-empty { display: grid; justify-items: center; padding: 45px 20px; color: var(--text-tertiary); text-align: center; font-size: 12px; min-height: 160px; }
 .article-list-empty span { font-size: 12.5px; }
-.account-list-page .page-intro h1::after {
-  content: '';
-  display: block;
-  width: 2rem;
-  height: 2px;
-  margin-top: var(--space-sm);
-  background: var(--primary);
-}
 .hotspot-mini-empty { padding: var(--space-lg); font-size: 12.5px; min-height: 0; }
 .material-rail-empty { padding: var(--space-lg); font-size: 12.5px; min-height: 0; }
 

@@ -66,6 +66,17 @@ try {
   window.setDefaultTimeout(60_000)
   window.on('pageerror', (error) => console.error(`renderer:error: ${error.message}`))
   await window.waitForLoadState('domcontentloaded')
+  await window.evaluate(() => localStorage.setItem('moliu:first-creation-guide:v1', 'done'))
+  await window.reload({ waitUntil: 'domcontentloaded' })
+  await window.getByRole('button', { name: '素材库', exact: true }).click()
+  await window.getByText('全网搜索服务尚未配置').waitFor()
+  await window.getByRole('button', { name: '去配置密钥' }).waitFor()
+  await window.setViewportSize({ width: 1280, height: 1024 })
+  await capture(window, { path: resolve(artifactDir, 'material-unconfigured.png'), animations: 'disabled' })
+  await window.getByRole('searchbox', { name: '搜索本地素材' }).fill('本地关键词')
+  await window.getByRole('searchbox', { name: '搜索本地素材' }).press('Enter')
+  await window.getByPlaceholder('筛选标题、摘要或来源').waitFor()
+  if (await window.getByPlaceholder('筛选标题、摘要或来源').inputValue() !== '本地关键词') throw new Error('未配置搜索时本地搜索词没有传入素材列表')
   // 搜索已并入供应商体系：直接建一个「搜索」类型模型的供应商（端点指向本脚本 mock）。
   // 同时标记首启引导已完成：本冒烟不建文章（articles=0 会触发首页引导弹窗），
   // reload 后引导遮罩会盖住侧栏导航导致点击超时——真实用户完成过引导即等价于此标记。
@@ -91,7 +102,7 @@ try {
   await window.getByRole('button', { name: '加入素材' }).click()
   await window.getByRole('button', { name: '已入库' }).first().waitFor()
 
-  await window.getByRole('button', { name: '图片' }).click()
+  await window.getByRole('button', { name: '图片', exact: true }).click()
   await window.getByPlaceholder('输入一个图片参考关键词').fill('科技办公桌')
   await window.getByRole('button', { name: '开始搜索' }).click()
   await window.getByText('AI 工作流插图参考').waitFor()

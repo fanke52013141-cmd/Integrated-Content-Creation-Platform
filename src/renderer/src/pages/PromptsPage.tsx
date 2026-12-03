@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Braces, Download, FileUp, History, RotateCcw, Save } from 'lucide-react'
+import { Braces } from 'lucide-react'
 import type { PromptDefSummary, PromptVersionInfo, ProviderSummary } from '../../../shared/contracts'
 import { Select } from '../components/Select'
 import { availableModels, decodeModelTarget, encodeModelTarget } from '../lib/models'
@@ -134,7 +134,7 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
           <h1>提示词 <SourceBadge source={selected?.importSource} /></h1>
         </div>
         <div className="page-intro-actions">
-          <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入 JSON</button>
+          <button className="button secondary" onClick={() => setImportOpen(true)}>导入 JSON</button>
           <button className="button secondary" disabled={busy || !defs.length} onClick={() => void (async () => {
             setBusy(true)
             try {
@@ -142,7 +142,8 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
               showToast(result.path ? { type: 'success', message: `已导出提示词到 ${result.path}` } : { type: 'info', message: '已取消导出' })
             } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
             finally { setBusy(false) }
-          })()}><Download size={16} />导出 JSON</button>
+          })()}>导出 JSON</button>
+          <button className="button primary" onClick={() => void save()} disabled={!selected || busy || !dirty}>保存为新版本</button>
         </div>
       </section>
 
@@ -181,14 +182,13 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
                 </div>
                 <div className="editor-heading-actions">
                   {dirty && <span className="unsaved-dot">未保存</span>}
-                  <button className="button secondary" onClick={() => void reset()} disabled={busy || selected.activeVersion === 1 && selected.versionCount === 1}><RotateCcw size={16} />重置默认</button>
-                  <button className="button primary" onClick={() => void save()} disabled={busy || !dirty}><Save size={16} />保存为新版本</button>
+                  <button className="button secondary" onClick={() => void reset()} disabled={busy || selected.activeVersion === 1 && selected.versionCount === 1}>重置默认</button>
                 </div>
               </div>
 
               <div className="prompt-edit-workspace">
               <div className="prompt-main">
-              <label className="field"><span>模型</span><Select ariaLabel="提示词默认模型" value={bindingTarget} onChange={setBindingTarget} options={[{ value: '', label: selected.key === 'account.generate' ? '使用默认文本模型' : '沿用生成页面的模型' }, ...models.map(({provider, model}) => ({value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName})), ...(bindingTarget && !models.some(({provider, model}) => encodeModelTarget(provider.id, model.modelId) === bindingTarget) ? [{value: bindingTarget, label: '绑定的模型已不可用，请重新选择'}] : [])]} /></label>
+              <label className="field"><span>绑定模型</span><Select ariaLabel="提示词默认模型" value={bindingTarget} onChange={setBindingTarget} options={[{ value: '', label: selected.key === 'account.generate' ? '使用默认文本模型' : '沿用生成页面的模型' }, ...models.map(({provider, model}) => ({value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName})), ...(bindingTarget && !models.some(({provider, model}) => encodeModelTarget(provider.id, model.modelId) === bindingTarget) ? [{value: bindingTarget, label: '绑定的模型已不可用，请重新选择'}] : [])]} /></label>
               <label className="field prompt-textarea">
                 <span>生成要求</span>
                 <textarea
@@ -217,12 +217,11 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
 
               <div className="panel version-panel">
                 <div className="version-panel-head">
-                  <History size={16} />
                   <h3>版本历史</h3>
                 </div>
                 <div className="version-list">
                   {versions.map((v) => (
-                    <div key={v.id} className="prompt-history-row">
+                    <div key={v.id} className={`prompt-history-row${v.version === selected.activeVersion ? ' current' : ''}`} aria-current={v.version === selected.activeVersion ? 'true' : undefined}>
                       <time dateTime={v.createdAt}>{formatPromptDate(v.createdAt, true)}</time>
                       {v.version === selected.activeVersion ? (
                         <span className="prompt-version-tag">{v.version}.0</span>

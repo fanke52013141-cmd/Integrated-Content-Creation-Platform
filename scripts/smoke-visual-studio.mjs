@@ -124,6 +124,8 @@ try{
   await page.getByRole('button',{name:'预览并应用文章',exact:true}).click()
   const preview=page.getByRole('dialog')
   await preview.getByRole('heading',{name:'配图应用预览'}).waitFor()
+  await mkdir(resolve('artifacts/ui-layout-optimized'), {recursive:true})
+  await preview.screenshot({path:resolve('artifacts/ui-layout-optimized/visual-application-preview.png'),animations:'disabled'})
   assert.equal(await preview.locator('.modal-scroll-body').count(),1,'Preview uses a separate scroll area')
   const previewBounds=await preview.evaluate(el=>{const body=el.querySelector('.modal-scroll-body').getBoundingClientRect();const footer=el.querySelector('footer').getBoundingClientRect();return {bodyBottom:body.bottom,footerTop:footer.top,footerBottom:footer.bottom,viewport:innerHeight}})
   assert.ok(previewBounds.bodyBottom<=previewBounds.footerTop+1 && previewBounds.footerBottom<=previewBounds.viewport,'Preview actions stay visible')

@@ -1,6 +1,6 @@
 import { NumberInput } from '../components/NumberInput'
 import { useEffect, useMemo, useState } from 'react'
-import { Code2, Copy, FileDown, FileText, FileUp, ImageDown, Moon, Save, Send, Smartphone, Sparkles, Trash2, X } from 'lucide-react'
+import { ArrowRight, Code2, Copy, FileDown, FileText, FileUp, ImageDown, Moon, Save, Smartphone, Sparkles, Trash2, X } from 'lucide-react'
 import type { AccountLayoutVersion, AccountProfileSummary, LayoutPreviewResult, LayoutStyleConfig, ArticleGenre, ArticleLayout, ArticleSummary, LayoutGenreInfo, LayoutPlan, LayoutPlatform, LayoutThemeInfo, ProviderSummary, SkillRoundTrace } from '../../../shared/contracts'
 import type { RouteId } from '../components/Layout'
 import type { ToastState } from '../components/Toast'
@@ -8,7 +8,7 @@ import { useSelectedArticle } from '../hooks/useSelectedArticle'
 import { ArticlePicker } from '../components/ArticlePicker'
 import { Select } from '../components/Select'
 import { ImportDialog } from '../components/ImportDialog'
-import { PageHeader, NextStepBar } from '../components/PageHeader'
+import { PageHeader } from '../components/PageHeader'
 import { SourceBadge } from '../components/SourceBadge'
 import { EmptyState } from '../components/EmptyState'
 import { useConfirm } from '../components/useConfirm'
@@ -390,7 +390,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
       route="layouts"
       onNavigate={onNavigate}
       title="文章排版"
-      actions={articleId ? <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入 HTML</button> : undefined}
+      actions={articleId ? <><button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入 HTML</button>{(selected?.platform === 'wechat' || (articleLayouts.length > 0 && platform === 'wechat')) && <button className="button primary" onClick={() => onNavigate('publishing', { articleId })}>去发布 <ArrowRight size={16} /></button>}</> : undefined}
     />
     {selectionError && <p className="inline-alert" role="alert">{selectionError}</p>}
     <SavedVersionGate article={article} onSaved={refresh} onNavigate={onNavigate} />
@@ -408,10 +408,10 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
         <div className="layout-setup">
         <h2 className="workspace-panel-title">排版设置</h2>
         <section className="layout-composer">
-          <label className="field"><span>文章</span>
-            <ArticlePicker value={articleId} onChange={selectArticle} />
+          <label className="field"><span>选择文章</span>
+            <ArticlePicker compact value={articleId} onChange={selectArticle} />
           </label>
-          <div className="field"><span className="field-label">平台</span>
+          <div className="field"><span className="field-label">发布平台</span>
             <Select ariaLabel="平台" value={platform} onChange={(value) => { setShowingSamplePreview(false); setPlatform(value as LayoutPlatform) }} options={(Object.keys(platformNames) as LayoutPlatform[]).map((key) => ({ value: key, label: platformNames[key], hint: platformHints[key] }))} />
             {platform !== 'wechat' && <small className="micro-copy">{platform === 'xiaohongshu' ? '小红书不走公众号推送，生成后可直接「复制纯文本」或「导出长图 PNG」。' : '通用网页不走公众号推送，生成后可直接「导出单文件 HTML」。'}</small>}
           </div>
@@ -440,7 +440,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               ) : null
             })()}
           </div>
-          <label className="field"><span>主题<em>{platform === 'xiaohongshu' ? '（纯文本不适用）' : ''}</em></span>
+          <label className="field"><span>当前主题<em>{platform === 'xiaohongshu' ? '（纯文本不适用）' : ''}</em></span>
             <Select
               value={themeId}
               onChange={setThemeId}
@@ -539,17 +539,14 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               )}
             </details>
           )}
-          {/* 空态时左栏已有同动作按钮，顶部主按钮让位避免双入口 */}
-          {articleLayouts.length > 0 && (
-            <button
+          <button
               className="button primary"
               disabled={busy || !articleId || needsSavedVersion || accountLayoutLoading}
               onClick={() => void create()}
               title={!articleId ? '请先选择要排版的文章' : undefined}
             >
               <FileText size={16} />{busy ? '正在排版…' : '生成排版稿'}
-            </button>
-          )}
+          </button>
           {platform !== 'xiaohongshu' && (
             <details className="layout-style-editor">
               <summary>固定版式设计<span>正文、标题、引用、图片、品牌首尾组件</span></summary>
@@ -591,15 +588,11 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
 
         </div>
 
-        {articleLayouts.length > 0 && platform === 'wechat' && (
-          <NextStepBar text="排版稿就绪" actionLabel="去发布" onAction={() => onNavigate('publishing', { articleId })} />
-        )}
-
         <section className="layout-workbench">
           <aside className="layout-versions">
             <header><h2 className="workspace-panel-title">排版稿</h2><span aria-label="排版稿数量">{articleLayouts.length}</span></header>
             {articleLayouts.length ? articleLayouts.map((item) => (
-              <button key={item.id} className={`layout-version-item ${item.id === effectiveSelectedId ? 'active' : ''}`} onClick={() => setSelectedId(item.id)}>
+              <button key={item.id} title={formatDate(item.createdAt)} aria-pressed={item.id === effectiveSelectedId} className={`layout-version-item ${item.id === effectiveSelectedId ? 'active' : ''}`} onClick={() => setSelectedId(item.id)}>
                 <strong>{platformNames[item.platform]}{item.themeId && item.themeId !== 'custom' ? ` · ${themes.find((theme) => theme.id === item.themeId)?.name ?? item.themeId}` : ''}{item.layoutVersionId ? ' · 账号版式快照' : ''}</strong>
                 <SourceBadge source={item.importSource} />
                 <small>{formatDate(item.createdAt)}</small>
@@ -633,12 +626,11 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               <EmptyState icon={FileText} title="正在生成版式样稿" description="样稿预览不会保存成正式排版稿。" />
             ) : selected ? (
               <div className="layout-preview">
-                <header className="layout-preview-head">
+                <details className="layout-preview-info"><summary>排版稿信息 · {selected.title}</summary><header className="layout-preview-head">
                   <div>
                     <span className={`badge ${selected.platform === 'wechat' ? 'success' : 'neutral'}`}>{platformNames[selected.platform]}</span>
                     <h3>{selected.title}</h3>
                     <p>来自《{articles.find((item) => item.id === selected.articleId)?.title ?? '文章'}》 · {selected.articleStatusSnapshot === 'draft' ? '草稿版本' : '已锁定版本'} · {formatDate(selected.createdAt)}</p>
-                    {article && selected.articleVersionId !== article.currentVersionId && <p className="inline-alert" role="status">此排版稿基于较早正文；当前正文已更新至第 {article.versionCount} 版。可继续查看旧稿，或<button className="text-button" disabled={busy} onClick={() => void create()}>基于最新正文重新排版</button>。</p>}
                     <div className="layout-counters">
                       <span className={`badge ${titleLimits[selected.platform] && selected.title.length > titleLimits[selected.platform] ? 'danger' : 'neutral'}`}>
                         标题 {selected.title.length}{titleLimits[selected.platform] ? `/${titleLimits[selected.platform]}` : ''} 字
@@ -647,20 +639,20 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                     </div>
                   </div>
                   <button className="icon-button danger" title="删除排版稿" aria-label="删除排版稿" onClick={() => void remove()}><Trash2 size={16} /></button>
-                </header>
+                </header></details>
+                {titleLimits[selected.platform] && selected.title.length > titleLimits[selected.platform] && <p className="inline-alert" role="status">标题 {selected.title.length} 字，超过{platformNames[selected.platform]}的 {titleLimits[selected.platform]} 字上限。</p>}
+                {article && selected.articleVersionId !== article.currentVersionId && <p className="inline-alert" role="status">此排版稿基于较早正文；当前正文已更新至第 {article.versionCount} 版。可继续查看旧稿，或<button className="text-button" disabled={busy} onClick={() => void create()}>基于最新正文重新排版</button>。</p>}
                 <div className="layout-actions">
-                  {selected.platform !== 'xiaohongshu' && (<>
-                    <button className="button primary compact" disabled={busy} onClick={() => void copyRich('wechat')}><Copy size={16} />复制图文（带格式）</button>
-                    <button className="button secondary compact" disabled={busy} onClick={() => void copyRich('placeholders')}>复制正文，手动插图</button>
-                  </>)}
-                  <span className="layout-actions-sep" aria-hidden="true" />
                   <button className="button secondary compact" onClick={() => void copy(selected.plainText, '已复制纯文本正文')} title="复制不含样式的纯文本，适合小红书等纯文本编辑器"><Copy size={16} />复制纯文本</button>
-                  <button className="button ghost compact" onClick={() => void copy(selected.html, 'HTML 源码已复制')} title="复制 HTML 源码，供网页或支持源码的编辑器使用"><Code2 size={16} />复制 HTML 源码</button>
-                  <button className="button secondary compact" onClick={() => void exportHtml(selected)} title="导出图片内嵌的单文件 HTML，离线可打开"><FileDown size={16} />导出 HTML 文件</button>
+                  <button className="button secondary compact" onClick={() => void copy(selected.html, 'HTML 源码已复制')} title="复制 HTML 源码，供网页或支持源码的编辑器使用"><Code2 size={16} />复制 HTML 源码</button>
                   <button className="button secondary compact" onClick={() => void exportLongImage(selected)} title="导出 375px 宽长图 PNG，适合小红书等图片流渠道"><ImageDown size={16} />导出长图</button>
-                  {selected.platform === 'wechat' && (
-                    <button className="button primary compact" onClick={() => onNavigate('publishing', { articleId: selected.articleId })}><Send size={16} />去发布</button>
-                  )}
+                  <details className="layout-more-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
+                    <summary className="button secondary compact">更多操作</summary>
+                    <div>
+                      {selected.platform !== 'xiaohongshu' && <><button className="button ghost compact" disabled={busy} onClick={() => void copyRich('wechat')}><Copy size={16} />复制图文（带格式）</button><button className="button ghost compact" disabled={busy} onClick={() => void copyRich('placeholders')}>复制正文，手动插图</button></>}
+                      <button className="button ghost compact" onClick={() => void exportHtml(selected)} title="导出图片内嵌的单文件 HTML，离线可打开"><FileDown size={16} />导出 HTML 文件</button>
+                    </div>
+                  </details>
                 </div>
                 {selected.platform === 'wechat' ? (
                   <div className="layout-device-wrap">

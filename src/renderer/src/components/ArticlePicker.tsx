@@ -5,7 +5,7 @@ import { Pagination } from './Pagination'
 import { errorMessage, formatTimedDate } from '../lib'
 
 /** 选择器服务端搜索分页，当前项独立加载，不限制在最近 500 篇。 */
-export function ArticlePicker({ value, onChange, disabled }: { value: string; onChange(id: string): void; disabled?: boolean }): React.JSX.Element {
+export function ArticlePicker({ value, onChange, disabled, compact = false }: { value: string; onChange(id: string): void; disabled?: boolean; compact?: boolean }): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
   const [items, setItems] = useState<ArticleSummary[]>([])
@@ -26,10 +26,11 @@ export function ArticlePicker({ value, onChange, disabled }: { value: string; on
     return () => { alive = false }
   }, [value])
   const choices = selected && !items.some(item => item.id === selected.id) ? [selected, ...items] : items
+  const search = <input aria-label="搜索可选文章" placeholder="搜索标题或正文" value={query} disabled={disabled} onChange={event => { setQuery(event.target.value); setPage(0) }} />
+  const selector = <Select value={value} onChange={onChange} disabled={disabled} ariaLabel="文章" searchable={false} options={choices.map(item => ({ value: item.id, label: item.title, hint: `${item.status === 'locked' ? '已锁定' : '草稿'} · 第 ${item.versionCount} 版 · ${formatTimedDate(item.updatedAt)} · ${item.id.slice(0, 8)}` }))} />
+  const pagination = <Pagination className="article-picker-pagination" page={page} pageSize={30} total={total} disabled={disabled} onPageChange={setPage} />
   return <div className="article-picker">
-    <input aria-label="搜索可选文章" placeholder="搜索标题或正文" value={query} disabled={disabled} onChange={event => { setQuery(event.target.value); setPage(0) }} />
-    <Select value={value} onChange={onChange} disabled={disabled} ariaLabel="文章" searchable={false} options={choices.map(item => ({ value: item.id, label: item.title, hint: `${item.status === 'locked' ? '已锁定' : '草稿'} · 第 ${item.versionCount} 版 · ${formatTimedDate(item.updatedAt)} · ${item.id.slice(0, 8)}` }))} />
-    <Pagination className="article-picker-pagination" page={page} pageSize={30} total={total} disabled={disabled} onPageChange={setPage} />
+    {compact ? <>{selector}<details className="article-picker-search"><summary>搜索更多文章</summary>{search}{pagination}</details></> : <>{search}{selector}{pagination}</>}
     {error && <p role="alert">{error}</p>}
   </div>
 }

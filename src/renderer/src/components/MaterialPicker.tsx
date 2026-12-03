@@ -14,7 +14,7 @@ interface MaterialPickerProps {
 
 /**
  * 素材引用选择器（框架 / 文章共用）。
- * 全量展示不截断：超过 8 条时提供搜索框，列表内部滚动。
+ * 全量展示不截断：有素材时可搜索，列表内部滚动。
  */
 export function MaterialPicker({ materials, selected, onToggle, onNavigate, maxHeight = 176 }: MaterialPickerProps): React.JSX.Element {
   const [query, setQuery] = useState('')
@@ -52,7 +52,7 @@ export function MaterialPicker({ materials, selected, onToggle, onNavigate, maxH
         <strong><FolderHeart size={16} />引用素材{selected.size ? `（已选 ${selected.size}）` : ''}</strong>
         <button className="button ghost tiny" onClick={() => onNavigate('materials')}>管理素材</button>
       </div>
-      {materials.length > 8 && (
+      {materials.length > 0 && (
         <label className="search-field material-picker-search">
           <Search size={16} />
           <input

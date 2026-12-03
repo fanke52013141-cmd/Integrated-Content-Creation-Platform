@@ -222,17 +222,17 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     <SavedVersionGate article={article} onSaved={refresh} onNavigate={onNavigate} />
     <div className="page-workspace numbered-workflow">
     <nav className="publish-journey workflow-rail" aria-label="公众号交付步骤">
-      <button type="button" aria-current={currentStep === 'channel' ? 'step' : undefined} className={`publish-journey-step ${currentStep === 'channel' ? 'current' : ''} ${channelReady ? 'complete' : ''}`} onClick={() => focusPublishStep('publish-channel')}>
-        <span className="publish-journey-number">1</span><strong>连接公众号</strong>
+      <button type="button" aria-label="连接公众号" aria-current={currentStep === 'channel' ? 'step' : undefined} className={`publish-journey-step ${currentStep === 'channel' ? 'current' : ''} ${channelReady ? 'complete' : ''}`} onClick={() => focusPublishStep('publish-channel')}>
+        <span className="publish-journey-number">1.</span><strong>连接</strong>
       </button>
-      <button type="button" aria-current={currentStep === 'prepare' ? 'step' : undefined} className={`publish-journey-step ${currentStep === 'prepare' ? 'current' : ''} ${selectedLayout && check?.ready ? 'complete' : ''}`} onClick={() => focusPublishStep('publish-preflight')}>
-        <span className="publish-journey-number">2</span><strong>准备交付</strong>
+      <button type="button" aria-label="准备交付" aria-current={currentStep === 'prepare' ? 'step' : undefined} className={`publish-journey-step ${currentStep === 'prepare' ? 'current' : ''} ${selectedLayout && check?.ready ? 'complete' : ''}`} onClick={() => focusPublishStep('publish-preflight')}>
+        <span className="publish-journey-number">2.</span><strong>准备</strong>
       </button>
-      <button type="button" aria-current={currentStep === 'push' ? 'step' : undefined} className={`publish-journey-step ${currentStep === 'push' ? 'current' : ''} ${hasDraftInWechat ? 'complete' : ''}`} onClick={() => focusPublishStep('publish-preflight')}>
-        <span className="publish-journey-number">3</span><strong>推送草稿箱</strong>
+      <button type="button" aria-label="推送草稿箱" aria-current={currentStep === 'push' ? 'step' : undefined} className={`publish-journey-step ${currentStep === 'push' ? 'current' : ''} ${hasDraftInWechat ? 'complete' : ''}`} onClick={() => focusPublishStep('publish-preflight')}>
+        <span className="publish-journey-number">3.</span><strong>草稿箱</strong>
       </button>
-      <button type="button" aria-current={currentStep === 'publish' ? 'step' : undefined} className={`publish-journey-step ${currentStep === 'publish' ? 'current' : ''} ${hasPublishedLink ? 'complete' : ''}`} onClick={() => focusPublishStep('publication-log')}>
-        <span className="publish-journey-number">4</span><strong>发布与回填</strong>
+      <button type="button" aria-label="发布与回填" aria-current={currentStep === 'publish' ? 'step' : undefined} className={`publish-journey-step ${currentStep === 'publish' ? 'current' : ''} ${hasPublishedLink ? 'complete' : ''}`} onClick={() => focusPublishStep('publication-log')}>
+        <span className="publish-journey-number">4.</span><strong>回填</strong>
       </button>
     </nav>
     <div className="publication-workspace workflow-content"><div className="publication-main-column">
@@ -242,11 +242,13 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
         <label className="field"><span>排版稿</span><Select value={layoutId} disabled={busy} onChange={setLayoutId} ariaLabel="排版稿" options={wechatLayouts.map(item => ({ value: item.id, label: item.title, hint: formatDate(item.createdAt) }))} /></label>
         <label className="field"><span>封面图片</span><Select value={selectedCover?.id ?? ''} onChange={value => update({ coverAssetId: value, thumbMediaId: '' })} disabled={!loaded || busy} ariaLabel="封面图片" placeholder="选择当前文章的封面" options={coverAssets.map(asset => ({ value: asset.id, label: asset.prompt.slice(0, 40) || '封面图片' }))} /></label>
         <label className="field"><span>作者</span><input name="author" disabled={!loaded || busy} value={form.author} onChange={event => update({ author: event.target.value })} maxLength={100} /></label>
-        <label className="field"><span>摘要 {article && <button type="button" className="text-button" disabled={busy || generatingDigest || !loaded} onClick={() => void generateDigest()}><Sparkles size={13} />{generatingDigest ? '生成中…' : 'AI 生成'}</button>}</span><input name="digest" disabled={!loaded || busy} value={form.digest} onChange={event => update({ digest: event.target.value })} maxLength={120} /></label>
         <label className="field"><span>原文链接（可选）</span><input type="url" name="sourceUrl" disabled={!loaded || busy} value={form.contentSourceUrl} onChange={event => update({ contentSourceUrl: event.target.value })} /></label>
         </div>
-      {article && <LocalImageImport articleId={article.id} kind="cover" onImported={asset => { setAssets(current => ({ articleId: article.id, items: [...current.items, asset] })); update({ coverAssetId: asset.id, thumbMediaId: '' }) }} />}
-      <details className="composer-advanced"><summary>手动填写素材标识</summary><label className="field"><span>封面素材标识</span><input name="thumbMediaId" disabled={!loaded || busy} value={form.thumbMediaId} onChange={event => update({ thumbMediaId: event.target.value, coverAssetId: '' })} /></label></details>
+      <details className="delivery-extra"><summary>摘要与封面设置{form.digest ? ` · 摘要：${form.digest}` : ''}</summary>
+        <label className="field"><span>摘要 {article && <button type="button" className="text-button" disabled={busy || generatingDigest || !loaded} onClick={() => void generateDigest()}><Sparkles size={13} />{generatingDigest ? '生成中…' : 'AI 生成'}</button>}</span><input name="digest" disabled={!loaded || busy} value={form.digest} onChange={event => update({ digest: event.target.value })} maxLength={120} /></label>
+        {article && <LocalImageImport articleId={article.id} kind="cover" onImported={asset => { setAssets(current => ({ articleId: article.id, items: [...current.items, asset] })); update({ coverAssetId: asset.id, thumbMediaId: '' }) }} />}
+        <details className="composer-advanced"><summary>手动填写素材标识</summary><label className="field"><span>封面素材标识</span><input name="thumbMediaId" disabled={!loaded || busy} value={form.thumbMediaId} onChange={event => update({ thumbMediaId: event.target.value, coverAssetId: '' })} /></label></details>
+      </details>
       {selectedLayout ? <div className="delivery-preview">
         <div><strong>{selectedLayout.title}</strong><p className="micro-copy">{selectedLayout.articleVersionId === article?.currentVersionId ? `使用当前正文第 ${article.versionCount} 版` : '使用较早的正文版本'} · 推送时上传 {check?.localImageCount ?? 0} 张本地图片</p>
           {article && selectedLayout.articleVersionId !== article.currentVersionId && <p className="inline-alert" role="status">正文已有第 {article.versionCount} 版，本排版稿不会自动更新。请核对下方预览，或<button className="text-button" onClick={() => onNavigate('layouts', { articleId: article.id })}>重新排版</button>。</p>}
@@ -257,10 +259,12 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
         {check && !check.ready && <ul className="delivery-issues" role="status">{check.issues.map(issue => <li key={issue}>{issue}{article && /封面/.test(issue) && <button className="text-button" onClick={() => onNavigate('visuals', { articleId: article.id })}>去配图选封面</button>}{article && /重新排版|排版稿有/.test(issue) && <button className="text-button" onClick={() => onNavigate('layouts', { articleId: article.id })}>去重新排版</button>}</li>)}</ul>}
         {renderIssues.length > 0 && <ul className="delivery-issues" role="status">{renderIssues.map(issue => <li key={`${issue.rule}:${issue.message}`}>{issue.message}{issue.hint && <span className="micro-copy">（{issue.hint}）</span>}</li>)}</ul>}
       <footer className="publish-section-foot"><span className="micro-copy">{checking ? '正在检查交付内容…' : check?.ready ? '内容检查通过' : '请完成上方检查项目。'}</span><span style={{ flex: 1 }} />
-        {article && !selectedCover && <button className="button secondary compact" onClick={() => onNavigate('visuals', { articleId: article.id })}>为这篇文章准备封面</button>}
-        <button className="button ghost compact" disabled={busy || !selectedCover || !channelReady} onClick={() => void uploadCover()}><UploadCloud size={16} />上传封面</button>
         <button className="button secondary large" disabled={!selectedLayout || renderChecking || busy} onClick={() => void runRenderCheck()} title="在真实浏览器环境测量横向溢出与行高叠字（推送前主进程也会自动执行）"><ScanSearch size={16} />{renderChecking ? '渲染检测中…' : '渲染检测'}</button>
-        <button className="button secondary large" disabled={busy || !loaded || !channelReady || !newsPicImages.length} onClick={() => void pushNewsPic()} title="把文章配图推送为小绿书图片消息草稿（≤20 张，首张为封面，无需排版稿）"><Images size={16} />推送小绿书</button>
+        <details className="delivery-more-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary className="button secondary compact">更多操作</summary><div>
+          {article && !selectedCover && <button className="button ghost compact" onClick={() => onNavigate('visuals', { articleId: article.id })}>为这篇文章准备封面</button>}
+          <button className="button ghost compact" disabled={busy || !selectedCover || !channelReady} onClick={() => void uploadCover()}><UploadCloud size={16} />上传封面</button>
+          <button className="button ghost compact" disabled={busy || !loaded || !channelReady || !newsPicImages.length} onClick={() => void pushNewsPic()} title="把文章配图推送为小绿书图片消息草稿（≤20 张，首张为封面，无需排版稿）"><Images size={16} />推送小绿书</button>
+        </div></details>
         <button className="button primary large" disabled={busy || !loaded || !channelReady || !check?.ready || checking || draft.dirty || draft.status !== 'saved' || Boolean(formError)} onClick={() => void push()}>{busy ? <LoaderCircle size={16} className="spin" /> : <CloudUpload size={16} />}{busy ? '正在推送…' : '推送草稿箱'}</button>
       </footer>
     </section>

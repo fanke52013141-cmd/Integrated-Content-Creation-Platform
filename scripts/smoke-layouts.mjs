@@ -15,10 +15,12 @@ const app = await electron.launch({
 })
 try {
   const page = await app.firstWindow()
+  console.log('Layout smoke: window opened')
 // 本冒烟不依赖首启引导：预先标记完成，避免 reload 后引导遮罩挡住导航
   await page.evaluate(() => localStorage.setItem('moliu:first-creation-guide:v1', 'done'))
   page.on('pageerror', (error) => console.error(`renderer:error: ${error.message}`))
   await page.waitForLoadState('domcontentloaded')
+  console.log('Layout smoke: preparing isolated articles and layouts')
   const data = await page.evaluate(async () => {
     const article = await window.moliu.articles.save({
       materialIds: [], manualOutline: '', status: 'locked',
@@ -43,16 +45,20 @@ try {
   if (data.title !== '排版测试' || !data.html.includes('<h2') || !data.plain.includes('一段正文')
     || !data.version || data.status !== 'locked' || data.saved !== 1) throw new Error('Layout workflow failed')
   if (data.richClipboard !== true) throw new Error('Rich text clipboard bridge did not work')
+  console.log('Layout smoke: generated layouts and checked clipboard')
 
   // F03：切换文章后，排版预览必须跟着换成那篇文章自己的稿子，不能继续显示上一篇
   await page.getByRole('button', { name: '文章排版' }).first().click()
   await page.getByText('排版测试').first().waitFor()
   await page.getByLabel('文章', { exact: true }).click()
   await page.getByRole('option', { name: '排版测试' }).click()
+  await page.locator('.layout-preview-info > summary').click()
   await page.getByText('来自《排版测试》').waitFor()
   await page.getByLabel('文章', { exact: true }).click()
   await page.getByRole('option', { name: '另一篇文章' }).click()
+  if (!(await page.getByText('来自《另一篇文章》').isVisible())) await page.locator('.layout-preview-info > summary').click()
   await page.getByText('来自《另一篇文章》').waitFor()
+  console.log('Layout smoke: verified switching between articles')
   if (await page.getByText('来自《排版测试》').count()) throw new Error('排版预览串到了另一篇文章')
   await capture(page, { path: resolve(artifactDir, 'layout-selection-scoped.png'), animations: 'disabled' })
 
@@ -67,6 +73,7 @@ try {
   if (originalViewport) await page.setViewportSize(originalViewport)
 
   // F12：一键复制带格式正文，供直接粘贴进公众号编辑器
+  await page.locator('.layout-more-actions > summary').click()
   await page.getByRole('button', { name: '复制图文（带格式）' }).click()
   await page.getByText('已复制图文，已准备 0 张本地图片，请粘贴后核对').waitFor()
 

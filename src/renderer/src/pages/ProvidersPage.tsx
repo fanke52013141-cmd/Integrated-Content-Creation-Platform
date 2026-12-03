@@ -533,7 +533,7 @@ export function ProvidersPage({
         </div>
         <div className="page-intro-actions">
           <button
-            className="button primary"
+            className="button secondary"
             onClick={() => void (async () => {
               if (!(await guardUnsavedForm('新增配置'))) return
               setSelectedId(undefined)
@@ -591,7 +591,7 @@ export function ProvidersPage({
             <div className="provider-presets">
               <div className="preset-grid" role="group" aria-label="服务商">
                 {presets.map((preset) => (
-                  <button key={preset.id} className="preset-chip" onClick={() => choosePreset(preset)}>
+                  <button key={preset.id} className="preset-chip" aria-pressed={!form.id && form.displayName === preset.displayName && form.baseUrl === preset.baseUrl && form.defaultModel === preset.defaultModel} onClick={() => choosePreset(preset)}>
                     {preset.displayName}
                   </button>
                 ))}

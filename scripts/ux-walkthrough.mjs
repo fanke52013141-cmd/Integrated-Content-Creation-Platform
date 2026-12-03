@@ -195,6 +195,7 @@ try {
   await page.getByRole('button', { name: '切回浅色' }).first().click() // 回浅色，截图更可读
 
   // 6. 复制图文 → toast + 快捷出口（失败时读取实际 toast 内容，便于归因）
+  await page.locator('.layout-more-actions > summary').click()
   await page.getByRole('button', { name: '复制图文（带格式）' }).click()
   const copied = await page.getByText('已复制图文，已准备').waitFor({ timeout: 6000 }).then(() => true).catch(async () => {
     const toast = await page.locator('.toast').last().textContent().catch(() => '(没有 toast)')
@@ -253,9 +254,11 @@ try {
   } else note('渲染检测：按钮处于禁用状态（排版稿未自动选中？）')
 
   // 9. 小绿书：无图时应禁用；导入图片后可用并真实推送
+  await page.locator('.delivery-more-actions > summary').click()
   const newsBtn = page.getByRole('button', { name: '推送小绿书' }).first()
   if (await newsBtn.isDisabled()) ok('小绿书：无配图时按钮正确禁用')
   else note('小绿书：无配图时按钮仍可点击')
+  await page.locator('.delivery-extra > summary').click()
   await page.getByRole('button', { name: '导入自己的封面' }).click().catch(() => {})
   const tinyPng = resolve(artifactDir, 'seed-image.png')
   const { writeFileSync } = await import('node:fs')
@@ -272,6 +275,7 @@ try {
     const alert = await page.locator('[role="alert"]').last().textContent().catch(() => null)
     if (alert) note(`小绿书：导入报错 → ${alert.trim()}`)
   }
+  if (!(await page.locator('.delivery-more-actions').evaluate(el => el.open))) await page.locator('.delivery-more-actions > summary').click()
   if (await newsBtn.isEnabled()) {
     await newsBtn.click()
     await page.getByText('小绿书草稿已创建（1 张图，首张为封面）').waitFor({ timeout: 20000 }).then(

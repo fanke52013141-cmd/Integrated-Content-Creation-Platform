@@ -69,7 +69,6 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
   }, [work, articles, loading, articleError, setWork, showToast])
 
   const resume = useMemo(() => articles.find((article) => article.id === work?.articleId), [articles, work])
-  const recent = useMemo(() => articles.filter((article) => article.id !== work?.articleId).slice(0, 5), [articles, work])
   const stuckTasks = useMemo(() => tasks.filter((task) => task.status === 'failed' || task.status === 'partial' || task.status === 'interrupted'), [tasks])
   const unlockedDrafts = useMemo(() => articles.filter((article) => article.status === 'draft').length, [articles])
 
@@ -77,7 +76,7 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
     { label: '从主题开始', hint: '已有明确主题，直接想框架再成稿', icon: Sparkles, route: 'frameworks' },
     { label: '从热点开始', hint: '看看今天有什么可写的角度', icon: Flame, route: 'hotspots' },
     { label: '从资料开始', hint: '先整理手头的素材与参考', icon: Newspaper, route: 'materials' },
-    { label: '导入现成文章', hint: '粘贴或导入 Markdown，只做润色排版', icon: Import, route: 'articles', params: { import: '1' } }
+    { label: '导入现成文章', hint: '粘贴 Markdown，只做润色排版', icon: Import, route: 'articles', params: { import: '1' } }
   ]
 
   return (
@@ -90,25 +89,6 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
 
           <WorkBoard accounts={accounts} onNavigate={onNavigate} />
 
-          {recent.length > 0 && (
-            <details className="home-recent">
-              <summary>
-                <Sparkles size={16} />
-                最近作品
-                <span className="home-recent-count">{recent.length}</span>
-              </summary>
-              <ul className="home-recent-list">
-                {recent.map((article) => (
-                  <li key={article.id}>
-                    <button className="home-recent-item" onClick={() => onNavigate('articles', { articleId: article.id })}>
-                      <strong>{article.title}</strong>
-                      <small>{accounts.find(account => account.id === article.accountId)?.name ?? '未绑定账号'} · 更新于 {formatDate(article.updatedAt)}</small>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
         </div>
 
         <aside className="home-studio-aside" aria-label="创作辅助">
@@ -153,7 +133,7 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
           </section>
 
           <section className="home-start">
-            <header><h3><Sparkles size={16} />开始新的创作</h3></header>
+            <header><h3>快速新建</h3></header>
             <div className="home-entry-bar" role="group" aria-label="新建内容">
               {entryPoints.map((entry) => {
                 const Icon = entry.icon

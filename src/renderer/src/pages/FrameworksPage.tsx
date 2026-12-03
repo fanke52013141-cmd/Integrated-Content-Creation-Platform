@@ -2,7 +2,7 @@ import { MaterialContextPreview } from '../components/MaterialContextPreview'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, Check, ChevronDown, ChevronUp, FilePenLine, FileUp, LoaderCircle,
-  Lock, LockOpen, Pencil, PenLine, Plus, Save, Sparkles, Trash2, WandSparkles, X
+  Lock, LockOpen, MoreHorizontal, Pencil, PenLine, Plus, Save, Sparkles, Trash2, WandSparkles, X
 } from 'lucide-react'
 import type {
   AccountProfileSummary, Framework, FrameworkResearchStatus, FrameworkSection, FrameworkTemplate, FrameworkVersion, Material, ProviderSummary, SkillRoundTrace, Topic
@@ -196,10 +196,16 @@ export function FrameworksPage({
       onNavigate={onNavigate}
       title="内容框架"
       actions={<div className="page-intro-actions">
+        <button className="button secondary" onClick={() => setTemplateEditor(selectedTemplate ?? 'new')}>编辑模板</button>
         <button className="button secondary" onClick={() => setManualCreating(true)}>手动新建</button>
-        <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button>
-        <ExportMenu disabled={exporting || !frameworks.length} onExport={(format) => void exportAll(format)} />
-        <button className="button ghost compact" onClick={() => setTemplateEditor(selectedTemplate ?? 'new')}>编辑模板</button>
+        <details className="framework-page-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
+          <summary className="button secondary" aria-label="更多框架操作"><MoreHorizontal size={16} /></summary>
+          <div><button className="button ghost compact" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button><ExportMenu disabled={exporting || !frameworks.length} onExport={(format) => void exportAll(format)} /></div>
+        </details>
+        <button className="button primary" disabled={stream.active || !models.length} onClick={() => void generate()} title={!models.length ? MISSING_MODEL_MESSAGE : undefined}>
+          {stream.active ? <LoaderCircle size={16} className="spin" /> : <Sparkles size={16} />}
+          {stream.active ? '正在生成…' : '生成框架'}
+        </button>
       </div>}
     />
 
@@ -210,7 +216,6 @@ export function FrameworksPage({
         <label className="field"><span>框架模板</span><Select value={templateId} onChange={setTemplateId} placeholder="选择模板" options={templates.map((template) => ({ value: template.id, label: template.name, hint: template.isDefault ? '默认' : undefined }))} ariaLabel="框架模板" /></label>
         <label className="field"><span>账号定位（可选）</span><Select value={accountId} onChange={setAccountId} placeholder="不使用账号定位" options={[{ value: '', label: '不使用账号定位' }, ...accounts.map((account) => ({ value: account.id, label: account.name, hint: account.status === 'draft' ? '草稿' : undefined }))]} ariaLabel="账号定位" /></label>
         <label className="field"><span>选题（可选）</span><Select value={topicId} onChange={setTopicId} placeholder="不关联选题" options={[{ value: '', label: '不关联选题' }, ...topics.map((topic) => ({ value: topic.id, label: topic.fields['选题主题'] || topic.seedKeyword }))]} ariaLabel="选题" /></label>
-        <label className="field"><span>连接与模型</span><Select value={modelTarget} onChange={setModelTarget} placeholder="选择模型" options={[{ value: '', label: '选择模型' }, ...models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))]} ariaLabel="连接与模型" /></label>
       </div>
       <label className="field framework-topic-field"><span>补充主题（未选选题时必填）</span><textarea name="manualTopic" autoComplete="off" rows={2} maxLength={2000} value={manualTopic} onChange={(event) => setManualTopic(event.target.value)} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); void generate() } }} placeholder="例如：为什么创作者应该先写框架，再写正文？（Ctrl+Enter 直接生成）" /></label>
       {topicId && <details className="editorial-input-summary"><summary>核对选题输入</summary>{Object.entries(topics.find(topic => topic.id === topicId)?.fields ?? {}).map(([name, value]) => <p key={name}><strong>{name}</strong>：{value}</p>)}</details>}
@@ -225,21 +230,16 @@ export function FrameworksPage({
         onNavigate={onNavigate}
       />
       <MaterialContextPreview ids={materialIds} query={topics.find(topic => topic.id === topicId)?.seedKeyword ?? manualTopic} baseText={manualTopic} providerId={decodeModelTarget(modelTarget)?.providerId} model={decodeModelTarget(modelTarget)?.modelId} />
+      <details className="framework-advanced">
+        <summary>模型与生成选项 · {models.find(({ provider, model }) => encodeModelTarget(provider.id, model.modelId) === modelTarget)?.model.displayName ?? '未选择模型'} · {count} 个 · 预研{research ? '开启' : '关闭'}{useSkill ? ' · 多轮对抗开启' : ''}</summary>
+        <label className="field"><span>连接与模型</span><Select value={modelTarget} onChange={setModelTarget} placeholder="选择模型" options={[{ value: '', label: '选择模型' }, ...models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))]} ariaLabel="连接与模型" /></label>
       <footer>
         <div className="field framework-count"><span className="field-label">数量</span><Segmented ariaLabel="生成数量" value={String(count)} onChange={(value) => setCount(Number(value))} options={[1, 2, 3].map((value) => ({ value: String(value), label: `${value} 个` }))} /></div>
         <label className="field framework-research"><span className="field-label">深度预研</span><span className="check-line"><input type="checkbox" checked={research} onChange={(event) => setResearch(event.target.checked)} />先联网抓取选题相关资料再生成（未配搜索模型时自动跳过）</span></label>
         <label className="field framework-research"><span className="field-label">多轮对抗 Skill</span><span className="check-line"><input type="checkbox" checked={useSkill} onChange={(event) => setUseSkill(event.target.checked)} />初版骨架后自动挑刺并结合素材重构（更深更锋利，多耗 1~2 次调用）</span></label>
         <button className="button ghost compact" onClick={() => setTemplateEditor('new')}><Plus size={16} />新建模板</button>
-        <button
-          className="button primary"
-          disabled={stream.active || !models.length}
-          onClick={() => void generate()}
-          title={!models.length ? MISSING_MODEL_MESSAGE : undefined}
-        >
-          {stream.active ? <LoaderCircle size={16} className="spin" /> : <Sparkles size={16} />}
-          {stream.active ? '正在生成…' : '生成框架'}
-        </button>
       </footer>
+      </details>
     </section>
 
     <section className="framework-wall">
@@ -321,7 +321,7 @@ export function FrameworksPage({
 
 function FrameworkCard({ framework, onNavigate, onEdit, onToggleLock, onRemove }: { framework: Framework; onNavigate(route: RouteId, params?: Record<string, string>): void; onEdit(): void; onToggleLock(): void; onRemove(): void }): React.JSX.Element {
   const hasDraftReference = framework.references.some((reference) => reference.sourceStatusSnapshot === 'draft')
-  return <article className="framework-card"><header><div className="framework-card-badges"><span className={`badge ${framework.status === 'locked' ? 'success' : 'neutral'}`}>{framework.status === 'locked' ? <Lock size={16} /> : <FilePenLine size={16} />}{framework.status === 'locked' ? '已锁定' : '草稿'}</span>{hasDraftReference && <span className="badge warning">引用草稿</span>}</div><div><button className="icon-button" title="编辑" aria-label="编辑" onClick={onEdit}><Pencil size={16} /></button><button className="icon-button" title={framework.status === 'locked' ? '解锁' : '锁定'} aria-label={framework.status === 'locked' ? '解锁' : '锁定'} onClick={onToggleLock}>{framework.status === 'locked' ? <LockOpen size={16} /> : <Lock size={16} />}</button><button className="icon-button danger" title="删除" aria-label="删除" onClick={onRemove}><Trash2 size={16} /></button></div></header><div className="framework-card-title"><span>框架 · V{framework.versionCount}</span><h3>{framework.importSource ? framework.manualTopic : (framework.sections[0]?.content || framework.manualTopic || '未命名框架')}</h3></div><div className="framework-section-preview">{framework.sections.slice(1, 4).map((section) => <p key={section.name}><strong>{section.name}</strong>{section.content}</p>)}</div>{framework.status === 'locked' && <button className="button primary framework-next-step" onClick={() => onNavigate('articles', { frameworkId: framework.id })}><FilePenLine size={16} />写文章→</button>}<footer><SourceBadge source={framework.importSource} />{!framework.importSource && <span>{framework.model || '手动'} </span>}<span>{framework.materialIds.length} 条素材</span><span>{formatDate(framework.updatedAt)}</span></footer></article>
+  return <article className="framework-card"><header><div className="framework-card-badges"><span className={`badge ${framework.status === 'locked' ? 'success' : 'neutral'}`}>{framework.status === 'locked' ? <Lock size={16} /> : <FilePenLine size={16} />}{framework.status === 'locked' ? '已锁定' : '草稿'}</span>{hasDraftReference && <span className="badge warning">引用草稿</span>}</div><div><button className="icon-button" title="编辑" aria-label="编辑" onClick={onEdit}><Pencil size={16} /></button><button className="icon-button" title={framework.status === 'locked' ? '解锁' : '锁定'} aria-label={framework.status === 'locked' ? '解锁' : '锁定'} onClick={onToggleLock}>{framework.status === 'locked' ? <LockOpen size={16} /> : <Lock size={16} />}</button><button className="icon-button danger" title="删除" aria-label="删除" onClick={onRemove}><Trash2 size={16} /></button></div></header><div className="framework-card-title"><span>框架 · V{framework.versionCount}</span><h3>{framework.importSource ? framework.manualTopic : (framework.sections[0]?.content || framework.manualTopic || '未命名框架')}</h3></div><div className="framework-section-preview">{framework.sections.slice(1, 4).map((section) => <p key={section.name}><strong>{section.name}</strong>{section.content}</p>)}</div><footer><SourceBadge source={framework.importSource} />{!framework.importSource && <span>{framework.model || '手动'} </span>}<span>{framework.materialIds.length} 条素材</span><span>{formatDate(framework.updatedAt)}</span>{framework.status === 'locked' && <button className="button secondary compact framework-next-step" onClick={() => onNavigate('articles', { frameworkId: framework.id })}>写文章→</button>}</footer></article>
 }
 
 function ManualFrameworkDialog({ templates, initialTemplateId, onClose, onCreate }: { templates: FrameworkTemplate[]; initialTemplateId: string; onClose(): void; onCreate(topic: string, sectionNames: string[]): Promise<void> }): React.JSX.Element {

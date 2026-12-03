@@ -1,13 +1,21 @@
-.hotspots-page { gap: 14px; }
+.hotspots-page { gap: 0; }
+.hotspots-page > .page-intro { border-bottom: 0; padding-bottom: 0; }
+.hotspots-page > .hotspot-view-tabs { height: 28px; min-height: 28px; margin: 0 -24px 24px; padding: 0 24px; flex-wrap: nowrap; }
+.page.hotspots-page > .hotspot-view-tabs > button { min-height: 28px; padding: 0; }
 .hotspots-page .hotspot-hero-meta { margin: 0; gap: 12px; font-size: 12px; }
 .hotspot-hero-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.hotspot-page-actions { position: relative; }
+.hotspot-page-actions > summary { min-inline-size: 36px; padding-inline: 8px; cursor: pointer; list-style: none; }
+.hotspot-page-actions > summary::-webkit-details-marker { display: none; }
+.hotspot-page-actions > div { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 170px; max-width: calc(100vw - 48px); padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-solid); box-shadow: var(--shadow-md); }
+.hotspot-page-actions > div .button { width: 100%; max-inline-size: none; justify-content: flex-start; }
 .hotspot-view-tabs { display: flex; flex-wrap: wrap; gap: 16px; border-bottom: 1px solid var(--border-subtle); }
 .hotspot-view-tabs button { display: inline-flex; align-items: center; gap: 8px; padding: 0 2px 8px; min-height: 36px; border-bottom: 2px solid transparent; color: var(--text-secondary); font-size: 13.5px; }
 .hotspot-view-tabs button[aria-selected="true"] { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
 .hotspot-view-tabs button span { padding: 2px 6px; border-radius: 8px; background: var(--surface-strong); color: var(--text-secondary); font-size: 12px; }
 .hotspots-page .hotspot-radar-layout {
-  grid-template-columns: fit-content(30%) repeat(2, minmax(0, 1fr));
-  gap: var(--workspace-card-gap);
+  grid-template-columns: 200px minmax(0, 1fr) 320px;
+  gap: 16px;
   background: transparent;
   border: 0;
   overflow: visible;
@@ -57,7 +65,9 @@
   border-bottom: 1px solid var(--border-subtle);
   text-align: left;
 }
-.hotspots-page .hotspot-source-rail > header { justify-content: center; }
+.hotspots-page .hotspot-source-rail > header { justify-content: flex-start; flex-basis: 32px; height: 32px; border-bottom: 0; }
+.hotspots-page :is(.hotspot-feed, .hotspot-insight-rail) { gap: 0; }
+.hotspots-page :is(.hotspot-feed, .hotspot-insight-rail) > header { flex-basis: 44px; height: 44px; margin-inline: -12px; padding-inline: 16px; }
 .hotspots-page :is(.hotspot-source-rail, .hotspot-feed, .hotspot-insight-rail) > header > :first-child {
   min-width: 0;
 }
@@ -71,11 +81,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.hotspots-page .hotspot-insight-rail > .segmented {
+.hotspots-page .hotspot-insight-rail > header > .segmented {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-self: center;
-  width: min(100%, 168px);
+  width: auto;
   text-align: center;
 }
 .hotspots-page .hotspot-feed-actions { flex-wrap: nowrap; gap: 4px; flex-shrink: 0; }
@@ -84,16 +94,19 @@
 .hotspots-page .hotspot-insight-rail > .button { justify-content: center; }
 .hotspots-page .hotspot-mini-empty { padding: 12px 8px; border-radius: 6px; background: var(--surface-subtle); text-align: center; color: var(--text-secondary); }
 .hotspots-page .hot-item-list > li {
-  min-height: 42px;
+  min-height: 44px;
   padding: 3px 6px;
   gap: 6px;
   grid-template-columns: 25px minmax(0, 1fr) clamp(52px, 20%, 96px) 32px;
-  border-bottom: 0;
-  border-radius: 9px;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
   box-shadow: none;
 }
+.hotspots-page .hot-item-list { margin-inline: -12px; }
+.hotspots-page .hot-item-list > li { padding-inline: 12px; }
 .hotspots-page .hot-item-link { min-width: 0; min-height: 34px; padding: 6px 0; font-size: 14px; line-height: 1.6; text-align: left; }
-.hotspots-page .hot-item-link > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+.hotspots-page .hot-item-link > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hotspots-page .hot-rank.top-rank { width: 20px; height: 20px; display: grid; place-items: center; border: 1px solid var(--border-strong); border-radius: 4px; }
 .hotspots-page .hot-rank img { width: 24px; height: 24px; }
 .hotspots-page .hot-item-list :is(.hot-item-link, .hot-favorite-button) {
   background: transparent;
@@ -110,7 +123,10 @@
 .hotspots-page .filter-assessment-row { padding: 24px; gap: 20px; box-shadow: none; }
 .hotspots-page .filter-hot-title { font-size: 16px; line-height: 1.6; }
 .source-manager-dialog, .hotspot-filter-dialog { display: flex; flex-direction: column; width: min(800px, calc(100vw - 48px)); max-height: calc(100dvh - 64px); border-radius: 12px; overflow: auto; }
+.source-manager-dialog { width: min(680px, calc(100vw - 48px)); }
 .source-manager-dialog > header, .hotspot-filter-dialog > header { display: flex; align-items: flex-start; gap: 20px; padding: 24px; flex-shrink: 0; }
+.source-manager-dialog > header { align-items: center; padding: 16px 24px; }
+.source-manager-dialog > header h2 { margin: 0; font-size: 16px; }
 .source-manager-dialog > header p, .hotspot-filter-dialog > header p { font-size: 13px; line-height: 1.7; }
 .source-manager-dialog .eyebrow, .hotspot-filter-dialog .eyebrow { display: none; }
 .source-manager-dialog > footer, .hotspot-filter-dialog > footer { display: flex; position: sticky; bottom: 0; z-index: 1; flex-shrink: 0; padding: 18px 24px; background: var(--surface); }
@@ -136,12 +152,12 @@
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-.source-manager-list { flex: 1 1 auto; min-height: 0; max-height: none; }
-.source-manager-list article { display: grid; grid-template-columns: 20px 26px minmax(0, 1fr) auto; align-items: center; padding: 8px 10px; gap: 4px; border: 1px solid var(--border-subtle); border-radius: 8px; }
+.source-manager-list { flex: 1 1 auto; min-height: 0; max-height: min(50vh, 400px); }
+.source-manager-list article { display: grid; grid-template-columns: 20px 16px minmax(0, 1fr) auto; align-items: center; min-height: 40px; padding: 4px 10px; gap: 4px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface-subtle); }
 .source-manager-list .source-mark,
-.source-manager-list .source-mark :is(img, .source-monogram) { width: 26px; height: 26px; }
+.source-manager-list .source-mark :is(img, .source-monogram) { width: 16px; height: 16px; }
 .source-manager-name { padding-inline-start: 4px; }
-.source-manager-name strong { font-size: 15px; }
+.source-manager-name strong { font-size: 13px; }
 .source-manager-list input { margin: 0 2px 0 8px; }
 .filter-dialog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; padding: 24px; }
 .hotspot-filter-dialog .modal-scroll-body > .filter-dialog-grid,
@@ -158,6 +174,10 @@
     min-height: 180px;
     grid-template-rows: minmax(0, 1fr);
   }
+}
+
+@media (min-width: 901px) and (max-width: 1100px) {
+  .hotspots-page .hotspot-radar-layout { grid-template-columns: 160px minmax(0, 1fr) 260px; }
 }
 
 @media (max-width: 900px) {
@@ -223,8 +243,11 @@
 .source-monogram { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 3px; background: var(--primary-wash); color: var(--primary); font-size: 11px; font-weight: 700; line-height: 1; }
 .source-mark[data-unavailable="true"] .source-monogram { background: #fee4e2; color: #b42318; }
 
-.hotspot-platform-auth { width: min(520px, calc(100vw - 32px)); }
-.hotspot-platform-auth-list { display: grid; gap: 8px; padding: 16px 20px 20px; }
-.hotspot-platform-auth-list > section { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 8px; }
+.hotspot-platform-auth { width: min(560px, calc(100vw - 32px)); padding: 0; gap: 0; overflow: hidden; }
+.hotspot-platform-auth > header { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px; border-bottom: 1px solid var(--border); }
+.hotspot-platform-auth > header h2 { font-size: 16px; }
+.hotspot-platform-auth-list { display: grid; gap: 8px; padding: 24px; }
+.hotspot-platform-auth-list > section { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 72px; padding: 12px 16px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface-subtle); }
+.hotspot-platform-auth-list > section > .source-mark { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px; border-radius: 8px; background: var(--primary-wash); }
 .hotspot-platform-auth-list small { display: block; color: var(--text-secondary); }
 .hotspot-platform-auth-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }

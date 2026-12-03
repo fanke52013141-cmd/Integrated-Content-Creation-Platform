@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { electron } from './lib/electron-test.mjs'
@@ -35,18 +35,15 @@ try {
   window.on('pageerror', (error) => console.error(`renderer:error: ${error.message}`))
   await window.waitForLoadState('domcontentloaded')
 
-  // F09 创作台：未配置模型时先教「连一个文本模型」，且导入不依赖模型
+  // 创作台：导入入口在未配置模型时仍可用
   await window.getByRole('button', { name: '创作台' }).first().click()
-  await window.getByText('需要 AI 写作时，连接文本模型').waitFor()
-  if (await window.getByText('AI 服务尚未验证连通').count()) throw new Error('未配置模型时不应重复显示验证提示')
+  await window.getByRole('button', { name: '导入现成文章' }).waitFor()
   await capture(window, { path: resolve(artifactDir, 'home-setup.png'), animations: 'disabled', timeout: 90_000 })
 
-  // F16：导入 .md 文件即成本地草稿，缺标题时自动补出可辨认的名字
-  await writeFile(resolve(userDataDir, `${NOTE}.md`), IMPORTED_BODY, 'utf8')
+  // F16：粘贴 Markdown 即成本地草稿，且不依赖模型
   await window.getByRole('button', { name: /导入现成文章/ }).click()
   await window.getByRole('dialog').waitFor()
-  await window.locator('.file-pick input[type="file"]').setInputFiles({ name: `${NOTE}.md`, mimeType: 'text/markdown', buffer: Buffer.from(IMPORTED_BODY, 'utf8') })
-  await window.getByText(`已读取文件：${NOTE}.md`).waitFor()
+  await window.getByRole('dialog').locator('textarea[name="importMarkdown"]').fill(`# ${NOTE}\n\n${IMPORTED_BODY}`)
   await window.getByRole('button', { name: /导入粘贴内容/ }).click()
   await window.getByText('粘贴稿已保存为本地草稿').waitFor({ timeout: 15_000 })
   await window.getByRole('button', { name: NOTE }).first().waitFor()
@@ -65,13 +62,9 @@ try {
   const selectedText = await window.locator('.article-markdown-editor').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd))
   if (selectedText !== '2025 年') throw new Error(`事实线索定位错误：${selectedText}`)
 
-  // F10：作品条把这篇文章带到后续阶段，切阶段仍是同一篇
-  await window.locator('.work-bar').waitFor()
-  await window.getByRole('button', { name: '收起作品栏' }).waitFor()
-  await window.locator('.work-bar-title').click()
-  await window.getByText('文章创作').first().waitFor()
-  for (const next of ['评审', '配图', '排版']) await window.locator('.work-bar-stage-next').filter({ hasText: `下一步：${next}` }).click()
-  if (!window.url().includes('layouts')) throw new Error(`作品条阶段跳转失败：${window.url()}`)
+  // 切到排版时沿用当前文章，首页仍可继续这篇作品
+  await window.getByRole('button', { name: '文章排版', exact: true }).click()
+  await window.getByRole('button', { name: '文章', exact: true }).getByText(NOTE).waitFor()
   await window.getByRole('button', { name: '创作台' }).first().click()
   await window.getByText('继续上次作品').waitFor()
   await window.getByText(NOTE).first().waitFor()
@@ -138,9 +131,9 @@ try {
 
   // Exercise the real parser and the mapping controls without committing data.
   await window.getByRole('button',{name:'选题生成',exact:true}).click()
-  await window.locator('.page-intro').getByRole('button',{name:'导入',exact:true}).click()
+  await window.locator('.topic-page-actions > summary').click()
+  await window.locator('.topic-page-actions').getByRole('button',{name:'导入',exact:true}).click()
   const topicImport = window.getByRole('dialog',{name:'导入选题'})
-  await topicImport.getByRole('tab',{name:'粘贴内容'}).click()
   await topicImport.locator('textarea[name="importContent"]').fill(JSON.stringify({topics:[{title:'测试选题',fields:{'选题主题':'测试选题','核心观点':'测试观点','读者价值':'测试价值'}}]}))
   await topicImport.getByRole('button',{name:'解析预览'}).click()
   await topicImport.locator('.import-mapping summary').click()
@@ -163,9 +156,9 @@ try {
   const failedTask = attempt.tasks.find((task) => task.domain === 'articles' && task.status !== 'succeeded')
   if (!failedTask) throw new Error(`生成失败没有记入任务台账（调用误差：${attempt.error || '无'}；台账：${JSON.stringify(attempt.tasks)}）`)
   await window.reload()
-  await window.getByRole('button', { name: '任务中心' }).click()
+  await window.getByRole('button', { name: '生成任务' }).click()
   const taskDialog = window.getByRole('dialog')
-  await taskDialog.getByText('任务中心').waitFor()
+  await taskDialog.getByText('生成任务').waitFor()
   const expectedLabel = TASK_LABEL[failedTask.status]
   await taskDialog.getByText(expectedLabel).first().waitFor()
   await capture(window, { path: resolve(artifactDir, 'task-center.png'), animations: 'disabled', timeout: 90_000 })
@@ -180,7 +173,7 @@ try {
   await window.getByText(/篇修改待保存/).waitFor()
   await window.getByText(/个任务需要检查/).waitFor()
 
-  console.log('Workspace smoke passed: home setup card, import to draft, work bar stages, export inside data dir, backup/restore, failure ledger, unsaved draft count')
+  console.log('Workspace smoke passed: home import to draft, article handoff, export inside data dir, backup/restore, failure ledger, unsaved draft count')
 } finally {
   await application.close()
 }

@@ -1,9 +1,6 @@
 import { NumberInput } from '../components/NumberInput'
 import { PageHeader } from '../components/PageHeader'
 import { SourcePlatformIcon } from '../components/SourcePlatformIcon'
-import rank1 from '../assets/hotspot-ranks/1.png'
-import rank2 from '../assets/hotspot-ranks/2.png'
-import rank3 from '../assets/hotspot-ranks/3.png'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
@@ -17,6 +14,7 @@ import {
   GripVertical,
   Layers,
   LoaderCircle,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -50,8 +48,6 @@ import { ModalBase } from '../components/ModalBase'
 import { Select } from '../components/Select'
 
 const REFRESH_CONCURRENCY = 6
-
-const rankIcons = new Map([[1, rank1], [2, rank2], [3, rank3]])
 
 export function HotspotsPage({
   accounts,
@@ -511,15 +507,14 @@ export function HotspotsPage({
               <button className="button secondary" onClick={() => setManualHotOpen(true)}>
                 <Plus size={16} />手动添加
               </button>
-              <button className="button secondary" onClick={() => setHotImportOpen(true)}>
-                <FileUp size={16} />导入
-              </button>
-              <button className="button secondary" onClick={openSourceManager}>
-                <Settings size={16} aria-hidden="true" />平台设置
-              </button>
-              <button className="button secondary" onClick={() => setPlatformAuthOpen(true)}>
-                <KeyRound size={16} />平台授权
-              </button>
+              <details className="hotspot-page-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
+                <summary className="button secondary" aria-label="更多热点操作"><MoreHorizontal size={16} /></summary>
+                <div>
+                  <button className="button ghost compact" onClick={() => setHotImportOpen(true)}><FileUp size={16} />导入</button>
+                  <button className="button ghost compact" onClick={openSourceManager}><Settings size={16} aria-hidden="true" />平台设置</button>
+                  <button className="button ghost compact" onClick={() => setPlatformAuthOpen(true)}><KeyRound size={16} />平台授权</button>
+                </div>
+              </details>
               <button
                 className="button primary"
                 disabled={refreshingAll || !sources.length}
@@ -544,7 +539,7 @@ export function HotspotsPage({
                 {visibleSources.map(source => <strong key={source.id}>{source.displayName}</strong>)}
               </div>
               <header><strong>信号源</strong></header>
-              <label className="search-field hotspot-source-search"><Search size={16} aria-hidden="true" /><input name="hotspotSourceQuery" value={sourceQuery} onChange={event => setSourceQuery(event.target.value)} aria-label="查找信号源" /></label>
+              <label className="search-field hotspot-source-search"><Search size={16} aria-hidden="true" /><input name="hotspotSourceQuery" value={sourceQuery} onChange={event => setSourceQuery(event.target.value)} aria-label="查找信号源" placeholder="筛选来源…" /></label>
               <div>
                 {visibleSources.filter(source => source.displayName.toLocaleLowerCase().includes(sourceQuery.trim().toLocaleLowerCase())).map((source) => {
                   const result = results[source.id]
@@ -582,11 +577,10 @@ export function HotspotsPage({
                     const key = hotItemKey(item)
                     const favorite = favorites.find(entry => hotItemKey(entry.hotItem) === key)
                     const favorited = Boolean(favorite)
-                    const rankIcon = rankIcons.get(item.rank)
                     return (
                       <li key={key}>
-                        <span className="hot-rank">{rankIcon ? <img src={rankIcon} alt={String(item.rank)} /> : item.rank}</span>
-                        <button className="hot-item-link" disabled={!item.url} onClick={() => void openSource(item.url)}>
+                        <span className={`hot-rank ${item.rank <= 3 ? 'top-rank' : ''}`}>{item.rank}</span>
+                        <button className="hot-item-link" title={item.title} disabled={!item.url} onClick={() => void openSource(item.url)}>
                           <span>{item.title}</span>
                           {item.surging && <small className="hot-surge">飙升</small>}
                         </button>
@@ -614,11 +608,12 @@ export function HotspotsPage({
               )}
             </section>
             <aside className="hotspot-insight-rail">
-              <header><strong>收藏夹</strong></header>
+              <header><strong>收藏夹</strong>
               <div className="segmented" role="group" aria-label="收藏夹视图">
                 <button aria-pressed={!showArchived} className={!showArchived ? 'active' : ''} onClick={() => setShowArchived(false)}>待处理</button>
                 <button aria-pressed={showArchived} className={showArchived ? 'active' : ''} onClick={() => setShowArchived(true)}>已归档</button>
               </div>
+              </header>
               <div className="hotspot-mini-favorites">
                 {displayedFavorites.map(favorite => {
                   const item = favorite.hotItem

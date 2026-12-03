@@ -318,16 +318,16 @@ export function VisualsPage({ providers, onNavigate, focusArticleId, showToast }
       onNavigate={onNavigate}
       title="智能配图"
       actions={<>
-        <div className="segmented" role="group" aria-label="配图模式">
-          <button className={studioMode ? 'active' : ''} aria-pressed={studioMode} onClick={() => setStudioMode(true)} title="按内容方案、风格、选图和应用文章分步处理">分步配图</button>
-          <button className={!studioMode ? 'active' : ''} aria-pressed={!studioMode} onClick={() => setStudioMode(false)} title="查看和继续编辑旧流程创建的配图方案与图片">旧版方案与图片</button>
-        </div>
         {articleId && <>
         <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入方案</button>
         <button className="button secondary" onClick={() => onNavigate('layouts', { articleId })}><LayoutTemplate size={16} />去排版</button>
         </>}
       </>}
     />
+    <div className="visual-mode-tabs workspace-tabs" role="group" aria-label="配图模式">
+      <button className={studioMode ? 'active' : ''} aria-pressed={studioMode} onClick={() => setStudioMode(true)} title="按内容方案、风格、选图和应用文章分步处理">分步配图</button>
+      <button className={!studioMode ? 'active' : ''} aria-pressed={!studioMode} onClick={() => setStudioMode(false)} title="查看和继续编辑旧流程创建的配图方案与图片">旧版方案与图片</button>
+    </div>
     {selectionError && <p className="inline-alert" role="alert">{selectionError}</p>}
     <SavedVersionGate article={selected} onSaved={refresh} onNavigate={onNavigate} />
 

@@ -56,7 +56,7 @@ export function ManualTopicDialog({ open, schema, accountId, onClose, onSaved, s
   }
 
   return (
-    <ModalBase open={open} onClose={onClose} titleId="manual-topic-title" className="manual-topic-dialog">
+    <ModalBase open={open} onClose={onClose} titleId="manual-topic-title" className="manual-topic-dialog manual-topic-create-dialog">
       <header>
         <div>
           <h2 id="manual-topic-title">手动新建选题</h2>
@@ -66,7 +66,7 @@ export function ManualTopicDialog({ open, schema, accountId, onClose, onSaved, s
       <div className="manual-topic-body">
         <div className="manual-topic-fields">
           {names.map((name, index) => (
-            <label className="field" key={name}>
+            <label className={`field ${name === '目标读者' || name === '情绪基调' ? 'manual-topic-half' : ''}`} key={name}>
               <span>{name}{name === '选题主题' ? '' : '（可选）'}</span>
               <textarea
                 name={`manualTopic-${name}`}

@@ -141,7 +141,7 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
             name="importContent"
             data-autofocus
             autoComplete="off"
-            rows={directImport ? 6 : 8}
+            rows={5}
             disabled={busy}
             spellCheck={false}
             value={content}
@@ -153,7 +153,9 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
 
       <section className="import-format-help" aria-labelledby="import-example-title">
         <h3 id="import-example-title" className="modal-section-title">JSON 示例</h3>
-        <pre><code>{JSON.stringify(IMPORT_EXAMPLES[kind], null, 2)}</code></pre>
+        <pre><code>{kind === 'framework'
+          ? JSON.stringify(IMPORT_EXAMPLES[kind], null, 2).replace(/\{\n\s+"name": ([^\n]+),\n\s+"content": ([^\n]+)\n\s+\}/g, '{ "name": $1, "content": $2 }')
+          : JSON.stringify(IMPORT_EXAMPLES[kind], null, 2)}</code></pre>
       </section>
 
       {error && <p className="inline-alert" role="alert"><AlertTriangle size={16} />{error}</p>}

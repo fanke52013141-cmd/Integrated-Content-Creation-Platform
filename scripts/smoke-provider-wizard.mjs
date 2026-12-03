@@ -43,6 +43,9 @@ try {
   const guide = page.getByRole('button', { name: /稍后再说|先随便看看/ }).first()
   if (await guide.isVisible().catch(() => false)) await guide.click()
   await page.getByRole('button', { name: '模型配置', exact: true }).click()
+  const openaiPreset = page.getByRole('group', { name: '服务商' }).getByRole('button', { name: 'OpenAI', exact: true })
+  await openaiPreset.click()
+  if (await openaiPreset.getAttribute('aria-pressed') !== 'true') throw new Error('选择供应商预设后没有显示选中状态')
   // 场景向导入口已由模型配置页替代；沿用历史命令，逐项测试当前的配置流程。
   for (const item of [
     { name: '文本测试', kind: 'text', label: '文本', model: 'wizard-text', url: `http://127.0.0.1:${port}/v1` },

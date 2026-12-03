@@ -1,15 +1,15 @@
-/* 心流 · 矿灰几何。仅浅色；组件与页面共用的唯一令牌来源。 */
+/* Stitch「墨韵 · Ink & Paper」浅色设计令牌。 */
 :root {
   color-scheme: light;
 
-  --background: #f4f4f4;
+  --background: #edf2f7;
   --surface: #ffffff;
   --surface-solid: #ffffff;
-  --surface-subtle: #f4f4f4;
-  --surface-muted: #ebebeb;
-  --surface-strong: #e1e1e1;
+  --surface-subtle: #edf2f7;
+  --surface-muted: #e4ebf3;
+  --surface-strong: #dce8f2;
 
-  --text: #1b1b1b;
+  --text: #172638;
   --workspace-bottom-gap: 8px;
   --workspace-card-gap: 12px;
   --workspace-card-inset: 16px;
@@ -24,26 +24,26 @@
   --action-max-width: 240px;
   --tab-min-width: 64px;
   --control-focus-ring: 0 0 0 2px var(--focus);
-  --text-primary: #1b1b1b;
-  --text-secondary: #505050;
-  --text-tertiary: #626262;
-  --text-soft: #626262;
+  --text-primary: #172638;
+  --text-secondary: #515259;
+  --text-tertiary: #63636b;
+  --text-soft: #63636b;
 
-  --border: #d7d7d7;
-  --border-subtle: #e4e4e4;
-  --border-strong: #acacac;
+  --border: #ccd8e3;
+  --border-subtle: #ccd8e3;
+  --border-strong: #a6c1d9;
 
-  --primary: #454545;
-  --primary-hover: #2e2e2e;
-  --primary-bright: #454545;
+  --primary: #294963;
+  --primary-hover: #172638;
+  --primary-bright: #294963;
   --accent: var(--primary);
   --accent-strong: var(--primary-hover);
 
-  --primary-wash: #ededed;
-  --primary-weak: #e3e3e3;
-  --primary-line: #999999;
+  --primary-wash: #e4ebf3;
+  --primary-weak: #dce8f2;
+  --primary-line: #a6c1d9;
 
-  --focus: rgba(69, 69, 69, 0.25);
+  --focus: rgba(41, 73, 99, 0.25);
   --success: #047857;
   --success-bright: #34c759;
   --warning: #b25000;
@@ -52,11 +52,11 @@
   --danger-bright: #ff3b30;
   --warm-glow: var(--warning-bright);
 
-  --btn-primary-bg: var(--primary-hover);
-  --btn-primary-bg-hover: var(--primary);
+  --btn-primary-bg: var(--primary);
+  --btn-primary-bg-hover: var(--primary-hover);
   --btn-primary-text: #ffffff;
 
-  --brand-ink: #1b1b1b;
+  --brand-ink: #294963;
   --accent-gradient: var(--primary);
 
   --trend-up: #70a98a;
@@ -118,8 +118,8 @@
 
   --radius-sm: 6px;
   --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 8px;
   --radius-full: 999px;
 
   --font-display: -apple-system, "SF Pro Display", "PingFang SC", "Segoe UI",

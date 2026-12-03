@@ -47,7 +47,7 @@ export function ManualHotDialog({ open, onClose, onSave }: ManualHotDialogProps)
   }
 
   return (
-    <ModalBase open={open} onClose={onClose} titleId="manual-hot-title" className="manual-topic-dialog">
+    <ModalBase open={open} onClose={onClose} titleId="manual-hot-title" className="manual-topic-dialog manual-hot-dialog">
       <header>
         <div>
           <h2 id="manual-hot-title">手动添加热点</h2>
@@ -65,7 +65,6 @@ export function ManualHotDialog({ open, onClose, onSave }: ManualHotDialogProps)
         {error && <p className="inline-alert" role="alert">{error}</p>}
       </div>
       <footer>
-        <span className="micro-copy">保存为本地收藏，不会请求外部平台。</span>
         <div>
           <button className="button secondary" onClick={onClose} disabled={busy}>取消</button>
           <button className="button primary" onClick={() => void save()} disabled={busy}>

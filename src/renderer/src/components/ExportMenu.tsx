@@ -26,7 +26,13 @@ export function ExportMenu({ onExport, disabled }: ExportMenuProps): React.JSX.E
   }
 
   return (
-    <div className="export-menu" ref={rootRef}>
+    <div className="export-menu" ref={rootRef} onKeyDown={(event) => {
+      if (event.key === 'Escape' && open) {
+        event.stopPropagation()
+        setOpen(false)
+        rootRef.current?.querySelector('button')?.focus()
+      }
+    }}>
       <button
         className="button ghost compact"
         disabled={disabled}

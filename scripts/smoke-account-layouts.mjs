@@ -20,7 +20,7 @@ try {
   await page.reload()
   const openDesigner = async () => {
     await page.getByRole('button', { name: '账号定位', exact: true }).first().click()
-    await page.getByRole('button', { name: '编辑 统一版式测试号' }).click()
+    await page.getByRole('button', { name: '查看 统一版式测试号' }).click()
     await page.getByRole('tab', { name: '公众号版式' }).click()
     await page.getByLabel('固定开篇说明').waitFor()
   }
@@ -131,6 +131,22 @@ try {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   if (overflow > 1) throw new Error(`Account layout editor overflows by ${overflow}px`)
   await capture(page, { path: resolve('artifacts/account-layout-designer-narrow.png') })
+  // 同屏切换账号前，必须让用户决定是否丢弃定位字段的未保存修改。
+  await page.evaluate(() => window.moliu.accounts.save({ fields: [{ id: crypto.randomUUID(), name: '账号名称', value: '未保存切换测试号', isDefault: true }], wizardAnswers: [], status: 'draft', source: 'manual' }))
+  await page.reload()
+  await page.getByRole('button', { name: '账号定位', exact: true }).first().click()
+  await page.getByRole('button', { name: '查看 未保存切换测试号' }).click()
+  const accountName = page.getByLabel('账号名称内容')
+  await accountName.fill('尚未保存的名称')
+  await page.getByRole('button', { name: '查看 统一版式测试号' }).click()
+  const unsaved = page.getByRole('dialog', { name: '有未保存的修改' })
+  await mkdir(resolve('artifacts/ui-layout-optimized'), {recursive:true})
+  await unsaved.screenshot({path:resolve('artifacts/ui-layout-optimized/account-unsaved-dialog.png'), animations:'disabled'})
+  await unsaved.getByRole('button', { name: '取消', exact: true }).click()
+  if (await accountName.inputValue() !== '尚未保存的名称') throw new Error('取消切换丢失了未保存的账号定位')
+  await page.getByRole('button', { name: '查看 统一版式测试号' }).click()
+  await page.getByRole('dialog', { name: '有未保存的修改' }).getByRole('button', { name: '放弃修改' }).click()
+  await page.locator('.account-detail').getByRole('heading', { name: '统一版式测试号' }).waitFor()
   if (errors.length) throw new Error(`Renderer errors: ${errors.join('; ')}`)
   console.log('Account layout smoke passed: no-article configuration, draft recovery, inline preview, JSON roundtrip, account binding and conflict handling')
 } catch (error) {
