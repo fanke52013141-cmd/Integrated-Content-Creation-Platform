@@ -43,6 +43,18 @@ try {
   const guide = page.getByRole('button', { name: /稍后再说|先随便看看/ }).first()
   if (await guide.isVisible().catch(() => false)) await guide.click()
   await page.getByRole('button', { name: '模型配置', exact: true }).click()
+  const presets = page.getByRole('group', { name: '服务商' })
+  await presets.getByRole('button', { name: '即梦（本机 CLI）', exact: true }).waitFor()
+  if (await presets.getByRole('button').count() !== (await page.evaluate(() => window.moliu.providers.presets())).length) throw new Error('模型配置页面未显示完整供应商预设')
+  await page.setViewportSize({ width: 1280, height: 1024 })
+  await capture(page, { path: resolve('artifacts/provider-real-presets.png'), animations: 'disabled' })
+  const saveButton = page.locator('.provider-editor').getByRole('button', { name: '测试并加密保存' })
+  for (const [width, height] of [[1280, 1024], [960, 640]]) {
+    await page.setViewportSize({ width, height })
+    const saveGeometry = await saveButton.evaluate(el => { const rect = el.getBoundingClientRect(); return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right, width: innerWidth, height: innerHeight } })
+    if (saveGeometry.top < 0 || saveGeometry.bottom > saveGeometry.height || saveGeometry.left < 0 || saveGeometry.right > saveGeometry.width) throw new Error(`模型配置保存操作不在窗口内：${JSON.stringify(saveGeometry)}`)
+  }
+  await page.setViewportSize({ width: 1280, height: 1024 })
   const openaiPreset = page.getByRole('group', { name: '服务商' }).getByRole('button', { name: 'OpenAI', exact: true })
   await openaiPreset.click()
   if (await openaiPreset.getAttribute('aria-pressed') !== 'true') throw new Error('选择供应商预设后没有显示选中状态')
@@ -63,6 +75,7 @@ try {
     await editor.getByRole('button', { name: '测试并加密保存' }).click()
     await page.waitForFunction(async name => (await window.moliu.providers.list()).some(provider => provider.displayName === name && provider.hasApiKey), item.name, { timeout: 90_000 })
   }
+  await page.waitForFunction(async () => (await window.moliu.providers.list()).length === 3, null, { timeout: 30_000 })
   const providers = await page.evaluate(async () => (await window.moliu.providers.list()).map((provider) => ({ name: provider.displayName, kinds: provider.models.map((model) => model.kind) })))
   if (providers.length !== 3 || Object.values(calls).some(count => count < 1)) throw new Error(`三个连接应均被测试并保存：${JSON.stringify({ providers, calls })}`)
   await capture(page, { path: resolve('artifacts/journey-2026-11-26/provider-wizard.png'), animations: 'disabled' })
