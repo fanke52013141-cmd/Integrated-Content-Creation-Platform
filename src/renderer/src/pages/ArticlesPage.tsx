@@ -35,9 +35,9 @@ import { diffLines } from '../../../shared/text-diff'
 import { availableModels, decodeModelTarget, encodeModelTarget, useModelTarget } from '../lib/models'
 import { errorMessage, formatDate, markdownTitle, sanitizeHtml, MISSING_MODEL_MESSAGE, SELECT_MODEL_MESSAGE, DRAFT_STAGED_LABEL } from '../lib'
 
-interface ArticlesPageProps { accounts: AccountProfileSummary[]; providers: ProviderSummary[]; currentAccountId?: string; onNavigate(route: RouteId, params?: Record<string, string>): void; focusFrameworkId?: string; focusArticleId?: string; importMode?: boolean; dirtyOnly?: boolean; showToast(toast: ToastState): void }
+interface ArticlesPageProps { accounts: AccountProfileSummary[]; providers: ProviderSummary[]; currentAccountId?: string; onNavigate(route: RouteId, params?: Record<string, string>): void; focusFrameworkId?: string; focusArticleId?: string; importMode?: boolean; dirtyOnly?: boolean; showDrafts?: boolean; showToast(toast: ToastState): void }
 
-export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate, focusFrameworkId, focusArticleId, importMode, dirtyOnly, showToast }: ArticlesPageProps): React.JSX.Element {
+export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate, focusFrameworkId, focusArticleId, importMode, dirtyOnly, showDrafts, showToast }: ArticlesPageProps): React.JSX.Element {
   const { confirm, ConfirmPortal } = useConfirm()
   const stream = useGenerationStream('articles')
   const [articles, setArticles] = useState<ArticleSummary[]>([])
@@ -80,7 +80,8 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
   const [page, setPage] = useState(0)
   const [total, setTotal] = useState(0)
   const [loadedListKey, setLoadedListKey] = useState('')
-  const [listStatus, setListStatus] = useState<'all' | 'locked' | 'draft'>('all')
+  const [listStatus, setListStatus] = useState<'all' | 'locked' | 'draft'>(showDrafts ? 'draft' : 'all')
+  useEffect(() => { if (showDrafts) setListStatus('draft') }, [showDrafts])
   const [accountFilter, setAccountFilter] = useState<'all' | 'current'>('all')
   const listKey = JSON.stringify([page, query, listStatus, accountFilter, dirtyOnly, currentAccountId])
   const listLoading = loadedListKey !== listKey || listQuery !== query

@@ -312,7 +312,7 @@ function AppShell(): React.JSX.Element {
             />
           )}
           {route === 'articles' && (
-            <ArticlesPage dirtyOnly={searchParams.get('dirty') === '1'}
+            <ArticlesPage dirtyOnly={searchParams.get('dirty') === '1'} showDrafts={searchParams.get('status') === 'draft'}
               accounts={data.accounts}
               providers={data.providers}
               currentAccountId={currentAccount?.id}

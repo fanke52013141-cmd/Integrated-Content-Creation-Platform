@@ -105,7 +105,7 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
                 )}
                 {taskError ? <li className="inline-alert" role="alert">任务未能读取：{taskError}<button className="text-button" onClick={() => void load()}>重试</button></li> : stuckTasks.length > 0 && <li><span><strong>{stuckTasks.length} 个任务需要检查</strong><small>生成结果未全部完成</small></span><button className="button secondary compact" onClick={onShowTasks}>查看</button></li>}
                 {draftError ? <li className="inline-alert" role="alert">未保存修改未能读取：{draftError}<button className="text-button" onClick={() => void load()}>重试</button></li> : pendingDrafts > 0 && <li><span><strong>{pendingDrafts} 篇修改待保存</strong><small>本地修改尚未保存为版本</small></span><button className="text-button" onClick={() => onNavigate('articles', { dirty: '1' })}>查看</button></li>}
-                {unlockedError ? <li className="inline-alert" role="alert">草稿数量未能读取：{unlockedError}<button className="text-button" onClick={() => void load()}>重试</button></li> : unlockedDrafts > 0 && <li><span><strong>{unlockedDrafts} 篇草稿待完善</strong><small>继续打磨后再交付</small></span><button className="button secondary compact" onClick={() => onNavigate('articles')}>打开</button></li>}
+                {unlockedError ? <li className="inline-alert" role="alert">草稿数量未能读取：{unlockedError}<button className="text-button" onClick={() => void load()}>重试</button></li> : unlockedDrafts > 0 && <li><span><strong>{unlockedDrafts} 篇草稿待完善</strong><small>继续打磨后再交付</small></span><button className="button secondary compact" onClick={() => onNavigate('articles', { status: 'draft' })}>打开</button></li>}
               </>}
             </ul>
           </section>
