@@ -382,7 +382,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
                   </button>
                 )}
                 {task.status !== 'applied' && (
-                  <button className="button secondary compact" onClick={() => void apply(task)} disabled={stream.active || !task.opinions.length}>
+                  <button className="button secondary compact" onClick={() => void apply(task)} disabled={stream.active || !task.opinions.length || task.status === 'failed' || task.status === 'running'} title={task.status === 'failed' ? '评审失败，请先重跑失败角色' : task.status === 'running' ? '评审进行中，请等待完成' : undefined}>
                     <Check size={16} />生成备选稿
                   </button>
                 )}

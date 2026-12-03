@@ -111,6 +111,7 @@ try {
     return {
       articleId: article.id,
       partialTaskId: partial.task.id,
+      failedTaskId: allFailed.task.id,
       opinions: started.task.opinions.filter((opinion) => opinion.roleId).length,
       checkerPresent: started.task.opinions.some((opinion) => opinion.roleName === '机器体检'),
       problems: started.task.opinions.find((opinion) => opinion.roleId)?.problems.length ?? 0,
@@ -144,6 +145,8 @@ try {
   if (!data.failedApplyRejected) throw new Error('A fully failed review task was still applied')
   await page.getByRole('button', { name: '内容评审' }).first().click()
   await page.evaluate((id) => { location.hash = `/reviews?articleId=${encodeURIComponent(id)}` }, data.articleId)
+  const failedTask = page.locator(`[data-review-task-id="${data.failedTaskId}"]`)
+  if (!(await failedTask.getByRole('button', { name: '生成备选稿' }).isDisabled())) throw new Error('评审全部失败时不应允许生成备选稿')
   await page.getByRole('button', { name: '评审角色', exact: true }).click()
   const roleDialog = page.getByRole('dialog', { name: '新建评审角色' })
   await roleDialog.getByLabel('名称').fill('规则验收角色')
@@ -164,6 +167,7 @@ try {
   await pendingTask.locator('.review-task-more > summary').click()
   await pendingTask.getByRole('button', { name: '全部忽略', exact: true }).click()
   await pendingTask.locator('input[name="problemAdopted"]:checked').first().waitFor({ state: 'detached' })
+  await page.setViewportSize({ width: 1280, height: 1024 })
   await capture(page, { path: resolve('artifacts', 'review-history.png'), animations: 'disabled' })
   if (!(await pendingTask.locator('.review-task-more').evaluate(el => el.open))) await pendingTask.locator('.review-task-more > summary').click()
   await pendingTask.getByRole('button', { name: '手动加问题', exact: true }).click()
