@@ -20,7 +20,8 @@ try {
   await tabs.nth(1).waitFor()
   const editor = page.locator('textarea[name="promptContent"]')
   await editor.waitFor()
-  const content = `${await editor.inputValue()}\n测试补充要求`
+  const original = await editor.inputValue()
+  const content = `${original}\n测试补充要求`
   await editor.fill(content)
   await tabs.nth(1).click()
   const discard = page.getByRole('dialog', { name: '有未保存的修改' })
@@ -34,6 +35,10 @@ try {
   const restore = page.getByRole('dialog', { name: '回滚版本' })
   await restore.getByRole('button', { name: '取消', exact: true }).click()
   if (await editor.inputValue() !== content) throw new Error('取消回滚后提示词内容发生变化')
+  await page.getByRole('button', { name: '回滚到 1.0' }).click()
+  await restore.getByRole('button', { name: '回滚', exact: true }).click()
+  await page.waitForFunction(expected => document.querySelector('textarea[name="promptContent"]')?.value === expected, original)
+  await page.locator('.prompt-history-row[aria-current="true"]').getByText('3.0', { exact: true }).waitFor()
   await page.getByRole('button', { name: '导入 JSON' }).click()
   const imported = page.getByRole('dialog', { name: '导入提示词' })
   const example = await imported.locator('.import-format-help code').innerText()

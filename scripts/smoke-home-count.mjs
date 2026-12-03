@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { electron } from './lib/electron-test.mjs'
+import { DatabaseSync } from 'node:sqlite'
 
 const root = await mkdtemp(join(tmpdir(), 'moliu-home-count-'))
 const app = await electron.launch({ executablePath: resolve('node_modules/electron/dist/electron.exe'), args: ['.'], env: { ...process.env, MOLIU_USER_DATA_DIR: root } })
@@ -18,8 +19,17 @@ try {
     for (let i = 0; i < 4; i++) await window.moliu.articles.save({ materialIds: [], manualOutline: '', status: 'locked', source: 'manual', rawMarkdown: `# 锁定 ${i}\n\n正文` })
     localStorage.setItem('moliu:active-work', JSON.stringify({ articleId: firstId, title: '草稿 0', status: 'draft', stage: 'articles' }))
   })
+  const db = new DatabaseSync(join(root, 'moliu.db'))
+  const insert = db.prepare('INSERT INTO generation_tasks (id, domain, label, status, detail, started_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+  const base = Date.now()
+  for (let i = 0; i < 25; i++) {
+    const time = new Date(base + i * 1000).toISOString()
+    insert.run(`home-count-task-${i}`, 'topics', `测试任务 ${i}`, i === 0 ? 'failed' : 'succeeded', i === 0 ? '测试失败' : '', time, time)
+  }
+  db.close()
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.locator('.home-pending').getByText('35 篇草稿待完善').waitFor()
+  await page.locator('.home-pending').getByText('1 个任务需要检查').waitFor()
   await page.locator('.home-resume').getByText('草稿 0', { exact: true }).waitFor()
   await page.locator('.home-work-board').getByText('39 篇').waitFor()
   const board = page.locator('.home-work-board')

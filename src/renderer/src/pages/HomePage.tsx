@@ -40,7 +40,7 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
     setArticleError(''); setTaskError(''); setDraftError(''); setUnlockedError('')
     const [articleResult, taskResult, draftResult, unlockedResult] = await Promise.allSettled([
       window.moliu.articles.listSummaries({ limit: 30 }),
-      window.moliu.generation.list(20),
+      window.moliu.generation.list(40),
       window.moliu.articles.listSummaries({ dirtyOnly: true, limit: 1 }),
       window.moliu.articles.listSummaries({ status: 'draft', limit: 1 })
     ])

@@ -35,9 +35,13 @@
 - 生成任务弹窗已用演示数据检查各状态及操作，选题任务的结果跳转、任务中心取消、模拟模型失败及原因显示已验证；修复运行中操作换行及窄窗口状态标签拉伸。手动选题已验证空内容提示及主题、核心观点保存。
 - 打磨选题草稿已验证主题和核心观点修改并保存为新版本。
 - 未保存修改弹窗已验证账号切换时取消保留修改、确认放弃并切换。
+- 账号定位已验证名称编辑、保存新版本及字段持久化；实际字段和编辑态与设计稿仍有结构差异。
+- 数据与备份页面已重新截图空态及有备份状态，隔离数据验证备份创建、检查和取消恢复不丢失账号。
+- 提示词已验证未保存切换、保存版本、取消回滚和确认回滚生成新版本。
 - 新建草稿已验证从框架继承并勾选素材；继承提示由警告色调整为设计稿中的中性蓝色。
 - 创作台待处理和续写卡片已收紧间距；待处理操作跳转及真实失败任务计数已验证。
 - 修复创作台仅统计最近 30 篇作品中草稿的问题；已用 39 篇隔离作品验证 35 篇草稿总数、分页和搜索重置，以及较早作品的续写入口。
+- 创作台任务检查范围与任务中心统一为最近 40 条；已验证被后续 24 条成功任务挤出的失败记录仍被计入。
 - 平台授权旧冒烟入口已更新；隔离环境使用占位凭证验证微博授权状态显示、清除确认与取消，未进行真实登录。
 - 配图风格与应用预览通过本地模拟服务验证：参考图无效文件提示、导入与移除、样图、风格提取、应用文章新版本和撤销；文章变化后的插图位置冲突及建议确认已验证。
 
@@ -67,6 +71,8 @@
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-article-import.mjs`：现成文章粘贴、取消和持久化通过。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-task-cancel.mjs`：使用本地模拟模型验证任务中心取消及失败状态、原因显示与跳转。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-account-layouts.mjs`：账号版式流程及未保存修改确认、取消通过。
+- `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-data-page.mjs`：备份空态、创建、校验和取消恢复通过。
+- `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-prompts-page.mjs`：提示词切换、版本保存、回滚及导入通过。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-composer-framework.mjs`：框架带入素材及截图验证通过。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-home-count.mjs`：大于 30 篇作品时草稿计数、作品分页和搜索通过。
 - `MOLIU_SMOKE_BACKGROUND=1 node scripts/smoke-platforms.mjs`：热点页平台授权弹窗的状态显示及清除确认、取消通过；凭证为测试占位值。
