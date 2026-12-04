@@ -858,7 +858,6 @@ export interface AddManualReviewProblemInput { taskId: string; position: string;
 export interface VisualCover { visual: string; prompt: string; overlayText: string }
 export interface VisualPrompt { location: string; purpose: string; ratio: string; prompt: string; alt: string }
 export interface VisualPack { id: string; kind?: 'manual' | 'generated'; articleId: string; articleVersionId: string; articleStatusSnapshot: ArticleStatus; providerId?: string; model?: string; cover: VisualCover; inlineImages: VisualPrompt[]; releaseImages: VisualPrompt[]; rawXml: string; importSource?: ContentImportSource; createdAt: string }
-export interface GenerateVisualPackInput { articleId: string; providerId: string; model: string; inlineCount: number }
 
 /** 视觉包下的一张具体图片资产（AI 生成或本地导入） */
 export type VisualAssetKind = 'cover' | 'inline' | 'release'
@@ -929,7 +928,6 @@ export interface EditVisualAssetInput {
   quality?: ImageQuality
   background?: 'transparent'
 }
-export interface ImportVisualAssetInput { packId: string; kind: VisualAssetKind; slot?: number; prompt: string; filePath: string }
 /** 渲染层直接上传文件内容（沙箱下拿不到本地路径） */
 export interface ImportVisualAssetDataInput { packId: string; kind: VisualAssetKind; slot?: number; prompt: string; fileName: string; data: ArrayBuffer }
 export type LayoutPlatform = 'wechat' | 'xiaohongshu' | 'web'
@@ -1185,7 +1183,6 @@ export interface ContentImportPreview {
 
 export interface ContentImportAssociations {
   /** Import an external visual pack into the current four-stage workbench. */
-  visualStudio?: boolean
   accountId?: string
   topicId?: string
   frameworkId?: string
@@ -1441,20 +1438,9 @@ export interface MoliuApi {
     studio: import('./visual-studio.js').VisualStudioApi
     createManualPack(articleId: string): Promise<VisualPack>
     list(articleId?: string): Promise<VisualPack[]>
-    generate(input: GenerateVisualPackInput): Promise<VisualPack>
-    remove(id: string): Promise<void>
-    /** 订阅配图生成的流式事件 */
-    onStream(callback: (event: StreamEvent) => void): () => void
-    /** 用提示词生成一张具体图片 */
-    generateImage(input: GenerateVisualAssetInput): Promise<VisualAsset>
-    /** 用公网参考图做编辑（图生图） */
-    editImage(input: EditVisualAssetInput): Promise<VisualAsset>
-    /** 从本地导入一张图片作为资产（供应商不支持生图时的兜底） */
-    importImage(input: ImportVisualAssetInput): Promise<VisualAsset>
     /** 直接上传图片内容导入为资产 */
     importImageData(input: ImportVisualAssetDataInput): Promise<VisualAsset>
     listAssets(packId: string): Promise<VisualAsset[]>
-    removeAsset(id: string): Promise<void>
   }
   layouts: {
     list(articleId?: string): Promise<ArticleLayout[]>

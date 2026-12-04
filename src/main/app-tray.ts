@@ -96,9 +96,10 @@ export class AppTrayController {
 }
 
 function resolveTrayIcon(): NativeImage {
+  const file = process.platform === 'win32' ? 'icon.ico' : 'tray-icon.png'
   const candidates = [
-    join(app.getAppPath(), 'build', 'tray-icon.png'),
-    join(__dirname, '../../build/tray-icon.png')
+    join(app.getAppPath(), 'build', file),
+    join(__dirname, '../../build', file)
   ]
   for (const path of candidates) {
     if (!existsSync(path)) continue

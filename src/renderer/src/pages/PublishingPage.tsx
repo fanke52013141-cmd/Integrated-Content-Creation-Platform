@@ -212,10 +212,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
 
   return <div className="page publishing-page">
     <PageHeader
-      route="publishing"
-      onNavigate={onNavigate}
       title="发布管理"
-      description="核对当前作品，推送公众号草稿箱，再记录正式发布链接"
       actions={article && selectedLayout ? <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入交付信息</button> : undefined}
     />
     {selectionError && <p className="inline-alert" role="alert">{selectionError}</p>}
@@ -285,15 +282,15 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
         <span className={`status-pill ${channelReady ? 'success' : 'muted'}`}>{channelReady ? '验证通过' : channel?.lastTestStatus === 'failure' ? '验证失败' : channel?.hasAppSecret ? '待验证' : '未配置'}</span>
         <button className="text-button" onClick={() => setChannelOpen(value => !value)}>{channelOpen ? '收起配置' : '修改连接'}</button></header>
       {channelOpen && <>
-        <p className="micro-copy">在公众号后台「设置与开发 → 基本配置」获取凭证，并将当前公网 IP 加入白名单。</p>
         <div className="publish-fields">
-          <label className="field"><span>AppID</span><input name="appId" disabled={busy} autoComplete="off" value={appId} onChange={event => setAppId(event.target.value)} /></label>
+          <label className="field"><span>AppID</span><input name="appId" disabled={busy} autoComplete="off" placeholder="wx…" value={appId} onChange={event => setAppId(event.target.value)} /></label>
           <label className="field"><span>AppSecret {channel?.hasAppSecret && <em>同一公众号留空保留密钥</em>}</span><input type="password" name="appSecret" disabled={busy} autoComplete="new-password" value={secret} onChange={event => setSecret(event.target.value)} /></label>
           <label className="publish-enabled"><input type="checkbox" disabled={busy} checked={enabled} onChange={event => setEnabled(event.target.checked)} />启用连接</label>
         </div>
+        <details className="publish-channel-help"><summary>如何获取连接凭证</summary><p className="micro-copy">在公众号后台「设置与开发 → 基本配置」获取凭证，并将当前公网 IP 加入白名单。</p></details>
         <footer className="publish-section-foot"><span style={{ flex: 1 }} />
-          <button className="button ghost" disabled={busy} onClick={() => void test()}><TestTube2 size={16} />测试当前配置</button>
-          <button className="button primary" disabled={busy || !appId.trim()} title={!appId.trim() ? '填写 AppID 后可保存' : undefined} onClick={() => void save()}><Save size={16} />{enabled ? '验证并保存' : '保存并停用'}</button></footer>
+          <button className="button secondary" disabled={busy} onClick={() => void test()}><TestTube2 size={16} />测试当前配置</button>
+          <button className="button secondary" disabled={busy || !appId.trim()} title={!appId.trim() ? '填写 AppID 后可保存' : undefined} onClick={() => void save()}><Save size={16} />{enabled ? '验证并保存' : '保存并停用'}</button></footer>
       </>}
     </section>
     </div>

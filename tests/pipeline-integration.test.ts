@@ -4,7 +4,7 @@ import { TopicGenerator } from '../src/main/services/topic-generator.js'
 import { FrameworkGenerator } from '../src/main/services/framework-generator.js'
 import { ArticleGenerator } from '../src/main/services/article-generator.js'
 import { ReviewService } from '../src/main/services/review-service.js'
-import { VisualPackGenerator } from '../src/main/services/visual-pack-generator.js'
+import { VisualStudioService } from '../src/main/services/visual-studio-service.js'
 import { ArticleLayoutService } from '../src/main/services/article-layout-service.js'
 import { WechatPublishService } from '../src/main/services/wechat-publish-service.js'
 import type { VisualAssetService } from '../src/main/services/visual-asset-service.js'
@@ -80,7 +80,6 @@ describe('INT-01 全流水线集成 - 账号→选题→框架→成稿→评审
     const articleMarkdown = '# AI 写作时代的创作者\n\n创作者最常见的浪费，是在没有结构时就急着堆字。\n\n## 框架先决定什么\n\n它帮助我们确定读者、承诺与推进顺序。\n\n## 结尾\n\n先搭结构，再投入表达。'
     const reviewXml = '<评审意见>\n位置：开头第一段｜严重程度：中｜问题：开头缺少具体场景｜建议：加入一个具体案例\n位置：结尾｜严重程度：低｜问题：结尾过于仓促｜建议：补充一句行动号召\n总体建议：结构清晰，建议加强开头和结尾的细节。\n</评审意见>'
     const revisedMarkdown = '# 更锋利的开头：别急着写\n\n创作者最常见的浪费，是在没有结构时就急着堆字。比如有人打开文档就想写第一句。\n\n## 框架先决定什么\n\n它帮助我们确定读者、承诺与推进顺序。\n\n## 结尾\n\n先搭结构，再投入表达，从下一篇文章开始。'
-    const visualXml = '<配图方案><封面><主视觉>一个人在空白文档前思考</主视觉><封面文案>先搭框架，再写文章</封面文案><提示词>minimalist illustration, person thinking in front of blank document, soft light, 2.35:1</提示词></封面><文内配图><图><位置>开头</位置><用途>引入场景</用途><比例>1:1</比例><提示词>creative workspace with notes, flat illustration</提示词><替代文本>创作工作台</替代文本></图></文内配图><发布配图><图><位置>封面</位置><用途>公众号封面</用途><比例>2.35:1</比例><提示词>wider banner version with text space</提示词><替代文本>封面图</替代文本></图><图><位置>结尾</位置><用途>公众号文末</用途><比例>1:1</比例><提示词>call to action illustration</提示词><替代文本>行动号召</替代文本></图><图><位置>中段</位置><用途>公众号中段</用途><比例>1:1</比例><提示词>structure diagram</提示词><替代文本>结构图</替代文本></图></发布配图></配图方案>'
 
     const gateway = makeSequentialGateway([
       topicJson,      // 调用 1: TopicGenerator
@@ -88,7 +87,7 @@ describe('INT-01 全流水线集成 - 账号→选题→框架→成稿→评审
       articleMarkdown,// 调用 3: ArticleGenerator.generate
       reviewXml,      // 调用 4: ReviewService.start
       revisedMarkdown,// 调用 5: ReviewService.apply → ArticleGenerator.revise
-      visualXml       // 调用 6: VisualPackGenerator
+      JSON.stringify({ reasoning: "", pictures: [{ kind: "inline", subject: "工作台", purpose: "引入场景", blockIndex: 1, ratio: "16:9", alt: "工作台", priority: "optional" }] })
     ])
 
     // === 阶段 2：选题 ===
@@ -180,18 +179,16 @@ describe('INT-01 全流水线集成 - 账号→选题→框架→成稿→评审
     expect(database.getReviewTask(reviewResult.task.id)?.status).toBe('completed')
 
     // === 阶段 7：配图方案 ===
-    const visualGenerator = new VisualPackGenerator(database, gateway, prompts)
-    const visualPack = await visualGenerator.generate({
+    const visualStudio = new VisualStudioService(database, gateway, {} as VisualAssetService, "")
+    const visualPack = await visualStudio.plan({
       articleId: adoptedArticle.id,
-      inlineCount: 1,
+      count: 1, cover: false, header: false, density: "standard", maxInline: 8,
       providerId: PROVIDER_ID,
       model: MODEL_ID
     })
     expect(visualPack.id).toBeDefined()
-    expect(visualPack.cover.prompt).toBeTruthy()
-    expect(visualPack.inlineImages).toHaveLength(1)
-    expect(visualPack.releaseImages).toHaveLength(3)
-    expect(visualPack.articleStatusSnapshot).toBe(adoptedArticle.status)
+    expect(visualPack.pictures).toHaveLength(1)
+    expect(visualPack.articleVersionId).toBe(adoptedArticle.currentVersionId)
 
     // === 阶段 8：排版 ===
     const layoutService = new ArticleLayoutService(database)

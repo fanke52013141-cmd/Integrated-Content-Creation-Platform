@@ -16,7 +16,7 @@ try {
       const article = await window.moliu.articles.save({ materialIds: [], manualOutline: '', status: 'draft', source: 'manual', rawMarkdown: `# 草稿 ${i}\n\n正文` })
       if (i === 0) firstId = article.id
     }
-    for (let i = 0; i < 4; i++) await window.moliu.articles.save({ materialIds: [], manualOutline: '', status: 'locked', source: 'manual', rawMarkdown: `# 锁定 ${i}\n\n正文` })
+    for (let i = 0; i < 4; i++) await window.moliu.articles.save({ materialIds: [], manualOutline: '', status: 'locked', source: 'manual', rawMarkdown: `# ${i === 3 ? '长标题验收' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.repeat(12) : `锁定 ${i}`}\n\n正文` })
     localStorage.setItem('moliu:active-work', JSON.stringify({ articleId: firstId, title: '草稿 0', status: 'draft', stage: 'articles' }))
   })
   const db = new DatabaseSync(join(root, 'moliu.db'))
@@ -33,6 +33,17 @@ try {
   await page.locator('.home-resume').getByText('草稿 0', { exact: true }).waitFor()
   await page.locator('.home-work-board').getByText('39 篇').waitFor()
   const board = page.locator('.home-work-board')
+  for (const [width, height] of [[960, 640], [1280, 1024]]) {
+    await page.setViewportSize({ width, height })
+    const longRow = board.locator('.home-board-list article').filter({ hasText: '长标题验收' })
+    const normalRow = board.locator('.home-board-list article').filter({ hasText: '锁定 2' })
+    const longButton = await longRow.getByRole('button', { name: '继续写作' }).boundingBox()
+    const normalButton = await normalRow.getByRole('button', { name: '继续写作' }).boundingBox()
+    if (!longButton || !normalButton || longButton.width < normalButton.width - 1) throw new Error(`${width}px 长标题挤压了继续写作按钮`)
+    const title = longRow.locator('strong')
+    const geometry = await title.evaluate(el => ({ height: el.clientHeight, fullHeight: el.scrollHeight, title: el.getAttribute('title'), text: el.textContent }))
+    if (geometry.fullHeight <= geometry.height || geometry.title !== geometry.text) throw new Error(`${width}px 长标题未折叠或完整标题不可查`)
+  }
   await board.getByRole('button', { name: '下一页' }).click()
   await board.getByText('2 / 4').waitFor()
   await board.getByRole('searchbox', { name: '搜索作品' }).fill('草稿 0')

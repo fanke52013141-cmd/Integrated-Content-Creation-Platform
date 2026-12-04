@@ -57,13 +57,13 @@ export function TaskCenterDialog({ open, onClose, onNavigate }: { open: boolean;
               <li key={task.id} className="task-item">
                 <span className="task-item-main">
                   <strong>{task.label}</strong>
-                  <small><Clock3 size={16} /> {formatDate(task.finishedAt ?? task.startedAt)}</small>
+                  <small><Clock3 size={12} /> {formatDate(task.finishedAt ?? task.startedAt)}</small>
                 </span>
                 <span className="task-item-detail" title={task.detail}>{task.detail}</span>
                 <span className={`badge ${state.badge}`}>{state.label}</span>
                 <span className="task-item-actions">
                 {task.status === 'running' && <button className="button ghost compact" onClick={() => void window.moliu.generation.cancel(task.domain)}>取消任务</button>}
-                <button className="button ghost compact" onClick={() => {
+                <button className="button ghost compact" aria-label={task.status === 'failed' || task.status === 'partial' ? '查看结果与失败原因' : undefined} onClick={() => {
                   // 生成任务按域携带定位参数：文章带 articleId、框架带 frameworkId（进文章页）、选题带 topicId（直接展开该条），
                   // 让「打开结果」落在具体结果上，而不是只落到列表页
                   const target: Record<string, string> | undefined = task.articleId
@@ -74,7 +74,7 @@ export function TaskCenterDialog({ open, onClose, onNavigate }: { open: boolean;
                         ? { topicId: task.resultIds[0] }
                         : undefined
                   onNavigate(task.articleId ? DOMAIN_ROUTE[task.domain] : task.domain === 'frameworks' && target ? 'articles' : DOMAIN_ROUTE[task.domain], target); onClose()
-                }}>{task.status === 'failed' || task.status === 'partial' ? '查看结果与失败原因' : '打开结果'}</button>
+                }}>{task.status === 'failed' || task.status === 'partial' ? '查看原因' : '打开结果'}</button>
                 </span>
               </li>
             )

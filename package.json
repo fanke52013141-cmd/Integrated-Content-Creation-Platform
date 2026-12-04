@@ -85,10 +85,12 @@
     "files": [
       "out/**/*",
       "build/tray-icon.png",
+      "build/icon.ico",
       "package.json",
       "THIRD_PARTY_NOTICES.md"
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",

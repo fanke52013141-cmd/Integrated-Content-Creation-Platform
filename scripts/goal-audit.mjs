@@ -60,7 +60,6 @@ const REVIEW_XML = `<评审意见>
 位置：论点二｜严重程度：高｜问题：论点二与论点三存在重叠，都在讲返工｜建议：合并或把论点三改为「如何检验框架质量」
 总体建议：整体结构清晰，先解决标题与论点重叠即可进入排版。
 </评审意见>`
-const VISUAL_XML = '<配图方案><封面><主视觉>一盏台灯照亮书桌</主视觉><封面文案>把复杂事讲明白</封面文案><提示词>editorial illustration, warm desk lamp, clean composition, soft light, ample negative space, no text, no watermark</提示词></封面><文内配图><图><位置>开头后</位置><用途>建立阅读情绪</用途><比例>16:9</比例><提示词>minimal editorial illustration, notebook and lamp, warm light, no text</提示词><替代文本>台灯与笔记本</替代文本></图><图><位置>小标题后</位置><用途>支撑论点</用途><比例>16:9</比例><提示词>flat illustration, desk with coffee and laptop, soft daylight, no text</提示词><替代文本>桌面与电脑</替代文本></图></文内配图><发布配图><图><位置>公众号头图</位置><用途>公众号发布</用途><比例>2.35:1</比例><提示词>editorial cover, warm desk scene, no text</提示词><替代文本>温暖书桌封面</替代文本></图></发布配图></配图方案>'
 
 async function readBody(request) {
   const chunks = []
@@ -75,7 +74,6 @@ const server = createServer(async (request, response) => {
   let content
   if (/只回复\s*OK/.test(body)) content = 'OK'
   else if (body.includes('选题策划助手')) content = JSON.stringify(TOPIC_PAYLOAD)
-  else if (body.includes('视觉总监')) content = VISUAL_XML
   else if (body.includes('改稿任务')) content = REVISED_MD
   else if (body.includes('评审意见')) content = REVIEW_XML
   else if (body.includes('独立框架')) content = FRAMEWORK_XML
@@ -273,11 +271,6 @@ const seed = await page.evaluate(async ({ port }) => {
     fallbackProviderId: provider.id, fallbackModel: 'goal-audit-model'
   })
   r.reviewTaskId = started.task.id
-
-  const pack = await window.moliu.visuals.generate({
-    articleId: article.id, providerId: provider.id, model: 'goal-audit-model', inlineCount: 2
-  })
-  r.visualPackId = pack.id
 
   const layout = await window.moliu.layouts.create({ articleId: article.id, platform: 'wechat', themeId: 'magazine' })
   r.layoutId = layout.id

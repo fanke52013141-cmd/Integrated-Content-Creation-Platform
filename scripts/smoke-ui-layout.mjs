@@ -403,6 +403,76 @@ try {
       await page.locator('#main').waitFor()
       await page.waitForTimeout(500)
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), `${route} at ${width}px must not overflow horizontally`)
+      const header = page.locator('#main > .page > .page-intro')
+      assert.equal(await header.locator('h1').count(), 1, `${route}: one shared page title`)
+      const shell = await header.evaluate(el => {
+        const main = el.closest('main')
+        const tools = document.querySelector('.sidebar-tools')
+        const nav = document.querySelector('.navigation')
+        const firstTop = el.getBoundingClientRect().top
+        main.scrollTo({ top: 120, behavior: 'instant' })
+        const scrolledTop = el.getBoundingClientRect().top
+        main.scrollTo({ top: 0, behavior: 'instant' })
+        return {
+          headerFixed: Math.abs(firstTop - scrolledTop) < 2,
+          footerVisible: tools.getBoundingClientRect().bottom <= innerHeight + 1,
+          navAboveFooter: nav.getBoundingClientRect().bottom <= tools.getBoundingClientRect().top + 1
+        }
+      })
+      assert.ok(shell.headerFixed && shell.footerVisible && shell.navAboveFooter, `${route}: fixed header and sidebar tools at ${width}×${height}`)
+      if (route === 'home') {
+        const home = await page.locator('.home-page').evaluate(el => {
+          const box = selector => el.querySelector(selector).getBoundingClientRect()
+          const main = el.closest('main').getBoundingClientRect()
+          const grid = box('.home-studio-grid')
+          const work = box('.home-studio-main')
+          const other = box('.home-studio-aside')
+          return {
+            left: grid.left - main.left,
+            right: main.right - grid.right,
+            top: grid.top - box('.page-intro').bottom,
+            split: other.top < work.bottom ? other.left - work.right : other.top - work.bottom
+          }
+        })
+        assert.ok(Object.values(home).every(gap => gap >= 0 && gap <= 13), `Compact workbench gaps: ${JSON.stringify(home)}`)
+        assert.equal(await page.locator('.account-chip').evaluate(el => el.offsetWidth), await page.locator('.account-menu').evaluate(el => el.clientWidth), 'Account name trigger fills the sidebar tool width')
+      }
+      if (route === 'visuals') {
+        assert.equal(await header.locator('.page-intro-views').count(), 0, 'Visual studio has no mode switch')
+      }
+      if (['hotspots', 'topics'].includes(route)) {
+        const geometry = await header.evaluate(el => {
+          const title = el.querySelector('h1').getBoundingClientRect()
+          const views = el.querySelector('.page-intro-views')
+          const tabs = views.firstElementChild.getBoundingClientRect()
+          const actions = views.querySelector('.page-intro-secondary-actions')?.getBoundingClientRect()
+          const selected = views.querySelector('[aria-selected="true"],[aria-pressed="true"]')
+          return {
+            white: getComputedStyle(el).backgroundColor === 'rgb(255, 255, 255)',
+            tabsBelow: tabs.top >= title.bottom,
+            actionsBelow: !actions || actions.top >= title.bottom,
+            activeMark: selected && getComputedStyle(selected).borderBottomWidth === '2px'
+          }
+        })
+        assert.ok(geometry.white && geometry.tabsBelow && geometry.actionsBelow && geometry.activeMark, `${route}: shared two-row header at ${width}×${height}`)
+      }
+      if (route === 'home' && width === 960) {
+        const tools = page.locator('.sidebar-tools')
+        const account = tools.locator('.account-chip')
+        await account.click()
+        const menu = tools.getByRole('menu', {name:'切换当前账号'})
+        await menu.waitFor()
+        const above = await menu.evaluate(el => el.getBoundingClientRect().bottom <= el.previousElementSibling.getBoundingClientRect().top)
+        assert.ok(above, 'Account menu opens above the footer')
+        const widths = await menu.evaluate(el => [el.offsetWidth, el.previousElementSibling.offsetWidth])
+        assert.equal(widths[0], widths[1], 'Account menu and trigger have equal widths')
+        await page.keyboard.press('Escape')
+        assert.equal(await account.evaluate(el => el === document.activeElement), true, 'Account menu restores focus')
+        assert.equal(await tools.getByRole('button', {name:'重载应用'}).count(), 1)
+        await tools.getByRole('button', {name:'生成任务'}).click()
+        await page.getByRole('dialog', {name:'生成任务'}).waitFor()
+        await page.keyboard.press('Escape')
+      }
       if (route === 'visuals' && width <= 1000) {
         const geometry = await page.locator('.visual-studio-workflow').evaluate(el => {
           const settings = el.querySelector('.studio-config-column').getBoundingClientRect()

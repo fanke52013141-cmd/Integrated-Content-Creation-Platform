@@ -98,17 +98,20 @@ export function AccountPage({
     if (initial) void openAccount(initial.id)
   }, [accounts, mode, account?.id])
 
-  async function refreshAndOpen(id: string): Promise<void> {
+  async function showSavedAccount(saved: AccountProfile): Promise<void> {
     await onRefresh()
+    accountRequest.current += 1
+    setAccount(saved)
+    setLoadingAccount(false)
+    setEditorDirty(false)
     setMode('list')
-    await openAccount(id)
   }
 
   if (mode === 'wizard') {
     return (
       <AccountWizard
         onCancel={() => setMode('list')}
-        onSaved={(saved) => void refreshAndOpen(saved.id)}
+        onSaved={(saved) => void showSavedAccount(saved)}
         showToast={showToast}
       />
     )
@@ -121,7 +124,6 @@ export function AccountPage({
       selectedId={account?.id}
       onCreate={() => { void (async () => { if (await mayLeaveEditor()) { setEditorDirty(false); setMode('wizard') } })() }}
       onOpen={(id) => { void (async () => { if (id !== account?.id && await mayLeaveEditor()) { setEditorDirty(false); await openAccount(id) } })() }}
-      onNavigate={onNavigate}
       onRefresh={onRefresh}
       showToast={showToast}
       detail={account || loadingAccount ? <AccountEditor
@@ -130,7 +132,7 @@ export function AccountPage({
         embedded
         onDirtyChange={setEditorDirty}
         onBack={() => {}}
-        onChanged={(updated) => { setAccount(updated); void onRefresh() }}
+        onChanged={(updated) => { setAccount((current) => current?.id === updated.id ? updated : current); void onRefresh() }}
         onNavigate={onNavigate}
         showToast={showToast}
       /> : null}
@@ -146,7 +148,6 @@ function AccountList({
   detail,
   onCreate,
   onOpen,
-  onNavigate,
   onRefresh,
   showToast
 }: {
@@ -155,7 +156,6 @@ function AccountList({
   detail: React.ReactNode
   onCreate(): void
   onOpen(id: string): void
-  onNavigate(route: RouteId): void
   onRefresh(): Promise<void>
   showToast(toast: ToastState): void
 }): React.JSX.Element {
@@ -189,10 +189,7 @@ function AccountList({
 
   return (
     <div className="page account-list-page">
-      {/* 统一用 PageHeader：与其它创作页共享同一套流程步骤条与页头结构 */}
       <PageHeader
-        route="accounts"
-        onNavigate={onNavigate}
         title="账号定位"
         actions={<div className="page-intro-actions">
           <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入账号定位</button>
@@ -558,7 +555,12 @@ function AccountEditor({
   const [viewVersionId, setViewVersionId] = useState<string>()
   const [layoutDirty, setLayoutDirty] = useState(false)
 
+  const editorAccountId = useRef<string | undefined>(undefined)
   useEffect(() => {
+    const accountChanged = editorAccountId.current !== account?.id
+    editorAccountId.current = account?.id
+    // 同账号的红线、样文、平台等刷新不能覆盖尚未保存的定位草稿。
+    if (!accountChanged && dirty) return
     setViewVersionId(undefined)
     setFields(account?.fields ?? [])
     setDirty(false)
@@ -697,15 +699,10 @@ function AccountEditor({
           <div className="panel fields-panel">
             <div className="section-heading">
               <div><h3>定位字段</h3></div>
-              {!locked && !viewedVersion && (
-                <button className="button ghost compact" onClick={() => updateFields([...fields, newCustomField()])}>
-                  <Plus size={16} />添加字段
-                </button>
-              )}
             </div>
             <GeneratedFields
               fields={visibleFields}
-              locked={locked || Boolean(viewedVersion)}
+              locked={locked || saving || Boolean(viewedVersion)}
               onChange={updateFields}
               onAdd={() => updateFields([...fields, newCustomField()])}
               onRemove={(id) => {
@@ -1352,13 +1349,14 @@ function GeneratedFields({
   return (
     <div className="generated-fields">
       {fields.map((field, index) => (
-        <div className="generated-field" key={field.id}>
+        <div className={`generated-field${['核心定位', '核心定位与写作主张'].includes(field.name.trim()) ? ' generated-field-primary' : ''}`} key={field.id}>
           <div>
             <div className="field-name-row">
               {locked ? <strong>{field.name}</strong> : (
                 <>
                   <input
                     className="field-name-input"
+                    title="点击编辑字段名称"
                     name="fieldName"
                     autoComplete="off"
                     value={field.name}

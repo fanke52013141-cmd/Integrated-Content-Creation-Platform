@@ -14,12 +14,14 @@ import {
   GripVertical,
   Layers,
   LoaderCircle,
+  MessagesSquare,
   MoreHorizontal,
   Plus,
   RefreshCw,
   RotateCcw,
   Archive,
   Search,
+  SquarePlay,
   Settings,
   Funnel,
   Trash2,
@@ -494,42 +496,41 @@ export function HotspotsPage({
 
   return (
     <div className="page hotspots-page">
-      {/* 2026-10-06：移除页面顶部的 PipelineSteps。
-          侧边栏已承载完整 9 阶段流水线导航（shared/creation-flow 派生），
-          顶部再放一条同源导航会让用户在两处找同一目的地，
-          且这是全站唯一一处重复的流程条——其余页面均无。
-          导航统一由侧边栏承担。 */}
-      <PageHeader title={view === 'wall' ? '热点洞察' : '智能筛选'} actions={view === 'wall' && (
-        <div className="hotspot-hero-actions">
-              <button className="button secondary" onClick={() => openFilterDialog('wall')}>
-                <Funnel aria-hidden="true" size={16} />智能筛选
-              </button>
-              <button className="button secondary" onClick={() => setManualHotOpen(true)}>
-                <Plus size={16} />手动添加
-              </button>
-              <details className="hotspot-page-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
-                <summary className="button secondary" aria-label="更多热点操作"><MoreHorizontal size={16} /></summary>
-                <div>
-                  <button className="button ghost compact" onClick={() => setHotImportOpen(true)}><FileUp size={16} />导入</button>
-                  <button className="button ghost compact" onClick={openSourceManager}><Settings size={16} aria-hidden="true" />平台设置</button>
-                  <button className="button ghost compact" onClick={() => setPlatformAuthOpen(true)}><KeyRound size={16} />平台授权</button>
-                </div>
-              </details>
-              <button
-                className="button primary"
-                disabled={refreshingAll || !sources.length}
-                onClick={() => void refreshAll(sources)}
-              >
-                <RefreshCw size={16} className={refreshingAll ? 'spin' : ''} />
-                刷新全部
-              </button>
-        </div>
-      )} />
-
-      <div className="hotspot-view-tabs workspace-tabs" role="tablist" aria-label="热点视图">
-        <button role="tab" aria-selected={view === 'wall'} onClick={() => setView('wall')}>实时热榜</button>
-        <button role="tab" aria-selected={view === 'filter'} onClick={() => setView('filter')}>筛选结果 {filterResult && <span>{filterResult.assessments.length}</span>}</button>
-      </div>
+      <PageHeader
+        title="热点洞察"
+        tabs={
+          <div className="hotspot-view-tabs workspace-tabs" role="tablist" aria-label="热点视图">
+            <button role="tab" aria-selected={view === 'wall'} onClick={() => setView('wall')}>实时热榜</button>
+            <button role="tab" aria-selected={view === 'filter'} onClick={() => setView('filter')}>筛选结果 {filterResult && <span>{filterResult.assessments.length}</span>}</button>
+          </div>
+        }
+        secondaryActions={view === 'wall' && (
+          <div className="hotspot-hero-actions">
+            <button className="button secondary" onClick={() => openFilterDialog('wall')}>
+              <Funnel aria-hidden="true" size={16} />智能筛选
+            </button>
+            <button className="button secondary" onClick={() => setManualHotOpen(true)}>
+              <Plus size={16} />手动添加
+            </button>
+            <details className="hotspot-page-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
+              <summary className="button secondary" aria-label="更多热点操作"><MoreHorizontal size={16} /></summary>
+              <div>
+                <button className="button ghost compact" onClick={() => setHotImportOpen(true)}><FileUp size={16} />导入</button>
+                <button className="button ghost compact" onClick={openSourceManager}><Settings size={16} aria-hidden="true" />平台设置</button>
+                <button className="button ghost compact" onClick={() => setPlatformAuthOpen(true)}><KeyRound size={16} />平台授权</button>
+              </div>
+            </details>
+            <button
+              className="button primary"
+              disabled={refreshingAll || !sources.length}
+              onClick={() => void refreshAll(sources)}
+            >
+              <RefreshCw size={16} className={refreshingAll ? 'spin' : ''} />
+              刷新全部
+            </button>
+          </div>
+        )}
+      />
 
       {view === 'wall' ? (
         <>
@@ -741,7 +742,7 @@ export function HotspotsPage({
           </header>
           <div className="hotspot-platform-auth-list">
             <section>
-              <span className="source-mark"><SourcePlatformIcon source={{ id: 'weibo', displayName: '新浪微博' }} /></span>
+              <span className="source-mark" aria-hidden="true"><MessagesSquare size={20} /></span>
               <div>
                 <strong>新浪微博</strong>
                 <small>{savingWeibo ? '等待登录' : weiboConfigured ? '已授权' : '未授权'}{!savingWeibo && weiboConfigured && weiboUpdatedAt ? ` · ${formatDateTime(weiboUpdatedAt)}` : ''}</small>
@@ -754,7 +755,7 @@ export function HotspotsPage({
               </div>
             </section>
             <section>
-              <span className="source-mark"><SourcePlatformIcon source={{ id: 'kuaishou', displayName: '快手' }} /></span>
+              <span className="source-mark" aria-hidden="true"><SquarePlay size={20} /></span>
               <div>
                 <strong>快手</strong>
                 <small>{loadingIds.has('kuaishou') ? '验证中' : results.kuaishou?.status === 'ready' ? '设备凭证可用' : results.kuaishou?.status === 'error' ? '暂不可用' : '自动获取设备凭证'}</small>

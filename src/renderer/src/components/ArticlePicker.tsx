@@ -5,7 +5,7 @@ import { Pagination } from './Pagination'
 import { errorMessage, formatTimedDate } from '../lib'
 
 /** 选择器服务端搜索分页，当前项独立加载，不限制在最近 500 篇。 */
-export function ArticlePicker({ value, onChange, disabled, compact = false }: { value: string; onChange(id: string): void; disabled?: boolean; compact?: boolean }): React.JSX.Element {
+export function ArticlePicker({ value, onChange, disabled, compact = false, searchBelow = false }: { value: string; onChange(id: string): void; disabled?: boolean; compact?: boolean; searchBelow?: boolean }): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
   const [items, setItems] = useState<ArticleSummary[]>([])
@@ -30,7 +30,7 @@ export function ArticlePicker({ value, onChange, disabled, compact = false }: { 
   const selector = <Select value={value} onChange={onChange} disabled={disabled} ariaLabel="文章" searchable={false} options={choices.map(item => ({ value: item.id, label: item.title, hint: `${item.status === 'locked' ? '已锁定' : '草稿'} · 第 ${item.versionCount} 版 · ${formatTimedDate(item.updatedAt)} · ${item.id.slice(0, 8)}` }))} />
   const pagination = <Pagination className="article-picker-pagination" page={page} pageSize={30} total={total} disabled={disabled} onPageChange={setPage} />
   return <div className="article-picker">
-    {compact ? <>{selector}<details className="article-picker-search"><summary>搜索更多文章</summary>{search}{pagination}</details></> : <>{search}{selector}{pagination}</>}
+    {searchBelow ? <>{selector}{search}{pagination}</> : compact ? <>{selector}<details className="article-picker-search"><summary>搜索更多文章</summary>{search}{pagination}</details></> : <>{search}{selector}{pagination}</>}
     {error && <p role="alert">{error}</p>}
   </div>
 }

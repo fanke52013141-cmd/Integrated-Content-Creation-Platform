@@ -140,8 +140,8 @@
 }
 /* 当前项：浅蓝底 + 1px 主色描边（不再用左缘色条） */
 .compare-card.current {
-  background: var(--primary-weak);
-  border-color: var(--primary-line);
+  background: var(--surface-accent);
+  border-color: var(--border-strong);
   box-shadow: none;
 }
 /* 卡片内定义列表：标签弱、数值实 */

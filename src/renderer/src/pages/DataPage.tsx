@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DatabaseBackup, Download, FolderArchive, RotateCcw } from 'lucide-react'
+import { Database, DatabaseBackup, Download, FolderArchive, RotateCcw } from 'lucide-react'
 import { PageHeader } from '../components/PageHeader'
 import { useConfirm } from '../components/useConfirm'
 import type { ToastState } from '../components/Toast'
@@ -76,11 +76,11 @@ export function DataPage({ showToast }: { showToast(toast: ToastState): void }):
     finally { setBusy(false) }
   }
   return <div className="page data-page">
-    <PageHeader title="数据与备份" description="保存文章、工作草稿、发布信息和图片的完整副本。" actions={<button className="button primary" disabled={busy} onClick={() => void backup()}><Download size={16} />{busy ? '正在处理…' : '立即备份'}</button>} />
+    <PageHeader title="数据与备份" actions={<button className="button primary" disabled={busy} onClick={() => void backup()}><Download size={16} />{busy ? '正在处理…' : '立即备份'}</button>} />
     <div className="data-workspace page-workspace">
       <section className="panel data-history">
         <header className="data-section-heading"><div><h3>本地备份记录</h3></div><span className="badge neutral">{bundles.length} 份</span></header>
-        {bundles.length ? <div className="data-backup-list">{bundles.map(bundle => <article key={bundle} className="data-backup-row"><span className="data-file-icon"><DatabaseBackup size={20} /></span><div><strong>{bundle.split(/[\\/]/).pop()}</strong><small>本地备份{inspection?.bundle === bundle && <span role="status"> · {inspection.message}</span>}</small></div><button className="button ghost compact" disabled={busy} onClick={() => void inspect(bundle)}>检查</button><button className="button secondary compact" disabled={busy} onClick={() => void restore(bundle)}><RotateCcw size={16} />恢复</button></article>)}</div> : <div className="data-empty"><DatabaseBackup size={24} /><h3>还没有本地备份</h3><p>备份包含文章、图片和配置的完整副本，点击右上角“立即备份”创建。</p></div>}
+        {bundles.length ? <div className="data-backup-list">{bundles.map(bundle => <article key={bundle} className="data-backup-row"><span className="data-file-icon"><DatabaseBackup size={20} /></span><div><strong>{bundle.split(/[\\/]/).pop()}</strong><small>本地备份{inspection?.bundle === bundle && <span role="status"> · {inspection.message}</span>}</small></div><button className="button ghost compact" disabled={busy} onClick={() => void inspect(bundle)}>检查</button><button className="button secondary compact" disabled={busy} onClick={() => void restore(bundle)}><RotateCcw size={16} />恢复</button></article>)}</div> : <div className="data-empty"><Database size={24} /><h3>还没有本地备份</h3><p>备份包含文章、图片和配置的完整副本，点击右上角“立即备份”创建。</p></div>}
       </section>
       <aside className="data-sidebar">
         <section className="panel data-storage"><h3>本地存储路径</h3><code>{path || '正在读取…'}</code></section>

@@ -50,7 +50,6 @@ Agent 擅长在明确规则下完成步骤。如果输入口径、责任人和�
 ## 结语
 
 AI Agent 的价值不在于替团队做所有事，而在于帮助团队重新理解流程。先跨过流程、数据和复核这三道坎，工具投入才可能变成可复用的生产力。`
-const VISUAL = '<配图方案><封面><主视觉>一盏台灯照亮复杂流程图</主视觉><封面文案>先跨过三道坎</封面文案><提示词>editorial illustration, warm desk lamp illuminating a complex workflow diagram, clean composition, soft light, ample negative space, no text, no watermark</提示词></封面><文内配图><图><位置>开头后</位置><用途>建立阅读情绪</用途><比例>16:9</比例><提示词>minimal editorial illustration, notebook and lamp, warm light, no text</提示词><替代文本>台灯与笔记本</替代文本></图><图><位置>小标题后</位置><用途>支撑论点</用途><比例>16:9</比例><提示词>flat illustration, desk with coffee and laptop, soft daylight, no text</提示词><替代文本>桌面与电脑</替代文本></图></文内配图><发布配图><图><位置>公众号头图</位置><用途>公众号发布</用途><比例>21:9</比例><提示词>editorial cover, warm desk scene, clean workflow motif, no text</提示词><替代文本>温暖书桌封面</替代文本></图></发布配图></配图方案>'
 
 async function readBody(req) {
   const chunks = []
@@ -87,7 +86,6 @@ const server = createServer(async (req, res) => {
     else if (body.includes('选题策划助手') || body.includes('<热搜关键词>')) { report.calls.topic = (report.calls.topic ?? 0) + 1; content = JSON.stringify(TOPIC) }
     else if (body.includes('生成任务')) { report.calls.framework = (report.calls.framework ?? 0) + 1; content = FRAMEWORK }
     else if (body.includes('<写作任务>')) { report.calls.article = (report.calls.article ?? 0) + 1; content = ARTICLE }
-    else if (body.includes('中文内容视觉总监')) { report.calls.visual = (report.calls.visual ?? 0) + 1; content = VISUAL }
     else { report.calls.other = (report.calls.other ?? 0) + 1 }
     res.writeHead(200, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ model: 'journey-model', choices: [{ message: { content }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 100 } }))
@@ -296,14 +294,17 @@ try {
 
   await stage('08-visuals', async () => {
     await nav('智能配图')
-    const original = page.getByRole('button', { name: '旧版方案与图片', exact: true })
-    if (await original.count()) await original.click()
-    await page.getByRole('button', { name: '生成方案' }).click()
-    await page.getByText('配图方案已生成，可逐张生成图片').waitFor({ timeout: 60_000 })
-    await page.getByRole('button', { name: '生成全部图片' }).click()
-    await page.waitForFunction(() => document.querySelectorAll('.visual-slot .visual-asset').length >= 4, undefined, { timeout: 90_000 })
-    await shot('08-visuals-generated')
-    return { assets: await page.locator('.visual-slot .visual-asset').count(), imageCalls: report.calls.image ?? 0 }
+    const assets = await page.evaluate(async (png) => {
+      const { items } = await window.moliu.articles.listSummaries({ limit: 1 })
+      const pack = await window.moliu.visuals.createManualPack(items[0].id)
+      const bytes = Uint8Array.from(png)
+      for (const slot of [0, 1]) await window.moliu.visuals.importImageData({
+        packId: pack.id, kind: 'inline', slot, prompt: '审查用本地图片', fileName: 'fixture.png', data: bytes.buffer
+      })
+      return (await window.moliu.visuals.listAssets(pack.id)).length
+    }, [...PNG])
+    await shot('08-visuals')
+    return { assets }
   })
 
   await stage('09-insert-visuals-and-relayout', async () => {
@@ -311,6 +312,8 @@ try {
     await page.getByRole('button', { name: '源码编辑' }).click()
     const insertOptionLabels = []
     for (let i = 1; i <= 2; i += 1) {
+      const tools = page.locator('.article-extra-tools')
+      if (!(await tools.evaluate(el => el.open))) await tools.locator('summary').click()
       await page.locator('button[aria-label="插入配图"]').click()
       await page.locator('.select-popover').waitFor({ state: 'visible' })
       const options = page.locator('.select-popover .select-option')

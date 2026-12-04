@@ -4,11 +4,11 @@ import type { ModelGateway } from '../src/main/gateway/model-gateway.js'
 import type { UnifiedRequest, UnifiedResponse } from '../src/main/gateway/types.js'
 import { ArticleGenerator } from '../src/main/services/article-generator.js'
 import { ReviewService } from '../src/main/services/review-service.js'
-import { VisualPackGenerator } from '../src/main/services/visual-pack-generator.js'
+import { VisualStudioService } from '../src/main/services/visual-studio-service.js'
+import type { VisualAssetService } from '../src/main/services/visual-asset-service.js'
 import { createAccountFields } from '../src/shared/domain.js'
 import { makePromptRegistryStub } from './helpers/prompt-registry-stub.js'
 
-const PACK_XML = '<配图方案><封面><主视觉>主视觉</主视觉><封面文案>文案</封面文案><提示词>cover prompt</提示词></封面><文内配图><图><位置>开头</位置><用途>说明</用途><比例>16:9</比例><提示词>inline prompt</提示词><替代文本>alt</替代文本></图></文内配图><发布配图><图><位置>发布</位置><用途>分享</用途><比例>1:1</比例><提示词>release prompt</提示词><替代文本>alt</替代文本></图></发布配图></配图方案>'
 const REVIEW_XML = '<评审意见>位置：开头｜严重程度：中｜问题：示例问题｜建议：示例建议\n总体建议：整体可读</评审意见>'
 
 function fakeGateway(content: string): { gateway: ModelGateway; requests: UnifiedRequest[] } {
@@ -100,28 +100,17 @@ describe('Req 18: review & visual pack inject the article owner account context'
     }
   })
 
-  it('visual pack injects owner positioning and redlines without style samples', async () => {
+  it('visual studio uses the article owner account fields when planning', async () => {
     const { db, withAccount } = setup()
     try {
-      const { gateway, requests } = fakeGateway(PACK_XML)
-      const generator = new VisualPackGenerator(db, gateway, makePromptRegistryStub())
-      await generator.generate({ articleId: withAccount.id, providerId: 'p1', model: 'm1', inlineCount: 1 })
+      const { gateway, requests } = fakeGateway('{"reasoning":"","pictures":[]}')
+      const studio = new VisualStudioService(db, gateway, {} as VisualAssetService, '')
+      await studio.plan({ articleId: withAccount.id, providerId: 'p1', model: 'm1', count: 0, cover: false, header: false, density: 'standard', maxInline: 8 })
       expect(requests).toHaveLength(1)
       const text = userText(requests[0])
       expect(text).toContain('文章所属账号')
-      expect(text).toContain('禁止使用营销号口吻')
+      expect(text).not.toContain('当前界面账号')
       expect(text).not.toContain('这段样文正文不应被注入')
-      expect(text).not.toContain('当前账号的红线不应出现')
-    } finally { db.close() }
-  })
-
-  it('visual pack keeps the original request when the article has no account', async () => {
-    const { db, noAccount } = setup()
-    try {
-      const { gateway, requests } = fakeGateway(PACK_XML)
-      await new VisualPackGenerator(db, gateway, makePromptRegistryStub()).generate({ articleId: noAccount.id, providerId: 'p1', model: 'm1', inlineCount: 1 })
-      expect(userText(requests[0])).not.toContain('<账号定位>')
-      expect(userText(requests[0]).startsWith('<文章版本')).toBe(true)
     } finally { db.close() }
   })
 })

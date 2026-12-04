@@ -600,13 +600,7 @@ function createMockBridge(): MoliuApi {
       },
       createManualPack: () => Promise.reject(new Error('请在桌面应用中导入图片')),
       list: (articleId?: string) => fixtures ? Promise.resolve(fixtures.visualPacks.filter(pack => !articleId || pack.articleId === articleId)) : emptyArray(),
-      generate: () => void_(),
-      remove: () => void_(),
-      onStream: () => () => undefined,
-      generateImage: () => void_(),
-      importImage: () => void_(),
       listAssets: () => emptyArray(),
-      removeAsset: () => void_()
     },
     settings: {
       getTextPricing: () => Promise.resolve({ inputPerMillion: 0, outputPerMillion: 0 }),

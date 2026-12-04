@@ -1,3 +1,4 @@
+import { PageHeader } from '../components/PageHeader'
 import { MaterialDocument } from '../components/MaterialDocument'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -257,16 +258,14 @@ export function MaterialsPage({
 
   return (
     <div className="page materials-page">
-      <section className="page-intro materials-intro">
-        <div>
-          {returnTo && <PageBackButton label="返回上一步" onClick={() => onNavigate(returnTo as RouteId)} />}
-          <h1>素材库</h1>
-        </div>
-        <div className="page-intro-actions">
+      <PageHeader
+        title="素材库"
+        leading={returnTo && <PageBackButton label="返回上一步" onClick={() => onNavigate(returnTo as RouteId)} />}
+        actions={<>
           <button className="button secondary" onClick={() => setUrlOpen(true)}><Link2 size={16} />抓取网页正文</button>
           <button className="button primary" onClick={() => setManualOpen(true)}><Upload size={16} />导入文字 / 研究报告</button>
-        </div>
-      </section>
+        </>}
+      />
 
       <section className="material-tabs workspace-tabs">
         <button className={view === 'search' ? 'active' : ''} onClick={() => setView('search')}>搜索素材</button>
@@ -295,11 +294,11 @@ export function MaterialsPage({
           ) : (
             <>
               <div className="material-search-controls">
+                <label className="material-query-input"><Search size={20} /><input type="search" inputMode="search" name="query" autoComplete="off" value={query} maxLength={100} onChange={(event) => { queryDirty.current = true; setQuery(event.target.value) }} onKeyDown={(event) => event.key === 'Enter' && void search()} placeholder={type === 'web' ? '输入一个主题、人物、案例或事实关键词…' : '输入一个图片参考关键词…'} /></label>
                 <div className="material-search-type">
                   <button className={type === 'web' ? 'active' : ''} onClick={() => setType('web')}><FileText size={16} />网页</button>
                   <button className={type === 'image' ? 'active' : ''} onClick={() => setType('image')}><Image size={16} />图片</button>
                 </div>
-                <label className="material-query-input"><Search size={20} /><input type="search" inputMode="search" name="query" autoComplete="off" value={query} maxLength={100} onChange={(event) => { queryDirty.current = true; setQuery(event.target.value) }} onKeyDown={(event) => event.key === 'Enter' && void search()} placeholder={type === 'web' ? '输入一个主题、人物、案例或事实关键词…' : '输入一个图片参考关键词…'} /></label>
                 <Select
                   value={String(count)}
                   onChange={(value) => setCount(Number(value))}
@@ -355,7 +354,7 @@ export function MaterialsPage({
           <aside className="material-saved-rail">
             <header><div><h3>已保存 <small>{materials.length}</small></h3></div><button className="button ghost compact" onClick={() => setView('collection')}>查看全部</button></header>
             <div>
-              {materials.slice(0, 6).map((material) => (
+              {materials.slice(0, 4).map((material) => (
                 <article key={material.id}>
                   <span className={`material-kind-mark ${material.kind}`}>{material.kind === 'web' ? <FileText size={16} /> : material.kind === 'image' ? <Image size={16} /> : <BookOpenText size={16} />}</span>
                   <div><strong>{material.title}</strong><small>{material.sourceName || material.sourceNote || '个人整理'}</small></div>

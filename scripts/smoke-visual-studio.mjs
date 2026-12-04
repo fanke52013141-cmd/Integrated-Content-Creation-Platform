@@ -151,8 +151,9 @@ try{
   // Unsaved edits survive switching away from the workbench.
   await page.getByRole('button',{name:'1 内容方案',exact:true}).click()
   await page.locator('.studio-picture').first().getByLabel('图注（留空则隐藏）').fill('未保存的图注')
-  await page.getByRole('button',{name:'旧版方案与图片',exact:true}).click()
-  await page.getByRole('button',{name:'分步配图',exact:true}).click()
+  assert.equal(await page.getByRole('button',{name:'历史配图',exact:true}).count(),0)
+  await page.getByRole('button',{name:'创作台',exact:true}).click()
+  await page.getByRole('button',{name:'智能配图',exact:true}).click()
   await page.getByText('已恢复本地未保存的方案修改，请保存后继续',{exact:true}).waitFor()
   assert.equal(await page.locator('.studio-picture').first().getByLabel('图注（留空则隐藏）').inputValue(),'未保存的图注')
   await page.getByRole('button',{name:'保存方案修改',exact:true}).click()
@@ -181,6 +182,15 @@ try{
   await page.getByRole('button',{name:'预览并应用文章',exact:true}).click()
   const conflictPreview = page.getByRole('dialog',{name:'配图应用预览'})
   await conflictPreview.getByText(/位置需要重新确认/).waitFor()
+  await conflictPreview.screenshot({path:resolve('artifacts/ui-layout-optimized/visual-application-conflict.png'),animations:'disabled'})
+  await page.setViewportSize({width:960,height:640})
+  const conflictBounds = await conflictPreview.evaluate(el => {
+    const dialog = el.getBoundingClientRect(), footer = el.querySelector('footer').getBoundingClientRect()
+    return {top:dialog.top,bottom:dialog.bottom,footerBottom:footer.bottom,viewport:innerHeight}
+  })
+  assert.ok(conflictBounds.top >= 0 && conflictBounds.bottom <= conflictBounds.viewport && conflictBounds.footerBottom <= conflictBounds.viewport, 'Conflict preview actions remain visible in a short window')
+  await conflictPreview.screenshot({path:resolve('artifacts/ui-layout-optimized/visual-application-conflict-960.png'),animations:'disabled'})
+  await page.setViewportSize({width:1440,height:900})
   assert.equal(await conflictPreview.getByRole('button',{name:'确认应用并保存版本'}).isDisabled(),true,'Conflicts block applying a plan')
   await conflictPreview.getByRole('button',{name:'确认此位置并重新预览'}).first().click()
   await conflictPreview.getByText(/位置需要重新确认/).waitFor({state:'hidden'})

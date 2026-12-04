@@ -1,5 +1,6 @@
 import { CheckCircle2, CircleAlert, Info, TriangleAlert, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
+import { useEffect, useState } from 'react'
 
 export interface ToastState {
   type: 'success' | 'error' | 'info' | 'warning'
@@ -28,6 +29,17 @@ const toastConfig = {
 const MAX_VISIBLE_TOASTS = 4
 
 export function Toast({ toasts, onDismiss }: { toasts: ToastItem[]; onDismiss(id: number): void }): React.JSX.Element | null {
+  const [modalTarget, setModalTarget] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    const update = (): void => {
+      const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]:not([inert])')
+      setModalTarget(dialogs.length ? dialogs[dialogs.length - 1].querySelector<HTMLElement>('.modal-toast-slot') : document.querySelector<HTMLElement>('.global-toast-slot'))
+    }
+    update()
+    const observer = new MutationObserver(update)
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['inert'] })
+    return () => observer.disconnect()
+  }, [])
   if (!toasts.length) return null
   const visible = toasts.slice(-MAX_VISIBLE_TOASTS)
   return createPortal(
@@ -61,6 +73,6 @@ export function Toast({ toasts, onDismiss }: { toasts: ToastItem[]; onDismiss(id
         )
       })}
     </div>,
-    document.body
+    modalTarget ?? document.body
   )
 }

@@ -1,3 +1,4 @@
+import { PageHeader } from '../components/PageHeader'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Braces } from 'lucide-react'
 import type { PromptDefSummary, PromptVersionInfo, ProviderSummary } from '../../../shared/contracts'
@@ -129,11 +130,9 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
 
   return (
     <div className="page prompts-page">
-      <section className="page-intro">
-        <div>
-          <h1>提示词 <SourceBadge source={selected?.importSource} /></h1>
-        </div>
-        <div className="page-intro-actions">
+      <PageHeader
+        title={<>提示词 <SourceBadge source={selected?.importSource} /></>}
+        actions={<>
           <button className="button secondary" onClick={() => setImportOpen(true)}>导入 JSON</button>
           <button className="button secondary" disabled={busy || !defs.length} onClick={() => void (async () => {
             setBusy(true)
@@ -144,8 +143,8 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
             finally { setBusy(false) }
           })()}>导出 JSON</button>
           <button className="button primary" onClick={() => void save()} disabled={!selected || busy || !dirty}>保存为新版本</button>
-        </div>
-      </section>
+        </>}
+      />
 
       <div className="provider-layout page-workspace">
         <div className="provider-list-column">

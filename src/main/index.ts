@@ -69,6 +69,7 @@ protocol.registerSchemesAsPrivileged([
 
 function createWindow(): void {
   const backgroundSmoke = !app.isPackaged && process.env.MOLIU_SMOKE_BACKGROUND === '1'
+  const showWindowTitlebar = process.platform === 'win32' && !backgroundSmoke
   // 移除顶部 File/Edit/View/Window 等原生菜单栏（Windows/Linux）
   Menu.setApplicationMenu(null)
   const window = new BrowserWindow({
@@ -77,8 +78,13 @@ function createWindow(): void {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    backgroundColor: '#f5f5f7',
+    backgroundColor: '#edf2f7',
     title: '心流',
+    icon: join(app.getAppPath(), 'build', process.platform === 'win32' ? 'icon.ico' : 'tray-icon.png'),
+    ...(showWindowTitlebar ? {
+      titleBarStyle: 'hidden' as const,
+      titleBarOverlay: { color: '#edf2f7', symbolColor: '#172638', height: 32 }
+    } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
       contextIsolation: true,
@@ -106,9 +112,13 @@ function createWindow(): void {
 
   const rendererUrl = process.env.ELECTRON_RENDERER_URL
   if (rendererUrl) {
-    void window.loadURL(rendererUrl)
+    const url = new URL(rendererUrl)
+    if (showWindowTitlebar) url.searchParams.set('window-titlebar', '1')
+    void window.loadURL(url.href)
   } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html'))
+    void window.loadFile(join(__dirname, '../renderer/index.html'), {
+      query: showWindowTitlebar ? { 'window-titlebar': '1' } : undefined
+    })
   }
 }
 

@@ -1,3 +1,4 @@
+import appIcon from '../../../build/flow-mark.svg'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate as useRouterNavigate, useSearchParams } from 'react-router-dom'
 import type {
@@ -209,7 +210,7 @@ function AppShell(): React.JSX.Element {
   if (loading) {
     return (
       <div className="boot-screen">
-        <span className="boot-mark">墨</span>
+        <img className="boot-mark" src={appIcon} alt="" />
         <span className="spinner" />
         <p>正在打开本地工作区</p>
       </div>
@@ -340,10 +341,22 @@ function AppShell(): React.JSX.Element {
 }
 
 export function App(): React.JSX.Element {
+  // Windows can report the overlay as invisible until the window is shown.
+  const showWindowTitlebar = new URLSearchParams(window.location.search).get('window-titlebar') === '1'
   return (
-    <ActiveWorkProvider>
-      <AppShell />
-    </ActiveWorkProvider>
+    <div className="app-window">
+      {showWindowTitlebar && (
+        <div className="window-titlebar">
+          <img src={appIcon} alt="" />
+          <span>心流</span>
+        </div>
+      )}
+      <div className="app-window-content">
+        <ActiveWorkProvider>
+          <AppShell />
+        </ActiveWorkProvider>
+      </div>
+    </div>
   )
 }
 

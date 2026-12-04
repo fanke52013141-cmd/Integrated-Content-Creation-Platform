@@ -126,7 +126,7 @@ try {
   if (!removedLines.some((line) => line.includes('很多创作者不是不会写'))) throw new Error(`差异里没有旧稿被删的那句：${JSON.stringify(removedLines)}`)
   if (!addedLines.some((line) => line.includes('创作者最常见的浪费'))) throw new Error(`差异里没有新稿新增的那句：${JSON.stringify(addedLines)}`)
   await capture(window, { path: resolve(artifactDir, 'article-version-diff.png'), animations: 'disabled', timeout: 90_000 })
-  await diffDialog.getByRole('button', { name: '关闭' }).click()
+  await diffDialog.getByRole('button', { name: '关闭', exact: true }).click()
   if (await window.locator('.article-diff').count() !== 0) throw new Error('关闭后差异弹窗仍在')
 
   // 版本名称落在库里，不只是界面状态
@@ -277,8 +277,8 @@ try {
   await window.getByRole('button', { name: '文章排版' }).first().click()
   await window.locator('.layouts-page h1').waitFor()
   const articleTrigger = window.locator('.layout-composer .select-trigger').first()
-  await window.locator('.article-picker-search > summary').click()
   const pickerSearch = window.getByLabel('搜索可选文章')
+  await pickerSearch.waitFor({ state: 'visible' })
   await pickerSearch.fill('批量作品 57')
   await articleTrigger.click()
   await window.getByRole('option').filter({ hasText: '批量作品 57' }).waitFor()

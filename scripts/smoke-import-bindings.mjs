@@ -23,7 +23,7 @@ try {
     const active=(await api.prompts.list()).find(p=>p.key===prompt.key)
     const article=await api.articles.save({materialIds:[],manualOutline:'',status:'draft',source:'manual',rawMarkdown:'# 外部方案 IPC 验收\n\n可精确匹配的正文。\n\n最后一段。'})
     const preview=await api.imports.preview({kind:'visual-plan',format:'json',content:JSON.stringify({cover:{visual:'封面',prompt:'external cover prompt',overlayText:''},inlineImages:[{location:'可精确匹配的正文。',purpose:'说明',ratio:'16:9',prompt:'external inline prompt',alt:'说明图'},{location:'第二段',purpose:'待定位',ratio:'4:3',prompt:'external unresolved prompt',alt:''}],releaseImages:[]})})
-    const imported=await api.imports.commit({token:preview.token,associations:{articleId:article.id,visualStudio:true}})
+    const imported=await api.imports.commit({token:preview.token,associations:{articleId:article.id}})
     const plans=await api.visuals.studio.plans(article.id)
     return {binding:active.modelBinding,expected:binding,imported,plan:plans[0],articleId:article.id}
   })

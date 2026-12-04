@@ -40,8 +40,6 @@ const CHANNEL_LABELS: Record<string, string> = {
   'topics:generate': '选题生成',
   'frameworks:generate': '框架生成',
   'reviews:start': '内容评审',
-  'visuals:generate': '配图方案生成',
-  'visuals:generate-image': '配图生成',
   'materials:search': '素材搜索',
   'app:backup-create': '数据备份',
   'app:backup-restore': '数据恢复',

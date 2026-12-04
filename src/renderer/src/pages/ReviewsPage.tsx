@@ -267,8 +267,6 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
 
   return <div className="page reviews-page">
     <PageHeader
-      route="reviews"
-      onNavigate={onNavigate}
       title="内容评审"
       actions={<div className="page-intro-actions">
         <button className="button secondary" onClick={() => setRoleDialogOpen(true)}><UsersRound size={16} aria-hidden="true" />评审角色</button>
@@ -407,12 +405,12 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
                       }} />
                       <div className="review-problem-body">
                         <div className="review-problem-meta">
-                          <span className={`badge ${severityLabels[problem.severity]?.badge ?? 'neutral'}`}>{problem.position || '全文'} · 严重度 {severityLabels[problem.severity]?.label ?? problem.severity}</span>
+                          <span className={`badge ${severityLabels[problem.severity]?.badge ?? 'neutral'}`}>{problem.position || '全文'} · {severityLabels[problem.severity]?.label ?? problem.severity}严重度</span>
                           {problem.isManual && <span className="badge neutral">手动添加</span>}
                         </div>
                         <strong>{problem.issue}</strong>
                         <small>建议：{problem.suggestion}</small>
-                        <small>{problem.reviewKind === 'fact' ? '事实意见' : '表达意见'} · {problem.evidence?.status === 'source-matched' ? '依据摘录与本地素材匹配，仍需人工判断' : '缺少可核对的出处，待核查'}</small>
+                        {problem.reviewKind === 'fact' && <small>事实意见 · {problem.evidence?.status === 'source-matched' ? '依据摘录与本地素材匹配，仍需人工判断' : '缺少可核对的出处，待核查'}</small>}
                         {problem.anchor && <small>原文：{problem.anchor}</small>}
                         {problem.evidence?.excerpt && <small>依据「{problem.evidence.title}」：{problem.evidence.excerpt}</small>}
                         {problem.evidence?.sourceUrl && <small>来源：{problem.evidence.sourceUrl}</small>}

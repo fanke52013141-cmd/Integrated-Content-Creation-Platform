@@ -48,15 +48,22 @@
 .layout-setup .layout-composer > :nth-child(4) { grid-column: 2; grid-row: 2; }
 .layout-setup .layout-composer > .button { justify-self: stretch; max-width: none; }
 .layout-setup .layout-composer > .button.primary { border-color: var(--primary); background: var(--surface); color: var(--primary); }
-.layout-setup .layout-composer > .button.primary:hover:not(:disabled) { background: var(--surface-muted); }
+.layout-setup .layout-composer > .button.primary:hover:not(:disabled) { background: var(--surface-graphite); color: var(--text-on-dark); }
 .layout-setup .theme-gallery { padding: 16px 0 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; }
 .layout-setup .theme-gallery > header { flex-wrap: wrap; }
-.layout-setup .theme-gallery .search-field { width: 100%; }
+.layout-setup .theme-gallery .search-field { width: min(160px, 100%); }
 .layout-setup .theme-gallery-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.layout-setup .layout-composer > :nth-child(3) { grid-column: 2; grid-row: 2; }
+.layout-setup .layout-composer > .button { grid-column: 1 / -1; grid-row: 3; }
+.layout-advanced-options { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+.layout-advanced-options > summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
+.layout-advanced-options[open] > .field { margin-top: 16px; }
 .layout-setup .theme-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: center; gap: 2px 4px; padding: 8px; border-radius: 6px; }
-.layout-setup .theme-card.active { border-color: var(--primary); background: var(--primary-wash); box-shadow: 0 0 0 1px var(--primary); }
+.layout-setup .theme-card.active { border-color: var(--primary); background: var(--surface-selected); color: var(--text-on-dark); box-shadow: 0 0 0 1px var(--primary); }
 .layout-setup .theme-preview { min-height: 0; padding: 0; border: 0; background: transparent; }
 .layout-setup .theme-preview > strong { font-size: 16px; }
+.layout-setup .theme-card.active .theme-preview > strong { color: var(--text-on-dark); }
+.layout-setup .theme-card.active .theme-card-copy small { color: var(--muted-on-dark); }
 .layout-setup .theme-preview > :not(strong) { display: none; }
 .layout-setup .theme-card-copy { display: contents; }
 .layout-setup .theme-card-copy small { grid-column: 1 / -1; min-height: 0; }

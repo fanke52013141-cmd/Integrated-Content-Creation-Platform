@@ -1,20 +1,23 @@
-.publication-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.publication-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--workspace-card-gap); align-items: start; }
 .publish-journey-step { display: flex; align-items: center; min-width: 0; gap: 8px; padding: 8px 12px; color: var(--text-secondary); text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
-.publish-journey-step:hover { border-color: var(--primary-line); color: var(--text); }
+.publish-journey-step:hover { border-color: var(--border-strong); color: var(--text); }
 .publish-journey-step.current { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 16%, transparent); color: var(--text); }
-.publish-journey-step.complete { border-color: color-mix(in srgb, var(--green-600) 38%, var(--border)); }
+.publish-journey-step.complete { border-color: color-mix(in srgb, var(--success) 38%, var(--border)); }
 .publish-journey-number { display: grid; flex: 0 0 24px; width: 24px; height: 24px; place-items: center; color: var(--text-secondary); font-size: 12px; font-weight: 700; line-height: 1; background: var(--surface-subtle); border-radius: 999px; }
 .publish-journey-step.current .publish-journey-number { color: var(--surface); background: var(--primary); }
-.publish-journey-step.complete .publish-journey-number { color: var(--surface); background: var(--green-600); }
+.publish-journey-step.complete .publish-journey-number { color: var(--surface); background: var(--success); }
 .publish-journey-step strong { font-size: 13px; line-height: 1.35; }
-.publication-main-column { display: grid; min-width: 0; gap: 24px; }
+.publication-main-column { display: grid; min-width: 0; gap: var(--workspace-card-gap); }
 .publishing-page .publish-channel, .publishing-page .publish-draft, .publishing-page .publication-log { min-width: 0; padding: 24px; border: 1px solid var(--border); border-radius: 8px; box-shadow: none; }
 .publishing-page .publish-draft { overflow: visible; }
-.publishing-page .publish-draft .publish-section-foot { position: sticky; bottom: 0; z-index: 2; background: var(--surface); }
+.publishing-page .publish-draft .publish-section-foot { position: sticky; bottom: 0; z-index: 2; margin: auto -24px -24px; padding: 16px 24px; border-radius: 0 0 8px 8px; background: var(--surface); }
+.publishing-page .publish-draft .publish-section-foot > .button { min-block-size: 36px; padding: 7px 14px; }
 .publish-channel .publish-section-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .publish-channel .publish-section-head > div { display: contents; }
 .publish-channel .publish-section-head h3 { grid-column: 1; }
 .publish-channel .publish-section-head .status-pill { grid-column: 2; grid-row: 1; }
+.publish-channel .publish-section-head .status-pill { border-radius: 4px; }
+.publish-channel .publish-section-head .status-pill::before { display: none; }
 .publish-channel .publish-section-head p { grid-column: 1 / -1; }
 .publish-channel .publish-section-head > .text-button { grid-column: 1 / -1; justify-self: end; }
 .publish-section-head h3 { font-size: 16px; }
@@ -50,3 +53,11 @@
 .publication-retro .field textarea { min-height: 100px; }
 @media (max-width: 1100px) { .publication-workspace { grid-template-columns: minmax(0, 1fr); } .publish-channel { order: -1; } .publishing-page .publish-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } .publish-channel .publish-section-foot .button { flex: initial; } }
 @media (max-width: 760px) { .publishing-page .publish-fields, .publishing-page .publish-draft-grid { grid-template-columns: minmax(0, 1fr); } .publication-retro footer { flex-wrap: wrap; } }
+
+/* 连接状态和收起入口同排，凭证说明按需展开。 */
+.publish-channel .publish-section-head { grid-template-columns: minmax(0, 1fr) auto auto; }
+.publish-channel .publish-section-head > .text-button { grid-column: 3; grid-row: 1; white-space: nowrap; }
+.publish-channel-help { margin: 8px 0 12px; }
+.publish-channel-help > summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
+.publish-channel-help > p { margin: 8px 0 0; }
+@media (max-width: 480px) { .publish-channel .publish-section-head { grid-template-columns: minmax(0, 1fr) auto; } .publish-channel .publish-section-head > .text-button { grid-column: 1 / -1; grid-row: auto; } }

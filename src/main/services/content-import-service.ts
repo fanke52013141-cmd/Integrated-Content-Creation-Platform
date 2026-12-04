@@ -1045,25 +1045,23 @@ export class ContentImportService {
           const article = this.database.getArticle(associations.articleId)
           if (!article) throw new Error('目标文章不存在')
           const studioPictures: PictureBrief[] = []
-          if (associations.visualStudio) {
-            this.database.workflow.assertSaved(article.id)
-            const blocks = articleBlocks(article.rawMarkdown)
-            const source = item.visualPlan
-            const add = (kind: PictureBrief['kind'], visual: { prompt: string; ratio?: string; location?: string; purpose?: string; alt?: string; visual?: string; overlayText?: string }): void => {
-              if (typeof visual.prompt !== 'string' || visual.prompt.length > 6000) throw new Error('每张图需要有效提示词，最多6000字')
-              const ratio = visual.ratio || (kind === 'cover' ? '21:9' : '16:9')
-              if (!['21:9','16:9','4:3','3:4','1:1'].includes(ratio)) throw new Error(`当前工作台不支持比例 ${ratio}，请修改比例或从“原有方案与图片”导入`)
-              const location = visual.location?.trim() || ''
-              const matches = blocks.filter(block => block.text === location && !/```|~~~/.test(block.text))
-              const block = matches.length === 1 ? matches[0] : undefined
-              const subject = (visual.visual || visual.purpose || location || (kind === 'cover' ? '外部封面' : '外部配图')).slice(0,2000)
-              studioPictures.push({id:randomUUID(),kind,slot:studioPictures.length,subject,purpose:(visual.purpose||'外部导入，待人工确认').slice(0,1500),ratio,alt:(visual.alt||'').slice(0,500),caption:(visual.overlayText||'').slice(0,500),priority:kind==='cover'?'required':'optional',prompt:visual.prompt,promptLocked:Boolean(visual.prompt.trim()),promptStale:!visual.prompt.trim(),anchor:kind==='cover'?{block:'',occurrence:0,placement:'top'}:{versionId:article.currentVersionId,block:block?.text||`未确认外部位置：${location || subject}`,occurrence:block?.occurrence||0,placement:'after'}})
-            }
-            if (source.cover.prompt?.trim()) add('cover',source.cover)
-            source.inlineImages.forEach(image=>add('inline',image))
-            source.releaseImages.forEach(image=>add('release',image))
-            if (!studioPictures.length || studioPictures.length > 12) throw new Error('工作台方案需包含1至12张图片')
+          this.database.workflow.assertSaved(article.id)
+          const blocks = articleBlocks(article.rawMarkdown)
+          const source = item.visualPlan
+          const add = (kind: PictureBrief['kind'], visual: { prompt: string; ratio?: string; location?: string; purpose?: string; alt?: string; visual?: string; overlayText?: string }): void => {
+            if (typeof visual.prompt !== 'string' || visual.prompt.length > 6000) throw new Error('每张图需要有效提示词，最多6000字')
+            const ratio = visual.ratio || (kind === 'cover' ? '21:9' : '16:9')
+            if (!['21:9','16:9','4:3','3:4','1:1'].includes(ratio)) throw new Error(`当前工作台不支持比例 ${ratio}，请修改图片比例`)
+            const location = visual.location?.trim() || ''
+            const matches = blocks.filter(block => block.text === location && !/```|~~~/.test(block.text))
+            const block = matches.length === 1 ? matches[0] : undefined
+            const subject = (visual.visual || visual.purpose || location || (kind === 'cover' ? '外部封面' : '外部配图')).slice(0,2000)
+            studioPictures.push({id:randomUUID(),kind,slot:studioPictures.length,subject,purpose:(visual.purpose||'外部导入，待人工确认').slice(0,1500),ratio,alt:(visual.alt||'').slice(0,500),caption:(visual.overlayText||'').slice(0,500),priority:kind==='cover'?'required':'optional',prompt:visual.prompt,promptLocked:Boolean(visual.prompt.trim()),promptStale:!visual.prompt.trim(),anchor:kind==='cover'?{block:'',occurrence:0,placement:'top'}:{versionId:article.currentVersionId,block:block?.text||`未确认外部位置：${location || subject}`,occurrence:block?.occurrence||0,placement:'after'}})
           }
+          if (source.cover.prompt?.trim()) add('cover',source.cover)
+          source.inlineImages.forEach(image=>add('inline',image))
+          source.releaseImages.forEach(image=>add('release',image))
+          if (!studioPictures.length || studioPictures.length > 12) throw new Error('工作台方案需包含1至12张图片')
           const saved = this.database.atomic(() => {
             const pack = this.database.saveVisualPack({
               kind: 'manual',
@@ -1073,9 +1071,9 @@ export class ContentImportService {
               cover: visualPlan.cover,
               inlineImages: visualPlan.inlineImages,
               releaseImages: visualPlan.releaseImages,
-              rawXml: associations.visualStudio ? '<visual-studio/>' : ''
+              rawXml: '<visual-studio/>'
             })
-            if (associations.visualStudio) this.database.visualStudio.create({id:pack.id,articleId:article.id,articleVersionId:article.currentVersionId,sourceMarkdown:article.rawMarkdown,revision:1,nextSlot:studioPictures.length,title:article.rawMarkdown.match(/^#\s+(.+)$/m)?.[1] || item.title,reasoning:'外部导入方案。提示词已保留；未精确匹配的正文插图位置需要人工确认后才能应用。',pictures:studioPictures,promptsStale:studioPictures.some(p=>p.promptStale),createdAt:new Date().toISOString()})
+            this.database.visualStudio.create({id:pack.id,articleId:article.id,articleVersionId:article.currentVersionId,sourceMarkdown:article.rawMarkdown,revision:1,nextSlot:studioPictures.length,title:article.rawMarkdown.match(/^#\s+(.+)$/m)?.[1] || item.title,reasoning:'外部导入方案。提示词已保留；未精确匹配的正文插图位置需要人工确认后才能应用。',pictures:studioPictures,promptsStale:studioPictures.some(p=>p.promptStale),createdAt:new Date().toISOString()})
             return pack
           })
           this.database.recordArtifactImport({

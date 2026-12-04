@@ -1,7 +1,7 @@
 /* 创作台：左侧宽主区承载作品管理，右侧三卡片承载待办、续写与新建入口。 */
 .home-page { width: 100%; flex: 1 0 auto; }
-.home-studio-grid { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: stretch; }
-.home-studio-main, .home-studio-aside { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.home-studio-grid { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--workspace-card-gap); align-items: stretch; }
+.home-studio-main, .home-studio-aside { display: flex; flex-direction: column; gap: var(--workspace-card-gap); min-width: 0; }
 .home-studio-main > section, .home-studio-aside > section, .home-recent {
   background: var(--surface-solid); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 16px;
 }
@@ -85,14 +85,15 @@
 .home-board-list > article { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 8px 16px; border-bottom: 1px solid var(--border-subtle); min-width: 0; }
 .home-board-list > article:hover { background: var(--surface-subtle); }
 .home-board-list > article > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.home-board-list > article > div:first-child > strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .home-board-list p { margin: 5px 0 0; }
-.home-board-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.home-board-actions { display: flex; flex: 0 0 auto; max-width: 100%; gap: 4px; flex-wrap: wrap; }
 .home-board-more { position: relative; }
 .home-board-more > summary { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; list-style: none; color: var(--text-secondary); }
 .home-board-more > summary::-webkit-details-marker { display: none; }
-.home-board-more > summary:hover { background: var(--surface-muted); }
+.home-board-more > summary:hover { background: var(--surface-graphite); color: var(--text-on-dark); }
 .home-board-more > div { position: absolute; z-index: 10; top: 100%; right: 0; min-width: 100px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-solid); box-shadow: var(--shadow-2); }
 .home-board-more > div button { display: block; width: 100%; padding: 8px; border-radius: 6px; text-align: left; }
-.home-board-more > div button:hover { background: var(--surface-muted); }
+.home-board-more > div button:hover { background: var(--surface-graphite); color: var(--text-on-dark); }
 .home-start { flex: 1; }
 @media (max-width: 900px) { .home-board-list > article { align-items: flex-start; flex-direction: column; } }

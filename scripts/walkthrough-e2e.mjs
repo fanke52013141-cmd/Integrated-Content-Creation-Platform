@@ -213,8 +213,6 @@ try {
     await articleTrigger.click()
     await window.getByRole('option', { hasText: '配图回看验收' }).first().click()
   }
-  const studioEntry = window.getByRole('button', { name: '分步配图' })
-  if (await studioEntry.count()) await studioEntry.click()
   const planSelect = window.locator('.select-trigger', { hasText: '配图回看验收' }).first()
   await planSelect.waitFor({ timeout: 15_000 })
   await planSelect.click()

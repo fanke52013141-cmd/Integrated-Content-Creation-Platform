@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GenerationDomain, StreamEvent } from '../../../shared/contracts'
 
-export type StreamDomain = 'topics' | 'frameworks' | 'articles' | 'reviews' | 'visuals' | 'hotspots'
+export type StreamDomain = 'topics' | 'frameworks' | 'articles' | 'reviews' | 'hotspots'
 
 /** 流式通道名与主进程互斥域并非一一同名：热点筛选走 hotspot-filter，取消必须打到真实域 */
 const CANCEL_DOMAIN: Record<StreamDomain, GenerationDomain> = {
@@ -9,7 +9,6 @@ const CANCEL_DOMAIN: Record<StreamDomain, GenerationDomain> = {
   frameworks: 'frameworks',
   articles: 'articles',
   reviews: 'reviews',
-  visuals: 'visuals',
   hotspots: 'hotspot-filter'
 }
 
@@ -18,7 +17,6 @@ const STREAM_SUBSCRIBERS: Record<StreamDomain, (callback: (event: StreamEvent) =
   frameworks: (callback) => window.moliu.frameworks.onStream(callback),
   articles: (callback) => window.moliu.articles.onStream(callback),
   reviews: (callback) => window.moliu.reviews.onStream(callback),
-  visuals: (callback) => window.moliu.visuals.onStream(callback),
   hotspots: (callback) => window.moliu.hotspots.onStream(callback)
 }
 

@@ -1,3 +1,4 @@
+import { PageHeader } from '../components/PageHeader'
 import { NumberInput } from '../components/NumberInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -527,11 +528,9 @@ export function ProvidersPage({
 
   return (
     <div className="page providers-page">
-      <section className="page-intro">
-        <div>
-          <h1>模型配置</h1>
-        </div>
-        <div className="page-intro-actions">
+      <PageHeader
+        title="模型配置"
+        actions={<>
           <button
             className="button secondary"
             onClick={() => void (async () => {
@@ -545,8 +544,8 @@ export function ProvidersPage({
           >
             <Plus size={16} />新增配置
           </button>
-        </div>
-      </section>
+        </>}
+      />
 
       <section className="provider-layout page-workspace">
         <div className="provider-list-column">
@@ -792,6 +791,10 @@ export function ProvidersPage({
                         placeholder="128000…"
                       />
                     </label>
+                  </div>
+                  <details className="model-advanced-fields">
+                    <summary>高级模型参数</summary>
+                    <div className="model-advanced-grid">
                     <label className="field">
                       <span>推理档位</span>
                       <input
@@ -838,6 +841,7 @@ export function ProvidersPage({
                       placeholder='{"thinking":{"type":"disabled"}}'
                     />
                   </label>
+                  </details>
                 </article>
               ))}
             </div>

@@ -2,15 +2,56 @@
 :root {
   color-scheme: light;
 
+  /* Brand */
+  --primary: #294963;
+  --surface-graphite: #4a515b;
   --background: #edf2f7;
-  --surface: #ffffff;
-  --surface-solid: #ffffff;
-  --surface-subtle: #edf2f7;
-  --surface-muted: #e4ebf3;
-  --surface-strong: #dce8f2;
 
+  /* Neutral surfaces and type */
+  --surface: #ffffff;
+  --surface-solid: var(--surface);
+  --surface-subtle: var(--background);
+  --surface-hover: var(--surface-subtle);
+  --surface-selected: var(--surface-graphite);
+  --surface-accent: color-mix(in srgb, var(--primary) 8%, var(--background));
+  --surface-strong: var(--surface-accent);
+  --bg-wash: var(--background);
   --text: #172638;
-  --workspace-bottom-gap: 8px;
+  --text-primary: var(--text);
+  --text-secondary: #515259;
+  --text-tertiary: var(--text-secondary);
+  --text-soft: var(--text-secondary);
+  --text-on-dark: var(--surface-solid);
+  --muted-on-dark: var(--background);
+  --border: #ccd8e3;
+  --border-subtle: var(--border);
+  --border-strong: color-mix(in srgb, var(--primary) 30%, var(--border));
+
+  /* Controls and semantic feedback */
+  --primary-hover: var(--text);
+  --focus: color-mix(in srgb, var(--primary) 25%, transparent);
+  --btn-primary-bg: var(--primary);
+  --btn-primary-bg-hover: var(--primary-hover);
+  --btn-primary-text: var(--text-on-dark);
+  --success: #047857;
+  --warning: #b25000;
+  --danger: #c5221a;
+  --success-surface: color-mix(in srgb, var(--success) 7%, var(--surface-solid));
+  --warning-surface: color-mix(in srgb, var(--warning) 7%, var(--surface-solid));
+  --danger-surface: color-mix(in srgb, var(--danger) 7%, var(--surface-solid));
+  --danger-surface-strong: color-mix(in srgb, var(--danger) 15%, var(--surface-solid));
+  --warning-on-dark: color-mix(in srgb, var(--warning) 15%, var(--surface-solid));
+  --danger-focus: color-mix(in srgb, var(--danger) 20%, transparent);
+  --overlay: color-mix(in srgb, var(--text) 42%, transparent);
+
+  /* Shadows share the same ink as text. */
+  --shadow-1: 0 1px 2px color-mix(in srgb, var(--text) 6%, transparent);
+  --shadow-2: 0 2px 8px -2px color-mix(in srgb, var(--text) 8%, transparent);
+  --shadow-3: 0 12px 32px -8px color-mix(in srgb, var(--text) 14%, transparent);
+  --shadow-sm: var(--shadow-1);
+  --shadow-md: 0 4px 14px -3px color-mix(in srgb, var(--text) 10%, transparent);
+  --shadow-lg: var(--shadow-3);
+
   --workspace-card-gap: 12px;
   --workspace-card-inset: 16px;
   --workspace-card-radius: 10px;
@@ -24,97 +65,6 @@
   --action-max-width: 240px;
   --tab-min-width: 64px;
   --control-focus-ring: 0 0 0 2px var(--focus);
-  --text-primary: #172638;
-  --text-secondary: #515259;
-  --text-tertiary: #63636b;
-  --text-soft: #63636b;
-
-  --border: #ccd8e3;
-  --border-subtle: #ccd8e3;
-  --border-strong: #a6c1d9;
-
-  --primary: #294963;
-  --primary-hover: #172638;
-  --primary-bright: #294963;
-  --accent: var(--primary);
-  --accent-strong: var(--primary-hover);
-
-  --primary-wash: #e4ebf3;
-  --primary-weak: #dce8f2;
-  --primary-line: #a6c1d9;
-
-  --focus: rgba(41, 73, 99, 0.25);
-  --success: #047857;
-  --success-bright: #34c759;
-  --warning: #b25000;
-  --warning-bright: #ff9500;
-  --danger: #c5221a;
-  --danger-bright: #ff3b30;
-  --warm-glow: var(--warning-bright);
-
-  --btn-primary-bg: var(--primary);
-  --btn-primary-bg-hover: var(--primary-hover);
-  --btn-primary-text: #ffffff;
-
-  --brand-ink: #294963;
-  --accent-gradient: var(--primary);
-
-  --trend-up: #70a98a;
-  --trend-down: #c98585;
-
-  --bg-wash: var(--background);
-
-  --stage-1: #e8e8e8;
-  --stage-2: #dddddd;
-  --stage-3: #d0d0d0;
-  --stage-4: #c0c0c0;
-  --stage-5: #a9a9a9;
-  --stage-6: #8b8b8b;
-  --stage-7: #717171;
-  --stage-8: #575757;
-  --stage-9: #3f3f3f;
-
-  --purple-50: var(--primary-wash);
-  --purple-100: var(--primary-weak);
-  --purple-200: #d5d5d5;
-  --purple-300: #bdbdbd;
-  --purple-400: #969696;
-  --purple-500: #757575;
-  --purple-600: var(--primary);
-  --purple-700: var(--primary-hover);
-  --blue-50: var(--primary-wash);
-  --blue-600: var(--primary);
-  --apple-blue: var(--primary);
-  --apple-blue-hover: var(--primary-hover);
-  --apple-blue-light: var(--primary-wash);
-  --apple-blue-lighter: #f5f5f5;
-  --teal-50: #e9f9f4;
-  --teal-600: #0b7a5e;
-  --green-50: #ecfcef;
-  --green-100: #d6f7e0;
-  --green-600: #047857;
-  --amber-50: #fff8e8;
-  --amber-600: #b25000;
-  --red-50: #ffeaea;
-  --red-100: #ffd3cc;
-  --red-600: #c5221a;
-  --slate-50: #f5f5f5;
-  --slate-100: #e8e8e8;
-  --slate-200: #dbdbdb;
-  --slate-300: #c7c7c7;
-  --slate-400: #a5a5a5;
-  --slate-500: #626262;
-  --slate-600: #626262;
-  --slate-700: #484848;
-  --slate-800: #3a3a3a;
-  --slate-900: #1b1b1b;
-
-  --shadow-1: 0 1px 2px rgba(27, 27, 27, 0.04);
-  --shadow-2: 0 2px 8px -2px rgba(0, 0, 0, 0.08);
-  --shadow-3: 0 12px 32px -8px rgba(0, 0, 0, 0.14);
-  --shadow-sm: var(--shadow-1);
-  --shadow-md: 0 4px 14px -3px rgba(0, 0, 0, 0.09);
-  --shadow-lg: var(--shadow-3);
 
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -155,11 +105,6 @@
 @keyframes toast-in {
   from { opacity: 0; transform: translateY(10px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes shimmer {
-  from { background-position: 200% 0; }
-  to { background-position: -200% 0; }
 }
 
 @keyframes pulse-soft {

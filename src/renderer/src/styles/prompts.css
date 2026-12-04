@@ -1,7 +1,7 @@
 .prompts-page > .provider-layout.page-workspace {
   grid-template-columns: 220px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--workspace-card-gap);
   border: 0;
   background: transparent;
   overflow: hidden;
@@ -15,7 +15,7 @@
 .prompts-page .provider-list-column { padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .prompts-page .prompt-list { gap: 0; }
 .prompts-page .prompt-card { align-items: flex-start; padding: 8px; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; }
-.prompts-page .prompt-card.selected { border-radius: 6px; background: var(--primary-wash); }
+.prompts-page .prompt-card.selected { border-radius: 6px; background: var(--surface-selected); color: var(--text-on-dark); }
 .prompts-page .prompt-card,
 .prompts-page .prompt-card:is(:hover, :active, .selected) {
   transform: none;
@@ -26,7 +26,7 @@
 .prompts-page .prompt-card-copy { gap: 8px; }
 .prompts-page .prompt-card-copy strong { font-size: 14px; font-weight: 400; }
 .prompts-page .prompt-card.selected strong { font-weight: 600; }
-.prompts-page .prompt-editor { display: grid; grid-template-columns: minmax(0, 1fr) 260px; grid-template-rows: auto minmax(0, 1fr); gap: 0 16px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: hidden; }
+.prompts-page .prompt-editor { display: grid; grid-template-columns: minmax(0, 1fr) 260px; grid-template-rows: auto minmax(0, 1fr); gap: 0 var(--workspace-card-gap); padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: hidden; }
 .prompts-page .editor-heading { position: relative; grid-column: 1; grid-row: 1; display: flex; flex-wrap: wrap; gap: 16px; padding: 24px 24px 8px; margin: 0; border: 1px solid var(--border); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--surface); }
 .prompts-page .editor-heading::after { content: ''; position: absolute; bottom: 0; left: 24px; right: 24px; border-bottom: 1px solid var(--border-subtle); }
 .prompts-page .editor-heading > span:empty { display: none; }
@@ -47,7 +47,7 @@
 .prompt-inspector h4 { flex-basis: 100%; margin-bottom: 8px; font-size: 14px; }
 .prompt-inspector .version-panel { margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
 @media (max-width: 1200px) { .prompts-page .prompt-editor { grid-template-columns: minmax(0, 1fr) 220px; } }
-@media (max-width: 980px) { .prompts-page > .provider-layout.page-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); } .prompts-page .prompt-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } .prompts-page .prompt-editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 0; padding: 0; overflow-y: auto; } .prompt-main { overflow: visible; } .prompt-inspector { grid-column: 1; grid-row: 3; margin-top: 16px; overflow: visible; } }
+@media (max-width: 980px) { .prompts-page > .provider-layout.page-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); } .prompts-page .prompt-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } .prompts-page .prompt-editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 0; padding: 0; overflow-y: auto; } .prompt-main { min-height: auto; overflow: visible; } .prompt-inspector { grid-column: 1; grid-row: 3; margin-top: var(--workspace-card-gap); overflow: visible; } }
 @media (max-width: 650px) { .prompts-page .prompt-list { grid-template-columns: minmax(0, 1fr); } }
 
 .prompts-page .prompt-card-copy { display: flex; align-items: center; justify-content: space-between; width: 100%; min-width: 0; gap: 5px; }
@@ -62,3 +62,6 @@ button.prompt-version-tag:hover:not(:disabled) { color: var(--primary); text-dec
 .prompt-history-row.current { padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-strong); }
 .prompt-history-row.current:last-child { border-bottom: 1px solid var(--border); }
 .prompt-history-row time { min-width: 0; overflow-wrap: anywhere; }
+
+.prompts-page .prompt-card.selected .prompt-card-meta { color: var(--muted-on-dark); }
+.prompts-page .prompt-card.selected .prompt-version-tag { color: var(--text-on-dark); }

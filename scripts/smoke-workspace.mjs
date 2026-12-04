@@ -157,8 +157,8 @@ try {
   if (!failedTask) throw new Error(`生成失败没有记入任务台账（调用误差：${attempt.error || '无'}；台账：${JSON.stringify(attempt.tasks)}）`)
   await window.reload()
   await window.getByRole('button', { name: '生成任务' }).click()
-  const taskDialog = window.getByRole('dialog')
-  await taskDialog.getByText('生成任务').waitFor()
+  const taskDialog = window.getByRole('dialog', { name: '生成任务', exact: true })
+  await taskDialog.waitFor()
   const expectedLabel = TASK_LABEL[failedTask.status]
   await taskDialog.getByText(expectedLabel).first().waitFor()
   await capture(window, { path: resolve(artifactDir, 'task-center.png'), animations: 'disabled', timeout: 90_000 })

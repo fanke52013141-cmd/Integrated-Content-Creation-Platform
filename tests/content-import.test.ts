@@ -247,7 +247,7 @@ describe('ContentImportService commit', () => {
       const article = database.saveArticle({materialIds:[],manualOutline:'',status:'draft',rawMarkdown:'# AI 资讯\n\n可精确匹配的正文。',source:'manual'})
       const service = new ContentImportService(database)
       const preview = await service.preview({kind:'visual-plan',format:'json',content:JSON.stringify({cover:{visual:'封面',prompt:'cover prompt',overlayText:''},inlineImages:[{location:'可精确匹配的正文。',purpose:'正文说明',ratio:'16:9',prompt:'inline prompt',alt:'说明图'},{location:'第二段',purpose:'待定位',ratio:'4:3',prompt:'another prompt',alt:''}],releaseImages:[]})})
-      const result = await service.commit({token:preview.token,associations:{articleId:article.id,visualStudio:true}})
+      const result = await service.commit({token:preview.token,associations:{articleId:article.id}})
       expect(result.failed).toEqual([])
       const plan = database.visualStudio.plans(article.id)[0]
       expect(plan.id).toBe(result.created[0].id)

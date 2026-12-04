@@ -3,6 +3,7 @@ import { LoaderCircle, Plus, X } from 'lucide-react'
 import type { Topic, TopicSchemaField } from '../../../shared/contracts'
 import { errorMessage } from '../lib'
 import { ModalBase } from './ModalBase'
+import { orderTopicDialogFields } from '../topic-dialog-fields'
 import type { ToastState } from './Toast'
 
 const FALLBACK_FIELDS = ['选题主题', '核心观点', '读者价值']
@@ -18,7 +19,7 @@ interface ManualTopicDialogProps {
 
 /** 不依赖模型的手动选题：按当前字段模板生成空白表单。 */
 export function ManualTopicDialog({ open, schema, accountId, onClose, onSaved, showToast }: ManualTopicDialogProps): React.JSX.Element {
-  const names = schema.length ? [...schema].sort((a, b) => a.sortOrder - b.sortOrder).map((field) => field.name) : FALLBACK_FIELDS
+  const names = orderTopicDialogFields(schema.length ? [...schema].sort((a, b) => a.sortOrder - b.sortOrder).map((field) => field.name) : FALLBACK_FIELDS)
   const [values, setValues] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

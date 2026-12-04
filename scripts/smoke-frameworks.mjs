@@ -146,7 +146,7 @@ try {
   await manualDialog.waitFor({ state: 'hidden' })
   const manualEditor = window.getByRole('dialog', { name: '打磨内容框架' })
   await manualEditor.waitFor()
-  await manualEditor.getByRole('button', { name: '关闭' }).click()
+  await manualEditor.getByRole('button', { name: '关闭', exact: true }).click()
   await manualEditor.waitFor({ state: 'hidden' })
   await window.getByText('手动框架验收').first().waitFor()
   const advanced = window.locator('.framework-advanced')

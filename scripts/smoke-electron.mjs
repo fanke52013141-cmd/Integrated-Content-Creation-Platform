@@ -79,7 +79,7 @@ try {
   }
   await window.getByRole('button', { name: '手动填写字段' }).click()
   await window.getByRole('button', { name: '保存为草稿' }).click()
-  await window.getByRole('heading', { name: '心流验收号' }).waitFor()
+  await window.getByRole('heading', { name: '心流验收号', level: 1, exact: true }).waitFor()
   await window.getByRole('button', { name: '保存并锁定' }).click()
   await window.waitForFunction(async () => (await window.moliu.accounts.list()).some(account => account.name === '心流验收号' && account.status === 'locked'))
   await capture(window, { path: resolve(artifactDir, 'account-locked.png') })

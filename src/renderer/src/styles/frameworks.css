@@ -1,4 +1,4 @@
-.framework-studio-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 24px; align-items: start; }
+.framework-studio-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: var(--workspace-card-gap); align-items: start; }
 .framework-page-actions { position: relative; }
 .framework-page-actions > summary { min-inline-size: 36px; padding-inline: 8px; cursor: pointer; list-style: none; }
 .framework-page-actions > summary::-webkit-details-marker { display: none; }
@@ -34,23 +34,30 @@
 .framework-cards > div[style] { grid-column: 1 / -1; }
 .framework-cards .framework-card { min-width: 0; min-height: 0; padding: 16px; border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; gap: 8px; }
 .framework-cards .framework-card::before { content: none; }
-.framework-card-title h3 { font-size: 16px; line-height: 1.5; }
+.framework-card-badges > .badge { border: 1px solid var(--border); border-radius: 4px; padding: 2px 8px; }
+.framework-card-badges > .badge.neutral { background: var(--surface-strong); }
+.framework-card-badges > .badge.neutral > svg { display: none; }
+.framework-card header .icon-button { width: 28px; height: 28px; min-width: 28px; }
+.framework-card-title h3 { margin-top: 0; font-size: 16px; line-height: 1.5; }
 .framework-card-title { margin-top: 0; }
 .framework-card-title > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.framework-section-preview { margin-top: 0; padding-top: 6px; border-top: 1px solid var(--border-subtle); }
-.framework-section-preview p { font-size: 13px; line-height: 1.7; }
+.framework-section-preview { gap: 4px; margin-top: 0; padding-top: 6px; border-top: 1px solid var(--border-subtle); }
+.framework-section-preview p { font-size: 13px; line-height: 1.55; }
 .framework-card footer { flex-wrap: wrap; font-size: 12px; }
 .framework-card footer .framework-next-step { margin-left: auto; min-inline-size: 0; max-inline-size: none; padding-inline: 8px; white-space: nowrap; }
 .framework-card footer span + span::before { content: '·'; }
+.framework-card footer > span:last-child { margin-left: auto; }
+.framework-card footer > span:last-child::before { content: none; }
 .framework-template-dialog, .framework-editor-dialog { width: min(640px, calc(100vw - 48px)); max-height: calc(100vh - 64px); padding: 28px; border-radius: 12px; }
 .framework-template-dialog > header, .framework-editor-dialog > header { align-items: flex-start; padding-bottom: 20px; border-bottom: 1px solid var(--border); }
 .framework-template-dialog h2, .framework-editor-dialog h2 { font-size: 22px; margin-top: 0; }
 .framework-template-dialog > .field, .framework-editor-dialog > .field { margin-bottom: 20px; }
 .framework-system-template-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .framework-template-sections { gap: 8px; margin: 0; }
-.framework-template-dialog .modal-scroll-body > .button { align-self: flex-start; margin-left: 25px; }
-.framework-template-sections > div { grid-template-columns: 24px minmax(0, 1fr) repeat(3, 32px); }
-.framework-template-sections input { min-width: 0; min-height: 36px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.framework-template-dialog .modal-scroll-body > .button { align-self: flex-start; margin-left: 0; }
+.framework-template-dialog:has(.framework-system-template-row) .modal-scroll-body { gap: 10px; }
+.framework-template-sections > div { grid-template-columns: 20px minmax(0, 1fr) repeat(3, 32px); }
+.framework-template-sections input { box-sizing: border-box; min-width: 0; height: 36px; min-height: 36px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
 .framework-template-dialog footer, .framework-editor-dialog footer { flex-wrap: wrap; position: sticky; bottom: -28px; margin: 24px -28px -28px; padding: 20px 28px; background: var(--surface); }
 .framework-template-dialog footer label { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; cursor: pointer; }
 .framework-template-dialog footer label input[type="checkbox"] { width: 16px; height: 16px; min-width: 16px; min-height: 16px; }
@@ -67,3 +74,7 @@
   .framework-template-dialog, .framework-editor-dialog { width: calc(100vw - 24px); padding: 20px; }
   .framework-template-dialog footer, .framework-editor-dialog footer { bottom: -20px; margin: 20px -20px -20px; padding: 16px 20px; }
 }
+
+/* 与参考的生成设置垂直节奏对齐，同时保留素材和高级选项。 */
+.framework-composer .framework-compose-grid { gap: 12px; margin-top: 4px; }
+.framework-composer .framework-topic-field { margin-top: 12px; }

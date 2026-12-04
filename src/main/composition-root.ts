@@ -26,7 +26,6 @@ import { TitleDigestService } from './services/title-digest-service.js'
 import { TopicGenerator } from './services/topic-generator.js'
 import { UrlMaterialService } from './services/url-material-service.js'
 import { VisualAssetService } from './services/visual-asset-service.js'
-import { VisualPackGenerator } from './services/visual-pack-generator.js'
 import { VisualStudioQueue } from './services/visual-studio-queue.js'
 import { VisualStudioService } from './services/visual-studio-service.js'
 import { WechatPublishService } from './services/wechat-publish-service.js'
@@ -55,7 +54,6 @@ export interface AppServices {
   frameworkGenerator: FrameworkGenerator
   articleGenerator: ArticleGenerator
   reviewService: ReviewService
-  visualPackGenerator: VisualPackGenerator
   visualAssets: VisualAssetService
   fileMaterials: FileMaterialService
   workspace: WorkspaceService
@@ -122,7 +120,6 @@ export function createAppContainer(options: AppContainerOptions): AppContainer {
       frameworkGenerator: new FrameworkGenerator(database, gateway, prompts, materialSearchService),
       articleGenerator,
       reviewService: new ReviewService(database, gateway, articleGenerator),
-      visualPackGenerator: new VisualPackGenerator(database, gateway, prompts),
       visualAssets,
       fileMaterials: new FileMaterialService(database),
       workspace: new WorkspaceService(database, dataPath),

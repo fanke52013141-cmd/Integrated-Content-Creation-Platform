@@ -1,7 +1,7 @@
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { ImportVisualAssetInput, GenerateVisualAssetInput, EditVisualAssetInput, VisualAsset, VisualAssetKind } from '../../shared/contracts.js'
+import type { GenerateVisualAssetInput, EditVisualAssetInput, VisualAsset, VisualAssetKind } from '../../shared/contracts.js'
 import type { AppDatabase } from '../database.js'
 import type { ModelGateway } from '../gateway/model-gateway.js'
 import { pixelSizeForRatio } from '../gateway/image-sizing.js'
@@ -339,19 +339,6 @@ export class VisualAssetService {
     return restored
   }
 
-  async importFromFile(input: ImportVisualAssetInput): Promise<VisualAsset> {
-    const ext = ['.png', '.jpg', '.jpeg', '.webp', '.gif'].find((value) => input.filePath.toLowerCase().endsWith(value))
-    if (!ext) throw new Error('仅支持导入 PNG / JPG / WebP 图片')
-    const bytes = await readFile(input.filePath)
-    return this.importFromBytes({
-      packId: input.packId,
-      kind: input.kind,
-      slot: input.slot,
-      prompt: input.prompt,
-      fileName: basename(input.filePath)
-    }, bytes)
-  }
-
   /** 渲染层直接上传文件内容（沙箱下拿不到本地路径） */
   async importFromData(input: { packId: string; kind: VisualAssetKind; slot?: number; prompt: string; fileName: string; data: ArrayBuffer }): Promise<VisualAsset> {
     return this.importFromBytes({
@@ -394,20 +381,6 @@ export class VisualAssetService {
       await unlink(join(this.imagesDir, asset.fileName))
     } catch {
       // 文件可能已被手动清理，忽略
-    }
-  }
-
-  /** 删除整个视觉包时清理其下所有图片文件 */
-  async removePackAssets(packId: string): Promise<void> {
-    if (this.database.visualStudio.jobs(packId).some(j=>['queued','running','recovering'].includes(j.status))) throw new Error('方案还有生成任务，请先暂停任务再删除')
-    const assets = this.database.listVisualAssets(packId)
-    if (assets.some(asset => this.database.workflow.isAssetReferenced(asset.fileName))) throw new Error('配图方案中的图片仍被文章引用，不能删除')
-    for (const asset of assets) {
-      try {
-        await unlink(join(this.imagesDir, asset.fileName))
-      } catch {
-        // ignore
-      }
     }
   }
 

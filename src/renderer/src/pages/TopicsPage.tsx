@@ -1,4 +1,5 @@
 import { SourcePlatformIcon } from '../components/SourcePlatformIcon'
+import { orderTopicDialogFields } from '../topic-dialog-fields'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookmarkCheck,
@@ -294,10 +295,8 @@ export function TopicsPage({
   return (
     <div className="page topics-page">
       <PageHeader
-        route="topics"
-        onNavigate={onNavigate}
         title="选题生成"
-        actions={<div className="page-intro-actions">
+        secondaryActions={<>
           <button className="button secondary" onClick={() => onNavigate('hotspots')}>从热点找选题</button>
           <button className="button secondary" onClick={() => setManualOpen(true)}>手动新建</button>
           <details className="topic-page-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
@@ -317,17 +316,19 @@ export function TopicsPage({
               {`生成 ${plannedOutputs} 条选题`}
             </button>
           )}
-        </div>}
+        </>}
+        tabs={
+          <div className="topic-tabs workspace-tabs" role="group" aria-label="选题视图">
+            <button aria-pressed={view === 'drafts'} onClick={() => setView('drafts')}>
+              选题草稿 <small>{topics.filter((topic) => !topic.isInLibrary).length}</small>
+            </button>
+            <button aria-pressed={view === 'library'} onClick={() => setView('library')}>
+              我的选题库 <small>{topics.filter((topic) => topic.isInLibrary).length}</small>
+            </button>
+          </div>
+        }
       />
 
-      <div className="topic-tabs workspace-tabs" aria-label="选题视图">
-        <button className={view === 'drafts' ? 'active' : ''} onClick={() => setView('drafts')}>
-          选题草稿 <small>{topics.filter((topic) => !topic.isInLibrary).length}</small>
-        </button>
-        <button className={view === 'library' ? 'active' : ''} onClick={() => setView('library')}>
-          我的选题库 <small>{topics.filter((topic) => topic.isInLibrary).length}</small>
-        </button>
-      </div>
       <div className="topic-studio page-workspace page-workspace-scroll">
       <section className="topic-composer">
         <div className="topic-composer-head">
@@ -592,14 +593,14 @@ function TopicCard({
     <article className="topic-card">
       <header>
         <div className="topic-card-badges">
-          <span className={`badge ${topic.status === 'locked' ? 'success' : 'neutral'}`}>
+          <span className={`badge topic-status ${topic.status === 'locked' ? 'success' : 'neutral'}`}>
             {topic.status === 'locked' ? <Lock size={16} /> : <LockOpen size={16} />}
             {topic.status === 'locked' ? '已锁定' : '草稿'}
           </span>
           {topic.isInLibrary && <span className="badge primary"><BookmarkCheck size={16} />已入库</span>}
           {topic.assessment && (
             <span
-              className="badge neutral"
+              className="badge neutral topic-assessment"
               title={topic.assessment.reason || '选题三维评估：吸引力 / 差异化 / 可行性'}
             >
               评估 {topic.assessment.appeal}/{topic.assessment.differentiation}/{topic.assessment.feasibility}
@@ -636,10 +637,10 @@ function TopicCard({
           {expanded ? '收起字段' : `展开其余 ${detailFields.length - 4}\u00A0个字段`}
         </button>
       )}
-      <footer>
+      <footer title={`关键词：${topic.seedKeyword}${!topic.importSource ? ` · ${topic.providerId ? `${topic.model || 'AI'} 生成` : '手动创建'}` : ''}`}>
         <SourceBadge source={topic.importSource} />
-        {!topic.importSource && <span>{topic.providerId ? `${topic.model || 'AI'} 生成` : '手动创建'}</span>}
-        <span>关键词：{topic.seedKeyword}</span>
+        {!topic.importSource && <span className="topic-card-meta-detail">{topic.providerId ? `${topic.model || 'AI'} 生成` : '手动创建'}</span>}
+        <span className="topic-card-meta-detail">关键词：{topic.seedKeyword}</span>
         <span><Link2 size={16} />{topic.relatedHotIds.length} 条热点引用</span>
         <span>{formatDate(topic.updatedAt)}</span>
         {topic.status === 'locked' ? <button className="button secondary compact topic-next-step" onClick={() => onNavigate('frameworks', { topicId: topic.id })}>生成框架 →</button> : <button className="button secondary compact topic-next-step" aria-label="锁定并生成框架" title="锁定选题后生成框架" onClick={() => { void (async () => { if (await onToggleLocked()) onNavigate('frameworks', { topicId: topic.id }) })() }}>生成框架 →</button>}
@@ -681,6 +682,7 @@ function SchemaDialog({
     showToast({ type: 'success', message: '已恢复默认字段，请保存后生效' })
   }
   return (
+    <>
     <ModalBase open onClose={onClose} titleId="topic-schema-title" bare scrollBody className="topic-schema-dialog">
         <header><div><h2 id="topic-schema-title">配置选题字段</h2></div><button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button></header>
         <div className="topic-schema-list">
@@ -712,8 +714,9 @@ function SchemaDialog({
             }}
           >{saving ? '保存中…' : '保存字段'}</button>
         </footer>
-      {ConfirmPortal}
     </ModalBase>
+    {ConfirmPortal}
+    </>
   )
 }
 
@@ -756,8 +759,8 @@ function TopicEditor({
     <ModalBase open onClose={onClose} titleId="topic-editor-title" bare scrollBody className="topic-editor-dialog">
         <header><div><h2 id="topic-editor-title">打磨选题草稿</h2></div><button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button></header>
         <div className="topic-editor-fields">
-          {Object.entries(fields).map(([name, value]) => (
-            <label className={`field ${name === '目标读者' || name === '情绪基调' ? 'topic-editor-half' : ''}`} key={name}><span>{name}</span><textarea name="topicField" autoComplete="off" rows={2} value={value} onChange={(event) => setFields((current) => ({ ...current, [name]: event.target.value }))} /></label>
+          {orderTopicDialogFields(Object.keys(fields)).map((name) => (
+            <label className={`field ${name === '目标读者' || name === '情绪基调' ? 'topic-editor-half' : ''}`} key={name}><span>{name}</span><textarea name="topicField" autoComplete="off" rows={2} value={fields[name]} onChange={(event) => setFields((current) => ({ ...current, [name]: event.target.value }))} /></label>
           ))}
         </div>
         <footer><span><Zap size={16} aria-hidden="true" />关联 {topic.relatedHotIds.length} 条热点快照</span><button className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={saving} onClick={() => void save()}>{saving ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />}保存新版本</button></footer>

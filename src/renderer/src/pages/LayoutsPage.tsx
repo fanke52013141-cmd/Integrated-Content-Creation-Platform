@@ -387,8 +387,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
 
   return <div className="page layouts-page">
     <PageHeader
-      route="layouts"
-      onNavigate={onNavigate}
       title="文章排版"
       actions={articleId ? <><button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入 HTML</button>{(selected?.platform === 'wechat' || (articleLayouts.length > 0 && platform === 'wechat')) && <button className="button primary" onClick={() => onNavigate('publishing', { articleId })}>去发布 <ArrowRight size={16} /></button>}</> : undefined}
     />
@@ -409,12 +407,42 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
         <h2 className="workspace-panel-title">排版设置</h2>
         <section className="layout-composer">
           <label className="field"><span>选择文章</span>
-            <ArticlePicker compact value={articleId} onChange={selectArticle} />
+            <ArticlePicker searchBelow value={articleId} onChange={selectArticle} />
           </label>
           <div className="field"><span className="field-label">发布平台</span>
             <Select ariaLabel="平台" value={platform} onChange={(value) => { setShowingSamplePreview(false); setPlatform(value as LayoutPlatform) }} options={(Object.keys(platformNames) as LayoutPlatform[]).map((key) => ({ value: key, label: platformNames[key], hint: platformHints[key] }))} />
             {platform !== 'wechat' && <small className="micro-copy">{platform === 'xiaohongshu' ? '小红书不走公众号推送，生成后可直接「复制纯文本」或「导出长图 PNG」。' : '通用网页不走公众号推送，生成后可直接「导出单文件 HTML」。'}</small>}
           </div>
+          <label className="field"><span>当前主题<em>{platform === 'xiaohongshu' ? '（纯文本不适用）' : ''}</em></span>
+            <Select
+              value={themeId}
+              onChange={setThemeId}
+              ariaLabel="排版主题"
+              disabled={platform === 'xiaohongshu'}
+              options={orderedThemes.map((theme) => ({
+                value: theme.id,
+                label: isRecentlyUsedTheme(recentThemeIds, theme.id) ? `${theme.name} · 最近使用` : theme.name,
+                // 提示里带上适合的文章类型与视觉性格，省得"选了个色块但不知道合不合适"
+                hint: `${theme.personality}（适合${theme.suitedFor.map((g) => genreLabels[g] ?? g).join('、')}）`
+              }))}
+            />
+          </label>
+          <button
+              className="button primary"
+              disabled={busy || !articleId || needsSavedVersion || accountLayoutLoading}
+              onClick={() => void create()}
+              title={!articleId ? '请先选择要排版的文章' : undefined}
+            >
+              <FileText size={16} />{busy ? '正在排版…' : '生成排版稿'}
+          </button>
+        </section>
+
+        {platform !== 'xiaohongshu' && (
+          <ThemeGallery themes={orderedThemes} value={themeId} onChange={setThemeId} disabled={accountLayoutLoading} />
+        )}
+
+        <details className="layout-advanced-options">
+          <summary>高级排版设置</summary>
           <div className="field"><span className="field-label">文章类型</span>
             <Select
               value={genre}
@@ -440,20 +468,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               ) : null
             })()}
           </div>
-          <label className="field"><span>当前主题<em>{platform === 'xiaohongshu' ? '（纯文本不适用）' : ''}</em></span>
-            <Select
-              value={themeId}
-              onChange={setThemeId}
-              ariaLabel="排版主题"
-              disabled={platform === 'xiaohongshu'}
-              options={orderedThemes.map((theme) => ({
-                value: theme.id,
-                label: isRecentlyUsedTheme(recentThemeIds, theme.id) ? `${theme.name} · 最近使用` : theme.name,
-                // 提示里带上适合的文章类型与视觉性格，省得"选了个色块但不知道合不合适"
-                hint: `${theme.personality}（适合${theme.suitedFor.map((g) => genreLabels[g] ?? g).join('、')}）`
-              }))}
-            />
-          </label>
           {platform !== 'xiaohongshu' && (
             <details className="layout-plan-editor">
               <summary>AI 排版方案<span>配图落位 · 导读互动语 · 模板推荐</span></summary>
@@ -539,14 +553,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               )}
             </details>
           )}
-          <button
-              className="button primary"
-              disabled={busy || !articleId || needsSavedVersion || accountLayoutLoading}
-              onClick={() => void create()}
-              title={!articleId ? '请先选择要排版的文章' : undefined}
-            >
-              <FileText size={16} />{busy ? '正在排版…' : '生成排版稿'}
-          </button>
           {platform !== 'xiaohongshu' && (
             <details className="layout-style-editor">
               <summary>固定版式设计<span>正文、标题、引用、图片、品牌首尾组件</span></summary>
@@ -580,11 +586,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               </div>
             </details>
           )}
-        </section>
-
-        {platform !== 'xiaohongshu' && (
-          <ThemeGallery themes={orderedThemes} value={themeId} onChange={setThemeId} disabled={accountLayoutLoading} />
-        )}
+        </details>
 
         </div>
 

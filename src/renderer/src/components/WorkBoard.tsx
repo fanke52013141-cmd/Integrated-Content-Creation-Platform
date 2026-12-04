@@ -34,7 +34,7 @@ export function WorkBoard({ accounts, onNavigate }: { accounts: AccountProfileSu
     </header>
     {loading ? <p className="micro-copy">正在读取作品…</p> : error ? <p className="inline-alert" role="alert">作品读取失败：{error} <button className="text-button" onClick={() => setRetry(value => value + 1)}>重试</button></p> : items.length ? <div className="home-board-list">{items.map(item => <article key={item.id}>
       <div>
-        <strong>{item.title}</strong>
+        <strong title={item.title}>{item.title}</strong>
         <p className="micro-copy">{accounts.find(account => account.id === item.accountId)?.name ?? '未绑定账号'} · 更新于 {formatDate(item.updatedAt)}</p>
       </div>
       <div className="home-board-actions"><button className="button secondary compact" onClick={() => onNavigate('articles', { articleId: item.id })}>继续写作</button><details className="home-board-more"><summary aria-label={`${item.title}的更多操作`}><MoreHorizontal size={18} aria-hidden="true" /></summary><div><button onClick={() => onNavigate('reviews', { articleId: item.id })}>评审</button><button onClick={() => onNavigate('layouts', { articleId: item.id })}>排版</button></div></details></div>

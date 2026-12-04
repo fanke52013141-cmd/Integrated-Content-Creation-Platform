@@ -10,9 +10,7 @@ import { renderLayoutMarkdown } from './services/article-layout-service.js'
 import { checkLayoutRendering } from './services/layout-render-check.js'
 import { validateWechatLayout } from './services/layout-validator.js'
 import {
-  beginGenerationChild,
   cancelAllGenerations,
-  endGenerationChild,
   type GenerationDomain
 } from './services/generation-registry.js'
 import type { AppContainer } from './composition-root.js'
@@ -216,7 +214,6 @@ export function registerIpc(container: AppContainer): void {
     frameworkGenerator,
     articleGenerator,
     reviewService,
-    visualPackGenerator,
     articleLayoutService,
     layoutPlanService,
     wechatPublishService,
@@ -1033,14 +1030,8 @@ export function registerIpc(container: AppContainer): void {
   handle('reviews:problems:add',(_e,raw:AddManualReviewProblemInput)=>{const x=z.object({taskId:z.string().uuid(),position:z.string().min(1),severity:z.enum(['high','medium','low']),issue:z.string().min(1),suggestion:z.string().min(1)}).parse(raw);const task=database.getReviewTask(x.taskId);const created=database.addReviewOpinion({taskId:x.taskId,dimensions:[],overallSuggestion:'',rawXml:'',extractionMatched:true,problems:[{...x,adopted:true,isManual:true}] });if(task&&task.status==='running'&&!task.roleIds.length)database.finishReviewTask(task.id,'completed',[]);return created.problems[0]})
   handle('reviews:apply',(event,taskId:string,providerId:string,model:string,force?:boolean)=>runGeneration(event,'reviews',(signal)=>reviewService.apply(requireId(taskId),requireId(providerId),model,{force:Boolean(force)},(streamEvent)=>sendToStream(event,'reviews:stream',streamEvent),signal)))
   handle('visuals:list',(_e,articleId?:string)=>database.listVisualPacks(articleId?requireId(articleId):undefined))
-  handle('visuals:generate',(event,raw:unknown)=>{const input=z.object({articleId:z.string().uuid(),providerId:providerIdSchema,model:z.string().trim().min(1).max(160),inlineCount:z.number().int().min(1).max(6)}).parse(raw);return runGeneration(event,'visuals',(signal)=>visualPackGenerator.generate(input,(streamEvent)=>sendToStream(event,'visuals:stream',streamEvent),signal))})
-  handle('visuals:remove',async(_e,id:string)=>{const packId=requireId(id);await visualAssets.removePackAssets(packId);database.removeVisualPack(packId)})
   handle('visuals:list-assets',(_e,packId:string)=>database.listVisualAssets(requireId(packId)))
-  handle('visuals:generate-image',(event,raw:unknown)=>{const input=z.object({packId:z.string().uuid(),kind:z.enum(['cover','inline','release']),slot:z.number().int().min(0).max(30).optional(),prompt:z.string().trim().min(1).max(8_000),providerId:providerIdSchema,model:z.string().trim().min(1).max(160),ratio:z.string().trim().regex(/^\d{1,2}:\d{1,2}$/).optional(),size:z.string().trim().max(40).optional(),quality:z.enum(['auto','low','medium','high','xhigh','max']).optional(),resolution:z.enum(['1k','2k','4k']).optional(),background:z.enum(['transparent']).optional()}).parse(raw);void event;const controller=beginGenerationChild('visuals');return visualAssets.generate(input,controller.signal).finally(()=>endGenerationChild('visuals',controller))})
-  handle('visuals:edit-image',(event,raw:unknown)=>{const input=z.object({packId:z.string().uuid(),kind:z.enum(['cover','inline','release']),slot:z.number().int().min(0).max(30).optional(),prompt:z.string().trim().min(1).max(4_000),providerId:providerIdSchema,model:z.string().trim().min(1).max(160),imageUrl:z.string().trim().regex(/^https?:\/\/\S+$/i,'参考图必须是 http(s) 图片地址').optional(),assetId:z.string().uuid().optional(),ratio:z.string().trim().regex(/^\d{1,2}:\d{1,2}$/).optional(),quality:z.enum(['auto','low','medium','high','xhigh','max']).optional(),background:z.enum(['transparent']).optional()}).superRefine((input,context)=>{if(!input.imageUrl&&!input.assetId)context.addIssue({code:'custom',message:'请提供参考图地址或选择本地图片',path:['imageUrl']})}).parse(raw);void event;const controller=beginGenerationChild('visuals');return visualAssets.edit(input,controller.signal).finally(()=>endGenerationChild('visuals',controller))})
-  handle('visuals:import-image',(_e,raw:unknown)=>{const input=z.object({packId:z.string().uuid(),kind:z.enum(['cover','inline','release']),slot:z.number().int().min(0).max(30).optional(),prompt:z.string().trim().max(8_000),filePath:z.string().trim().min(1).max(1_000)}).parse(raw);return visualAssets.importFromFile(input)})
   handle('visuals:import-image-data',(_e,raw:unknown)=>{const input=z.object({packId:z.string().uuid(),kind:z.enum(['cover','inline','release']),slot:z.number().int().min(0).max(30).optional(),prompt:z.string().trim().max(8_000),fileName:z.string().trim().min(1).max(300),data:z.instanceof(ArrayBuffer)}).parse(raw);return visualAssets.importFromData(input)})
-  handle('visuals:remove-asset',(_e,id:string)=>visualAssets.removeAsset(requireId(id)))
   handle('layouts:list',(_e,articleId?:string)=>database.listArticleLayouts(articleId?requireId(articleId):undefined))
   handle('layouts:themes',()=>listLayoutThemes())
   handle('layouts:genres',()=>listArticleGenres())

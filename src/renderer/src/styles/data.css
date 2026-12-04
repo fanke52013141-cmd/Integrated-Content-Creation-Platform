@@ -1,7 +1,7 @@
 .data-page .data-workspace {
   display: grid;
   grid-template-columns: 340px minmax(0, 1fr);
-  gap: 24px;
+  gap: var(--workspace-card-gap);
   align-items: stretch;
 }
 
@@ -42,11 +42,12 @@
 .data-backup-row small { display: block; margin-top: 2px; color: var(--text-secondary); font-size: 12px; }
 
 .data-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 148px; margin-top: 16px; padding: 24px; border: 1px dashed var(--border); border-radius: 8px; text-align: center; color: var(--text-secondary); }
-.data-empty h3 { color: var(--text); font-size: 15px; }
+.data-empty h3 { color: var(--text); font-size: 14px; }
+.data-empty p { font-size: 12px; line-height: 1.6; }
 
-.data-sidebar h3 { display: flex; align-items: center; gap: 8px; font-size: 17px; }
+.data-sidebar h3 { display: flex; align-items: center; gap: 8px; font-size: 16px; }
 .data-storage code { display: block; overflow-wrap: anywhere; padding: 8px; margin-top: 8px; background: var(--surface-strong); border: 1px solid var(--border); border-radius: 6px; font-size: 12px; line-height: 1.4; }
-.data-transfer .button { width: 100%; max-inline-size: none; justify-content: center; margin-top: 8px; }
+.data-transfer .button { width: 100%; max-inline-size: none; justify-content: center; margin-top: 8px; font-weight: 650; }
 .data-transfer small { display: block; margin: 4px 0 12px; color: var(--text-secondary); font-size: 12px; }
 .data-note { margin: 0; padding: 0 4px; color: var(--text-secondary); font-size: 12px; line-height: 1.8; }
 

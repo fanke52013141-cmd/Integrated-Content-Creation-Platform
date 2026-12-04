@@ -70,6 +70,7 @@ export function ModalBase({
     const dialog = dialogRef.current
     if (!open || !dialog) return
     const previousActive = document.activeElement
+    const openedFromKeyboard = previousActive?.matches(':focus-visible')
     if (!modalStack.length) {
       const root = document.getElementById('root')
       const wasInert = root?.inert ?? false
@@ -83,6 +84,12 @@ export function ModalBase({
     }
     modalStack.push(dialog)
     syncModalStack()
+    let initialField: HTMLElement | undefined
+    const clearInitialField = (): void => {
+      initialField?.removeAttribute('data-modal-initial-focus')
+      initialField?.removeEventListener('blur', clearInitialField)
+      initialField = undefined
+    }
     const frame = requestAnimationFrame(() => {
       if (modalStack.at(-1) !== dialog) return
       const candidates = focusableElements(dialog)
@@ -90,11 +97,17 @@ export function ModalBase({
         candidates.find(element => element.matches('input, textarea, select, [contenteditable="true"]')) ??
         candidates.find(element => element.matches('button:not(.icon-button)')) ??
         dialog
-      preferred.focus()
+      if (!openedFromKeyboard && preferred.matches('textarea, input:not([type="checkbox"], [type="radio"])')) {
+        initialField = preferred
+        initialField.setAttribute('data-modal-initial-focus', '')
+        initialField.addEventListener('blur', clearInitialField)
+      }
+      preferred.focus({ preventScroll: true })
     })
 
     const handleKeydown = (event: KeyboardEvent): void => {
       if (modalStack.at(-1) !== dialog || event.isComposing) return
+      clearInitialField()
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopImmediatePropagation()
@@ -121,9 +134,12 @@ export function ModalBase({
       }
     }
 
+    dialog.addEventListener('pointerdown', clearInitialField, true)
     document.addEventListener('keydown', handleKeydown)
     return () => {
       cancelAnimationFrame(frame)
+      clearInitialField()
+      dialog.removeEventListener('pointerdown', clearInitialField, true)
       document.removeEventListener('keydown', handleKeydown)
       const index = modalStack.indexOf(dialog)
       if (index !== -1) modalStack.splice(index, 1)
@@ -166,7 +182,7 @@ export function ModalBase({
         tabIndex={-1}
         onMouseDown={(event) => event.stopPropagation()}
       >
-        {framed ? <>{isValidElement(first) && first.type === 'header' ? first : <header>{first}</header>}<div className="modal-scroll-body">{parts.slice(1, -1)}</div>{isValidElement(last) && last.type === 'footer' ? last : <footer>{last}</footer>}</> : children}
+        {framed ? <>{isValidElement(first) && first.type === 'header' ? first : <header>{first}</header>}<div className="modal-toast-slot" role="region" aria-label="通知" tabIndex={0} /><div className="modal-scroll-body">{parts.slice(1, -1)}</div>{isValidElement(last) && last.type === 'footer' ? last : <footer>{last}</footer>}</> : <><div className="modal-toast-slot" role="region" aria-label="通知" tabIndex={0} />{children}</>}
       </section>
     </div>,
     document.body

@@ -1,8 +1,51 @@
 /* Page-level work areas fill the available height. Record tiles keep their natural size. */
 .content > .page { min-height: 100%; flex-shrink: 0; }
 .content > .page:has(> .page-workspace) { flex: 1 0 0; }
+/* Fixed within the main scroll pane, shared by every top-level route. */
+.content > .page { gap: var(--workspace-card-gap); }
+.content > .page > .page-intro {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  flex: 0 0 auto;
+  gap: 6px 16px;
+  min-height: 56px;
+  margin-inline: calc(-1 * var(--page-inline-inset));
+  padding: 7px var(--page-inline-inset);
+  background: var(--bg-wash);
+}
+.content > .page > .page-intro > div:first-child { flex: 1 1 auto; }
+.content > .page > .page-intro h1 { font-size: 21px; font-weight: 650; }
+/* Keep the page title and secondary views in one compact white header. */
+.content > .home-page > .page-intro,
+.content > .page > .page-intro-with-tabs { background: var(--surface-solid); }
+.content > .home-page > .page-intro h1 { color: var(--text); font-size: 24px; font-weight: 400; }
+.content > .page > .page-intro-with-tabs { padding-bottom: 0; }
+.page-intro-views {
+  display: flex;
+  flex: 0 0 100%;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.page-intro .page-intro-views > .workspace-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  min-height: 36px;
+  margin: 0;
+  padding: 0;
+  border-bottom: 0;
+}
+.page-intro-secondary-actions {
+  margin-inline-start: auto;
+  padding-bottom: 6px;
+}
+.content { scroll-padding-top: 64px; }
+
 .page:has(> .page-workspace) > :not(.page-workspace) { flex-shrink: 0; }
-.page > .page-workspace { flex: 1 1 0; min-height: 200px; min-width: 0; align-items: stretch; overflow-y: auto; align-content: stretch; overscroll-behavior-y: contain; }
+.page > .page-workspace { gap: var(--workspace-card-gap); flex: 1 1 0; min-height: 200px; min-width: 0; align-items: stretch; overflow-y: auto; align-content: stretch; overscroll-behavior-y: contain; }
 .page > :is(.visual-studio-workflow, .account-card-grid) { align-content: start; }
 .articles-page > .article-workbench {
   grid-template-rows: minmax(0, 1fr);
@@ -19,7 +62,7 @@
   flex: 1 1 0;
   grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  gap: 24px;
+  gap: var(--workspace-card-gap);
   overflow: hidden;
 }
 .layout-page-workspace > .layout-setup {
@@ -53,7 +96,7 @@
 .layouts-page .layout-versions { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 6px; min-height: 0; overflow-x: auto; padding: 8px 16px; border-right: 0; border-bottom: 1px solid var(--border); background: var(--surface); }
 .layouts-page .layout-versions > header, .layouts-page .layout-version-item > small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .layouts-page .layout-versions .layout-version-item { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 6px; min-width: 0; max-width: 280px; padding: 5px 8px; border: 0; border-radius: 6px; }
-.layouts-page .layout-versions .layout-version-item.active { background: var(--primary-wash); }
+.layouts-page .layout-versions .layout-version-item.active { background: var(--surface-selected); color: var(--text-on-dark); }
 .layouts-page .layout-version-item strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .layouts-page .layout-version-title { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .layouts-page .layout-preview-pane { grid-row: 2; }
@@ -111,12 +154,12 @@
   background: transparent;
   font-size: 13px;
 }
-.page .workspace-tabs > button:is(.active, [aria-selected="true"]) {
+.page .workspace-tabs > button:is(.active, [aria-selected="true"], [aria-pressed="true"]) {
   border-bottom-color: var(--primary);
   color: var(--text);
   font-weight: 650;
 }
-.page .workspace-tabs > button > small { color: var(--text-secondary); background: var(--surface-muted); }
+.page .workspace-tabs > button > small { color: var(--text-secondary); background: var(--surface-subtle); }
 .page .workspace-tabs > button > svg { display: none; }
 
 /* Apply the same visible border and focus indication to form controls and composites. */
@@ -128,7 +171,7 @@
   border-radius: var(--radius-md);
 }
 :is(.page, [role="dialog"]) :is(.select-trigger:is(:focus-visible, .open), .search-field:focus-within, .number-input:focus-within, .material-query-input:focus-within,
-  .field:not(.has-error) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), textarea, select):focus) {
+  .field:not(.has-error) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), textarea, select):focus:not([data-modal-initial-focus])) {
   border-color: var(--primary);
   outline: none;
   box-shadow: var(--control-focus-ring);
@@ -182,7 +225,7 @@
 }
 .workflow-rail > button:is(.current, .active, [aria-current="step"]) {
   border-color: var(--border);
-  background: var(--surface-muted);
+  background: var(--surface-graphite); color: var(--text-on-dark);
   box-shadow: none;
 }
 .studio-plan-settings .studio-controls > :nth-child(5) { grid-column: 1 / -1; }
@@ -235,12 +278,10 @@
 @media (min-width: 1101px) {
   .topics-page > .topic-studio {
     grid-template-columns: 320px minmax(0, 1fr);
-    gap: 24px;
   }
 
   .frameworks-page > .framework-studio-layout {
     grid-template-columns: 320px minmax(0, 1fr);
-    gap: 24px;
   }
 
   .reviews-page > .review-studio {
@@ -262,7 +303,7 @@
 
 /* Publishing: keep the connection steps with their form and the delivery preview beside it. */
 @media (min-width: 1101px) {
-  .page.publishing-page > .numbered-workflow { grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0 24px; overflow: hidden; }
+  .page.publishing-page > .numbered-workflow { grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0 var(--workspace-card-gap); overflow: hidden; }
   .publishing-page .publication-workspace { display: contents; }
   .publishing-page .publish-journey { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 16px 16px 8px; border: 1px solid var(--border); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--surface); overflow: visible; }
   .publishing-page .publish-journey-step { justify-content: center; gap: 0; min-height: 28px; padding: 4px 2px; border: 0; border-radius: 6px; font-size: 12px; }
@@ -280,17 +321,13 @@
   .publishing-page .publication-workspace { overflow: visible; }
 }
 
-.visuals-page { gap: 0; }
-.visuals-page > .page-intro { border-bottom: 0; padding-bottom: 0; }
-.visuals-page > .visual-mode-tabs { height: 28px; min-height: 28px; margin: 0 -24px 24px; padding: 0 24px; flex-wrap: nowrap; }
-.page.visuals-page > .visual-mode-tabs > button { min-height: 28px; padding-top: 0; padding-bottom: 0; white-space: nowrap; }
-.page.visuals-page > .visual-studio-workflow { grid-template-columns: 340px minmax(0, 1fr); gap: 24px; padding: 0; border: 0; background: transparent; }
+.page.visuals-page > .visual-studio-workflow { grid-template-columns: 340px minmax(0, 1fr); padding: 0; border: 0; background: transparent; }
 .visuals-page .studio-config-column { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 16px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
-.visuals-page .studio-stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; align-self: stretch; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.visuals-page .studio-stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; align-self: stretch; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
 .visuals-page .studio-stage { justify-content: center; gap: 0; min-height: 28px; padding: 4px 2px; font-size: 12px; white-space: nowrap; }
 .visuals-page .studio-stage-number { display: inline; flex: none; aspect-ratio: auto; background: transparent; color: inherit; }
 .visuals-page .studio-stage[aria-current="step"] .studio-stage-number { color: inherit; background: transparent; }
-.visuals-page .studio-plan-settings { display: flex; flex: 1; flex-direction: column; min-width: 0; padding-top: 16px; }
+.visuals-page .studio-plan-settings { display: flex; flex: 1; flex-direction: column; min-width: 0; padding-top: 12px; }
 .visuals-page .studio-plan-settings .studio-controls { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(6, max-content) minmax(36px, 1fr); }
 .visuals-page .studio-plan-settings .studio-controls > :is(:first-child, :nth-child(4), :nth-child(5), .button.primary) { grid-column: 1 / -1; }
 .visuals-page .studio-plan-settings .studio-recommend { grid-column: 1 / -1; }
@@ -302,7 +339,13 @@
 .visuals-page .studio-plan-preview { flex: 1 0 180px; min-height: 180px; padding: 24px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .visuals-page .studio-plan-preview > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .visuals-page .studio-plan-preview small { color: var(--text-secondary); }
+.visuals-page .studio-plan-outline ol { padding-left: 1em; }
+.visuals-page .studio-plan-outline li { padding-block: 4px; }
+.visuals-page .studio-plan-outline li:last-child { border-bottom: 0; }
 .visuals-page .visual-studio-workflow[data-stage="plan"] .studio-plan-reasoning { display: none; }
+@media (min-width: 1001px) {
+  .visuals-page .studio-plan-preview { flex: 0 0 auto; min-height: clamp(180px, calc(100dvh - 440px), 600px); }
+}
 @media (max-width: 1000px) {
   .page.visuals-page > .visual-studio-workflow { grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content max-content; align-content: start; overflow-y: auto; }
   .visuals-page .studio-config-column { min-height: max-content; overflow: visible; }
@@ -310,4 +353,23 @@
   .visuals-page .studio-plan-settings .studio-controls { flex: none; grid-template-rows: none; }
   .visuals-page .studio-flow-content { overflow: visible; }
   .visuals-page .studio-plan-preview { flex: none; }
+}
+
+/* 方案阶段把创建风格入口并入文章结构卡片，缩短空白并保留入口。 */
+.visuals-page .studio-outline-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.visuals-page .studio-outline-header .workspace-panel-title { margin: 0; }
+.visuals-page .studio-outline-header .button { flex: 0 0 auto; }
+.visuals-page #studio-plan-settings-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 480px) { .visuals-page .studio-outline-header { flex-wrap: wrap; } }
+
+/* 排版预览的工具与预览内容靠近，维持长文章预览空间。 */
+.layouts-page .layout-preview:not(.layout-sample-preview) { gap: 8px; }
+.layouts-page .layout-actions { padding-bottom: 8px; }
+
+/* 排版信息和常用操作并排，减少预览前的空白；展开详情时自然换行。 */
+@media (min-width: 1001px) {
+  .layouts-page .layout-preview:not(.layout-sample-preview):has(.layout-preview-info:not([open])) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .layouts-page .layout-preview:not(.layout-sample-preview):has(.layout-preview-info:not([open])) > :not(.layout-preview-info):not(.layout-actions) { grid-column: 1 / -1; }
+  .layouts-page .layout-preview:not(.layout-sample-preview):has(.layout-preview-info:not([open])) .layout-preview-info { min-width: 0; }
+  .layouts-page .layout-preview:not(.layout-sample-preview):has(.layout-preview-info:not([open])) .layout-preview-info > summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }

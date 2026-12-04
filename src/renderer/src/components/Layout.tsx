@@ -3,8 +3,6 @@ import {
   AlertTriangle,
   FolderArchive,
   Braces,
-  Check,
-  ChevronRight,
   CircleUserRound,
   ChartNoAxesColumnIncreasing,
   LayoutGrid,
@@ -12,7 +10,6 @@ import {
   Layers,
   Lightbulb,
   LoaderCircle,
-  LockKeyhole,
   FolderOpen,
   PenLine,
   Send,
@@ -21,15 +18,12 @@ import {
   FileCheck,
   PanelsTopLeft,
   ListTodo,
-  ContactRound,
-  ChevronDown,
   RefreshCw
 } from 'lucide-react'
 import type { AccountProfileSummary, ProviderSummary } from '../../../shared/contracts'
 import {
   HOME_STAGE,
   RESOURCE_ROUTES,
-  ROUTE_GROUPS,
   ROUTE_LABELS,
   buildSidebarGroups,
   type RouteId
@@ -56,7 +50,7 @@ const NAV_ICONS: Partial<Record<RouteId, typeof CircleUserRound>> = {
 /** 总览入口 */
 const homeNavItem = { id: HOME_STAGE.id as RouteId, label: HOME_STAGE.sidebarLabel, icon: NAV_ICONS.home! }
 
-/** 侧边栏分组：完全由 creation-flow 派生，顺序与顶部流水线严格一致 */
+/** 侧边栏分组：完全由 creation-flow 派生，与作品阶段使用同一流程定义 */
 const sidebarGroups = buildSidebarGroups()
 
 const resourceItems = RESOURCE_ROUTES.map((id) => ({
@@ -80,11 +74,6 @@ interface LayoutProps {
   onShowTasks(): void
 }
 
-const routeBreadcrumbs = (route: RouteId): { group: string; label: string } => ({
-  group: ROUTE_GROUPS[route] ?? '',
-  label: ROUTE_LABELS[route] ?? route
-})
-
 export function Layout({
   route,
   providers,
@@ -101,15 +90,7 @@ export function Layout({
     contentRef.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [route])
   const usableProviders = providers.filter((item) => item.enabled && item.hasApiKey)
-  const crumb = routeBreadcrumbs(route)
   const gatewayReady = usableProviders.length > 0
-  // 只有真正通过连通性验证才显示绿色，避免用"配置已保存"冒充"已连通"
-  const gatewayState = usableProviders.length === 0 ? undefined
-    : usableProviders.some((item) => item.verification.verified)
-      ? { state: 'ready', label: '模型网关已验证连通' }
-      : usableProviders.some((item) => item.verification.lastTestStatus === 'failure')
-        ? { state: 'failed', label: '模型网关最近一次验证失败' }
-        : { state: 'unverified', label: '模型网关已配置，尚未验证连通' }
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const accountTriggerRef = useRef<HTMLButtonElement>(null)
@@ -185,7 +166,7 @@ export function Layout({
           {/* 创作入口始终可见，较矮窗口通过导航区自身滚动访问。 */}
           {sidebarGroups.map((group) => {
             return (
-              <div className="nav-group nav-group-flow" key={group.title}>
+              <div className="nav-group" key={group.title}>
                 <span className="nav-group-title">{group.title}</span>
                 {group.items.map((stage) => {
                 const Icon = NAV_ICONS[stage.id] ?? CircleUserRound
@@ -225,49 +206,41 @@ export function Layout({
               })}
             </div>
           )}
+
+          <div className="nav-group">
+            <span className="nav-group-title">系统</span>
+            <button className={`nav-item ${route === 'data' ? 'active' : ''}`} onClick={() => onNavigate('data')} aria-current={route === 'data' ? 'page' : undefined}><span className="nav-icon"><FolderArchive size={16} /></span><span>数据与备份</span></button>
+            <button
+              className={`nav-item ${route === 'providers' ? 'active' : ''}`}
+              onClick={() => onNavigate('providers')}
+              aria-current={route === 'providers' ? 'page' : undefined}
+            >
+              <span className="nav-icon"><Settings2 size={16} /></span>
+              <span>模型配置</span>
+            </button>
+            <button
+              className={`nav-item ${route === 'prompts' ? 'active' : ''}`}
+              onClick={() => onNavigate('prompts')}
+              aria-current={route === 'prompts' ? 'page' : undefined}
+            >
+              <span className="nav-icon"><Braces size={16} /></span>
+              <span>提示词</span>
+            </button>
+          </div>
         </nav>
 
-        {/* 系统：与「创作」「资源」并列的第三组（2026-10-06）。
-              网关状态点留在「模型配置」行内——它是该行的状态，不是组的状态。 */}
-        <div className="sidebar-system">
-          <span className="nav-group-title">系统</span>
-          <button className={`nav-item ${route === 'data' ? 'active' : ''}`} onClick={() => onNavigate('data')}><span className="nav-icon"><FolderArchive size={16} /></span><span>数据与备份</span></button>
-          <button
-            className={`nav-item ${route === 'providers' ? 'active' : ''}`}
-            onClick={() => onNavigate('providers')}
-          >
-            <span className="nav-icon"><Settings2 size={16} /></span>
-            <span>模型配置</span>
-            {gatewayState && (
-              <span className={`gateway-status-dot ${gatewayState.state}`} title={gatewayState.label} aria-label={gatewayState.label} />
-            )}
-          </button>
-          <button
-            className={`nav-item ${route === 'prompts' ? 'active' : ''}`}
-            onClick={() => onNavigate('prompts')}
-          >
-            <span className="nav-icon"><Braces size={16} /></span>
-            <span>提示词</span>
-          </button>
-        </div>
-      </aside>
-
-      <section className="app-main">
-        <header className="topbar">
-          <div className="topbar-context">
-            <nav className="breadcrumb" aria-label="面包屑">
-              <span className="breadcrumb-item">{crumb.group}</span>
-              <ChevronRight size={16} className="breadcrumb-sep" />
-              <span className="breadcrumb-item current">{crumb.label}</span>
-            </nav>
-            {generationLabel && (
-              <span className="generation-chip" role="status">
-                <LoaderCircle size={16} className="spin" />
-                {generationLabel}
-              </span>
-            )}
-          </div>
-          <div className="topbar-actions">
+        <footer className="sidebar-tools" aria-label="账号与应用工具">
+          {generationLabel && <span className="sidebar-task-status" role="status" title={generationLabel}>{generationLabel}</span>}
+          <div className="sidebar-tool-actions">
+            <button
+              className="button ghost compact task-center-button"
+              onClick={onShowTasks}
+              aria-haspopup="dialog"
+              title={generationLabel || '查看生成进度、结果与失败原因'}
+            >
+              {generationLabel ? <LoaderCircle size={16} className="spin" aria-hidden="true" /> : <ListTodo size={16} aria-hidden="true" />}
+              <span>生成任务</span>
+            </button>
             {!gatewayReady && route !== 'providers' && (
               <button
                 className="gateway-alert"
@@ -286,70 +259,47 @@ export function Layout({
             >
               <RefreshCw size={16} />
             </button>
-            <button className="button ghost compact task-center-button" onClick={onShowTasks} aria-haspopup="dialog" title="查看生成进度、结果与失败原因"><ListTodo size={16} aria-hidden="true" /><span>生成任务</span></button>
-            <div className="account-menu" ref={accountMenuRef}>
-              <button
-                ref={accountTriggerRef}
-                className={`account-chip ${accountMenuOpen ? 'open' : ''}`}
-                onClick={() => {
-                  if (accounts.length) setAccountMenuOpen((open) => !open)
-                  else onNavigate('accounts')
-                }}
-                title={accounts.length ? '切换当前账号' : '创建第一个账号'}
-                aria-haspopup={accounts.length ? 'menu' : undefined}
-                aria-expanded={accounts.length ? accountMenuOpen : undefined}
-                aria-controls={accounts.length ? 'account-switcher' : undefined}
-              >
-                <span className="avatar" aria-hidden="true">
-                  {currentAccount?.name.slice(0, 1) || <ContactRound size={15} />}
-                </span>
-                  <strong>{currentAccount?.name || '创建账号'}</strong>
-                {accounts.length > 0 && <ChevronDown size={13} aria-hidden="true" />}
-              </button>
-              {accountMenuOpen && accounts.length > 0 && (
-                <div ref={accountMenuPanelRef} className="account-menu-popover" id="account-switcher" role="menu" aria-label="切换当前账号" onKeyDown={onAccountMenuKeyDown}>
-                  <div className="account-menu-head">切换账号</div>
-                  {accounts.map((account) => (
-                    <button
-                      key={account.id}
-                      className={`account-menu-item ${account.isCurrent ? 'selected' : ''}`}
-                      role="menuitemradio"
-                      aria-checked={account.isCurrent}
-                      onClick={() => {
-                        setAccountMenuOpen(false)
-                        if (!account.isCurrent) onSwitchAccount(account.id)
-                        requestAnimationFrame(() => accountTriggerRef.current?.focus())
-                      }}
-                    >
-                      <span className="avatar">{account.name.slice(0, 1)}</span>
-                      <span className="account-menu-item-main">
-                        <strong>{account.name}</strong>
-                        <small>{account.domain || account.intro || '未填写领域'}</small>
-                      </span>
-                      {account.status === 'locked' && <LockKeyhole size={16} className="account-menu-lock" />}
-                      {account.isCurrent && <Check size={16} className="account-menu-check" />}
-                    </button>
-                  ))}
+          </div>
+          <div className="account-menu" ref={accountMenuRef}>
+            <button
+              ref={accountTriggerRef}
+              className={`account-chip ${accountMenuOpen ? 'open' : ''}`}
+              onClick={() => {
+                if (accounts.length) setAccountMenuOpen((open) => !open)
+                else onNavigate('accounts')
+              }}
+              title={accounts.length ? '切换当前账号' : '创建第一个账号'}
+              aria-haspopup={accounts.length ? 'menu' : undefined}
+              aria-expanded={accounts.length ? accountMenuOpen : undefined}
+              aria-controls={accounts.length ? 'account-switcher' : undefined}
+            >
+              <span>{currentAccount?.name || '创建账号'}</span>
+            </button>
+            {accountMenuOpen && accounts.length > 0 && (
+              <div ref={accountMenuPanelRef} className="account-menu-popover" id="account-switcher" role="menu" aria-label="切换当前账号" onKeyDown={onAccountMenuKeyDown}>
+                {accounts.map((account) => (
                   <button
-                    className="account-menu-item manage"
-                    role="menuitem"
+                    key={account.id}
+                    className={`account-menu-item ${account.isCurrent ? 'selected' : ''}`}
+                    role="menuitemradio"
+                    aria-checked={account.isCurrent}
                     onClick={() => {
                       setAccountMenuOpen(false)
-                      onNavigate('accounts')
+                      if (!account.isCurrent) onSwitchAccount(account.id)
+                      requestAnimationFrame(() => accountTriggerRef.current?.focus())
                     }}
                   >
-                    <span className="avatar"><ContactRound size={16} aria-hidden="true" /></span>
-                    <span className="account-menu-item-main">
-                      <strong>管理账号</strong>
-                      <small>新建、编辑与切换定位</small>
-                    </span>
+                    <span>{account.name}</span>
                   </button>
-                </div>
-              )}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
-        </header>
+        </footer>
+      </aside>
 
+      <section className="app-main">
+        <div className="global-toast-slot" role="region" aria-label="通知" tabIndex={0} />
         <main key={route} id="main" className="content" ref={contentRef} tabIndex={-1}>{children}</main>
       </section>
     </div>
