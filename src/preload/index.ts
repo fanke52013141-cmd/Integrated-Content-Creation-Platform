@@ -328,7 +328,7 @@ const api: MoliuApi = {
     pushNewsPicDraft: (input) => ipcRenderer.invoke('publishing:wechat:push-newspic', input),
     update: (input) => ipcRenderer.invoke('publishing:update', input),
     saveRetro: (input) => ipcRenderer.invoke('publishing:retro', input),
-    refreshMetrics: (input) => ipcRenderer.invoke('publishing:refresh-metrics', input),
+    refreshMetrics: ({ publicationId }) => ipcRenderer.invoke('publishing:refresh-metrics', publicationId),
     uploadWechatCover: (input) => ipcRenderer.invoke('publishing:wechat:upload-cover', input)
   }
 }

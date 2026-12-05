@@ -148,7 +148,10 @@ export function Layout({
 
   return (
     <div className="app-shell">
-      <a href="#main" className="skip-link">跳到主内容</a>
+      <a href="#main" className="skip-link" onClick={(event) => {
+        event.preventDefault()
+        contentRef.current?.focus()
+      }}>跳到主内容</a>
       <aside className="sidebar">
         <nav className="navigation" aria-label="主导航">
           <div className="nav-group">
