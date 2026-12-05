@@ -1,4 +1,5 @@
 import MarkdownIt from 'markdown-it'
+import { resolveLayoutAnnotations } from '../../shared/layout-annotations.js'
 import juice from 'juice'
 import hljs from 'highlight.js/lib/core'
 import javascript from 'highlight.js/lib/languages/javascript'
@@ -15,6 +16,8 @@ import markdownLang from 'highlight.js/lib/languages/markdown'
 import type { LayoutPreviewSampleInput, LayoutStyleConfig, CreateArticleLayoutInput, LayoutPlatform, LayoutPlan, LayoutPlanInsertion } from '../../shared/contracts.js'
 import type { AppDatabase } from '../database.js'
 import { articleBlocks } from '../../shared/visual-studio.js'
+import { resolveLayoutSectionOrder } from '../../shared/layout-config.js'
+import { WECHAT_LAYOUT_SAMPLE_IMAGES, WECHAT_LAYOUT_SAMPLE_MARKDOWN } from './wechat-layout-samples.js'
 import { buildLayoutThemeCss, DEFAULT_LAYOUT_THEME_ID, listLayoutThemes } from './layout-themes.js'
 import { validateWechatLayout } from './layout-validator.js'
 import { decorateDivider, injectSectionNumbers, injectToc, renderSlots, stripCustomTags, transformComponents } from './layout-components.js'
@@ -97,6 +100,9 @@ const LAYOUT_SAMPLE_MARKDOWN = `# 固定版式标准样稿
 
 这是用于校准账号版式的标准样稿。调整样式时，请同时观察正文密度、标题层级、引用、图片说明和复杂内容。
 
+::: lead 先用一句话说明读者能解决什么问题，再展开背景。
+:::
+
 ## 二级标题 · 章节层级
 
 正文段落用于检查阅读节奏。重点内容会以**强调文字**呈现，行内代码例如 \`const layout = 'consistent'\` 也应保持清晰。这里有一条[外部参考链接](https://example.com/reference)，公众号输出会把它转换成文末脚注。
@@ -114,6 +120,9 @@ const LAYOUT_SAMPLE_MARKDOWN = `# 固定版式标准样稿
 1. 有序列表第一项
 2. 有序列表第二项
 
+::: key 对比不同方案时，先说明判断依据，再给出建议。
+:::
+
 | 项目 | 说明 |
 | --- | --- |
 | 标题 | 文章标题与正文分开 |
@@ -125,6 +134,9 @@ const LAYOUT_SAMPLE_MARKDOWN = `# 固定版式标准样稿
 
 ---
 
+::: ok 读者可以从一个低风险的小任务开始，把效果和人工做法对比。
+:::
+
 最后一段用于观察分割线后的收尾空间。`
 
 export class ArticleLayoutService {
@@ -133,15 +145,17 @@ export class ArticleLayoutService {
   previewArticle(input: CreateArticleLayoutInput) {
     const article = this.database.getArticle(input.articleId)
     if (!article) throw new Error('文章不存在')
-    return renderLayoutMarkdown(applyLayoutPlan(article.rawMarkdown, input.plan), input.platform, input.themeId, input.customCss, input.styleConfig)
+    return renderLayoutMarkdown(prepareLayoutMarkdown(article, input.platform, input.plan), input.platform, input.themeId, input.customCss, input.styleConfig)
   }
 
   previewSample(input: LayoutPreviewSampleInput) {
-    const rendered = renderLayoutMarkdown(LAYOUT_SAMPLE_MARKDOWN, input.platform, input.themeId, input.customCss, input.styleConfig)
+    const markdown = input.sampleId ? WECHAT_LAYOUT_SAMPLE_MARKDOWN[input.sampleId] : LAYOUT_SAMPLE_MARKDOWN
+    const rendered = renderLayoutMarkdown(markdown, input.platform, input.themeId, input.customCss, input.styleConfig)
     const sampleImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4/eErAAWaAtFiNrgxAAAAAElFTkSuQmCC'
-    const html = rendered.html.replace(
+    const fixtureImage = input.sampleId && WECHAT_LAYOUT_SAMPLE_IMAGES[input.sampleId]
+    const html = rendered.html.replaceAll(
       'src="https://sample.invalid/layout-preview.png"',
-      `src="${sampleImage}" width="640" height="168"`
+      fixtureImage ? `src="${fixtureImage}" width="320" height="84"` : `src="${sampleImage}" width="640" height="168"`
     )
     return { ...rendered, html }
   }
@@ -158,7 +172,7 @@ export class ArticleLayoutService {
     const themeId = input.themeId ?? accountLayout?.themeId
     const customCss = input.customCss ?? accountLayout?.customCss
     const styleConfig = input.styleConfig ?? accountLayout?.styleConfig
-    const rendered = renderLayoutMarkdown(applyLayoutPlan(article.rawMarkdown, input.plan), input.platform, themeId, customCss, styleConfig)
+    const rendered = renderLayoutMarkdown(prepareLayoutMarkdown(article, input.platform, input.plan), input.platform, themeId, customCss, styleConfig)
     const violations = input.platform === 'wechat' ? validateWechatLayout({ html: rendered.html, title: rendered.title }) : []
     const saved = this.database.saveArticleLayout({
       articleId: article.id,
@@ -168,7 +182,7 @@ export class ArticleLayoutService {
       layoutVersionId: usesAccountLayout ? accountLayout?.id : undefined,
       // plan 随快照存档：排版稿可复现当时的 AI 编排内容
       layoutConfigSnapshot: { themeId: rendered.themeId, ...(customCss ? { customCss } : {}), ...(styleConfig ? { styleConfig } : {}), ...(input.plan ? { plan: input.plan } : {}) },
-      renderEngineVersion: 'mly-layout-v4',
+      renderEngineVersion: 'mly-layout-v6',
       ...rendered
     })
     // 校验结果随返回对象带出，供渲染层在界面上提示；不影响保存
@@ -195,10 +209,18 @@ export function renderLayoutMarkdown(
   const showTitle = platform === 'web' || (platform === 'wechat' && styleConfig.showTitleInBody === true)
   const brandHeader = platform !== 'xiaohongshu' ? normalizeBrandText(styleConfig.brandHeaderText) : ''
   const brandFooter = platform !== 'xiaohongshu' ? normalizeBrandText(styleConfig.brandFooterText) : ''
-  const plainBody = stripMarkdown(body)
+  // 组件的结构标记只参与渲染，不进入纯文本剪贴板。
+  const { markdown: withSlots, slots } = platform === 'wechat'
+    ? transformComponents(body)
+    : { markdown: body, slots: new Map() }
+  let plainMarkdown = withSlots
+  for (const [id, slot] of slots) plainMarkdown = plainMarkdown.replace(id, () => slot.body)
+  const plainBody = stripMarkdown(plainMarkdown)
+  const sectionOrder = resolveLayoutSectionOrder(styleConfig.sectionOrder)
+  const textSections = { brandHeader, title: showTitle ? title : '', body: plainBody, references: '', brandFooter }
   const plainText = platform === 'xiaohongshu'
     ? toXiaohongshu(title, plainBody)
-    : [brandHeader, ...(showTitle ? [title] : []), plainBody, brandFooter].filter(Boolean).join('\n\n')
+    : sectionOrder.map(section => textSections[section]).filter(Boolean).join('\n\n')
 
   if (platform === 'xiaohongshu') {
     return { title, html: `<article class="mly-body"><h1 class="mly-title">${escapeHtml(title)}</h1><p>${escapeHtml(plainText).replace(/\n/g, '<br>')}</p></article>`, plainText, themeId: resolvedThemeId }
@@ -206,9 +228,6 @@ export function renderLayoutMarkdown(
 
   // 组件语法先转为占位段落，渲染后再回填为组件 HTML。
   // 顺序很重要：目录注入必须在 markdown-it 之后（要看到渲染出的 h2/h3）。
-  const { markdown: withSlots, slots } = platform === 'wechat'
-    ? transformComponents(body)
-    : { markdown: body, slots: new Map() }
   const refs: Array<{ text: string; href: string }> = []
   let bodyHtml = platform === 'wechat' ? renderWechatMarkdown(withSlots, refs) : md.render(withSlots)
   if (platform === 'wechat') {
@@ -236,7 +255,8 @@ export function renderLayoutMarkdown(
   const titleMarkup = showTitle ? `<h1 class="mly-title">${escapeHtml(title)}</h1>` : ''
   const brandHeaderMarkup = brandHeader ? `<section class="mly-brand-header"><p>${escapeHtml(brandHeader).replace(/\n/g, '<br>')}</p></section>` : ''
   const brandFooterMarkup = brandFooter ? `<section class="mly-brand-footer"><p>${escapeHtml(brandFooter).replace(/\n/g, '<br>')}</p></section>` : ''
-  const composed = `<style>${css}</style><article class="mly-body">${brandHeaderMarkup}${titleMarkup}${bodyForInline}${refsSection}${brandFooterMarkup}</article>`
+  const sections = { brandHeader: brandHeaderMarkup, title: titleMarkup, body: bodyForInline, references: refsSection, brandFooter: brandFooterMarkup }
+  const composed = `<style>${css}</style><article class="mly-body">${sectionOrder.map(section => sections[section]).join('')}</article>`
   const inlined = juice(composed, { inlinePseudoElements: false }).replace(/<style[\s\S]*?<\/style>/g, '')
   return { title, html: finalizeWechatHtml(inlined, platform), plainText, themeId: resolvedThemeId }
 }
@@ -310,26 +330,28 @@ export function extractArticleTitle(markdown: string): { title: string; body: st
  * 锚点以顶层块计（与配图工作台 articleBlocks 同一划分）。标题行原样保留在产物开头，
  * 后续 renderLayoutMarkdown 会再次提取标题，不受本函数影响。
  */
-export function applyLayoutPlan(markdown: string, plan?: LayoutPlan): string {
-  if (!plan || (!plan.insertions.length && !plan.leadIn && !plan.closing)) return markdown
-  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
-  const tokens = md.parse(markdown, {})
-  const headingIndex = tokens.findIndex((token) => token.type === 'heading_open' && token.tag === 'h1' && token.level === 0)
-  let header = ''
-  let body = markdown.replace(/\r\n?/g, '\n').trim()
-  if (headingIndex >= 0) {
-    const [start, end] = tokens[headingIndex].map ?? []
-    if (start !== undefined && end !== undefined) {
-      header = lines.slice(start, end).join('\n')
-      body = lines.slice(end).join('\n').trim()
-    }
+function prepareLayoutMarkdown(article: { rawMarkdown: string; currentVersionId: string }, platform: LayoutPlatform, plan?: LayoutPlan): string {
+  const annotations = plan?.annotations
+  if (annotations?.items.length) {
+    if (platform !== 'wechat') throw new Error('逐段标注仅支持公众号排版')
+    if (annotations.articleVersionId !== article.currentVersionId) throw new Error('正文已有新版本，请重新确认段落标注')
   }
+  return applyLayoutPlan(article.rawMarkdown, plan)
+}
+
+export function applyLayoutPlan(markdown: string, plan?: LayoutPlan): string {
+  if (!plan || (!plan.insertions.length && !plan.leadIn && !plan.closing && !plan.annotations?.items.length)) return markdown
+  const source = markdown.replace(/\r\n?/g, '\n')
+  const lastTitleLine = md.parse(source, {}).find(token => token.type === 'heading_open' && token.tag === 'h1' && token.level === 0)?.map?.[1]
+  const lines = source.split('\n')
+  const bodyOffset = lastTitleLine === undefined ? 0 : Math.min(source.length, lines.slice(0, lastTitleLine).join('\n').length + 1)
+  const body = source.slice(bodyOffset)
   const blocks = articleBlocks(body)
 
   const imageMarkdown = (insertion: LayoutPlanInsertion): string =>
     `![${insertion.alt.replace(/[[\]\n]/g, '') || '配图'}](moliu-asset://assets/${insertion.assetFileName})`
 
-  type Pending = { offset: number; text: string }
+  type Pending = { offset: number; text: string; order?: number }
   const pending: Pending[] = []
   for (const insertion of plan.insertions) {
     let offset: number
@@ -351,17 +373,21 @@ export function applyLayoutPlan(markdown: string, plan?: LayoutPlan): string {
   if (plan.leadIn) pending.push({ offset: blocks[0]?.start ?? 0, text: `> ${plan.leadIn.replace(/\n/g, '\n> ')}\n\n` })
   if (plan.closing) pending.push({ offset: blocks.at(-1)?.end ?? 0, text: `\n\n${plan.closing}` })
 
-  // 稳定排序后顺序拼接：同一偏移的多条插入按插入点→导读→互动语的声明顺序落位。
-  // 段间插入只补前导空行（原有段间空行充当后导），不做全局归一化——避免误伤代码块内的连续空行。
-  pending.sort((left, right) => left.offset - right.offset)
+  const writes = pending.map(write => ({ ...write, offset: write.offset + bodyOffset }))
+  if (writes.length && !body && lastTitleLine !== undefined) writes[0].text = `\n\n${writes[0].text}`
+  for (const { start, end, kind } of resolveLayoutAnnotations(source, plan.annotations?.items ?? [])) {
+    writes.push({ offset: start, order: 1, text: `::: ${kind}\n` })
+    writes.push({ offset: end, order: -1, text: '\n:::' })
+  }
+  // 同一偏移先关闭前段组件，再插入配图，最后开启后段组件。所有锚点均来自原文。
+  writes.sort((left, right) => left.offset - right.offset || (left.order ?? 0) - (right.order ?? 0))
   let composed = ''
   let cursor = 0
-  for (const item of pending) {
-    composed += body.slice(cursor, item.offset) + item.text
+  for (const item of writes) {
+    composed += source.slice(cursor, item.offset) + item.text
     cursor = item.offset
   }
-  composed = (composed + body.slice(cursor)).trim()
-  return header ? `${header}\n\n${composed}` : composed
+  return (composed + source.slice(cursor)).trim()
 }
 
 /** 在 token 层移除外链锚点并追加脚注，保留链接内部的加粗、代码等 Markdown 结构。 */

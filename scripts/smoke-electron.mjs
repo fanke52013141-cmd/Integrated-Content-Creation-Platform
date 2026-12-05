@@ -78,9 +78,15 @@ try {
     await window.getByRole('button', { name: '跳过这一问' }).click()
   }
   await window.getByRole('button', { name: '手动填写字段' }).click()
+  await window.getByRole('button', { name: '默认公众号模板', exact: true }).click()
+  await window.getByRole('option', { name: '现代极简', exact: true }).click()
   await window.getByRole('button', { name: '保存为草稿' }).click()
   await window.getByRole('heading', { name: '心流验收号', level: 1, exact: true }).waitFor()
   await window.getByRole('button', { name: '保存并锁定' }).click()
+  await window.waitForFunction(async () => {
+    const account = (await window.moliu.accounts.list()).find(item => item.name === '心流验收号')
+    return account && (await window.moliu.layouts.getAccountDefault(account.id, 'wechat'))?.themeId === 'modern'
+  })
   await window.waitForFunction(async () => (await window.moliu.accounts.list()).some(account => account.name === '心流验收号' && account.status === 'locked'))
   await capture(window, { path: resolve(artifactDir, 'account-locked.png') })
 } finally {

@@ -5,6 +5,7 @@ import { applyPendingMigrations, BASELINE_VERSION, latestVersion, recordVersion 
 import { VisualStudioRepository } from './repositories/visual-studio-repository.js'
 import { WorkflowRepository } from './repositories/workflow-repository.js'
 import { SettingsRepository } from './repositories/settings-repository.js'
+import { AccountLayoutTemplateRepository } from './repositories/account-layout-template-repository.js'
 import { currentTaskContext } from './services/task-runner.js'
 import { MaterialRepository } from './repositories/material-repository.js'
 import { AccountRepository } from './repositories/account-repository.js'
@@ -242,6 +243,7 @@ export class AppDatabase {
   accounts!: AccountRepository
   publishing!: PublishingRepository
   settings!: SettingsRepository
+  accountLayoutTemplates!: AccountLayoutTemplateRepository
   private readonly location: string
 
   constructor(path: string) {
@@ -257,6 +259,7 @@ export class AppDatabase {
       this.accounts = new AccountRepository(this.db, (op) => this.transaction(op), (type, id) => this.getArtifactImportSource(type, id))
       this.publishing = new PublishingRepository(this.db, this.workflow, (op) => this.transaction(op))
       this.settings = new SettingsRepository(this.db)
+      this.accountLayoutTemplates = new AccountLayoutTemplateRepository(this.db, (op) => this.transaction(op))
     } catch (error) { this.db.close(); throw error }
   }
 
@@ -305,6 +308,7 @@ export class AppDatabase {
       this.accounts = new AccountRepository(this.db, (op) => this.transaction(op), (type, id) => this.getArtifactImportSource(type, id))
       this.publishing = new PublishingRepository(this.db, this.workflow, (op) => this.transaction(op))
       this.settings = new SettingsRepository(this.db)
+      this.accountLayoutTemplates = new AccountLayoutTemplateRepository(this.db, (op) => this.transaction(op))
     } catch (error) { this.db.close(); throw error }
   }
 

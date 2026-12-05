@@ -1,7 +1,7 @@
 import { NumberInput } from '../components/NumberInput'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Code2, Copy, FileDown, FileText, FileUp, ImageDown, Moon, Save, Smartphone, Sparkles, Trash2, X } from 'lucide-react'
-import type { AccountLayoutVersion, AccountProfileSummary, LayoutPreviewResult, LayoutStyleConfig, ArticleGenre, ArticleLayout, ArticleSummary, LayoutGenreInfo, LayoutPlan, LayoutPlatform, LayoutThemeInfo, ProviderSummary, SkillRoundTrace } from '../../../shared/contracts'
+import type { AccountLayoutTemplate, AccountLayoutVersion, AccountProfileSummary, LayoutPreviewResult, LayoutStyleConfig, ArticleGenre, ArticleLayout, ArticleSummary, LayoutGenreInfo, LayoutPlan, LayoutParagraphAnnotation, LayoutPlatform, LayoutThemeInfo, ProviderSummary, SkillRoundTrace } from '../../../shared/contracts'
 import type { RouteId } from '../components/Layout'
 import type { ToastState } from '../components/Toast'
 import { useSelectedArticle } from '../hooks/useSelectedArticle'
@@ -18,10 +18,13 @@ import { useReportWork } from '../active-work'
 import { useWorkDraft } from '../hooks/useWorkDraft'
 import { SavedVersionGate } from '../components/SavedVersionGate'
 import { LayoutStyleFields } from '../components/layout/LayoutStyleFields'
+import { LayoutParagraphAnnotations } from '../components/layout/LayoutParagraphAnnotations'
 import { ThemeGallery } from '../components/layout/ThemeGallery'
 import { FlowPreviewFrame } from '../components/layout/FlowPreviewFrame'
+import { WechatCompatibilityReport } from '../components/layout/WechatCompatibilityReport'
 import { layoutPreviewDocument } from '../components/layout/preview-document'
 import { DEFAULT_STYLE_CONFIG, normalizeStyleConfig, sameStyleConfig } from '../../../shared/layout-config'
+import { WECHAT_LAYOUT_SAMPLE_OPTIONS } from '../../../shared/wechat-layout-samples'
 import { contrastRatio, ensureDarkSafeAccent } from '../../../shared/render-measure'
 import { availableModels, decodeModelTarget, encodeModelTarget, useModelTarget } from '../lib/models'
 
@@ -52,6 +55,14 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
   const [themes, setThemes] = useState<LayoutThemeInfo[]>([])
   const [accountLayout, setAccountLayout] = useState<AccountLayoutVersion | null>(null)
   const [accountLayoutVersions, setAccountLayoutVersions] = useState<AccountLayoutVersion[]>([])
+  const [accountTemplates, setAccountTemplates] = useState<AccountLayoutTemplate[]>([])
+  const [chosenTemplateId, setChosenTemplateId] = useState('')
+  const [collections, setCollections] = useState<import('../../../shared/contracts').LayoutCollection[]>([])
+  const [collectionId, setCollectionId] = useState('')
+  const [collectionName, setCollectionName] = useState('')
+  const [collectionTemplateId, setCollectionTemplateId] = useState('')
+  const [collectionBusy, setCollectionBusy] = useState(false)
+  const [annotationSuggestions, setAnnotationSuggestions] = useState<LayoutPlan['annotations']>()
   const [styleConfig, setStyleConfig] = useState<LayoutStyleConfig>(DEFAULT_STYLE_CONFIG)
   const [customCss, setCustomCss] = useState('')
   const [accountLayoutLoading, setAccountLayoutLoading] = useState(false)
@@ -68,11 +79,17 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
   const [busy, setBusy] = useState(false)
   const [providers, setProviders] = useState<ProviderSummary[]>([])
   const [plan, setPlan] = useState<LayoutPlan | null>(null)
+  const [annotationDraft, setAnnotationDraft] = useState<(NonNullable<LayoutPlan['annotations']> & { articleId: string }) | null>(null)
+  const [annotationEpoch, setAnnotationEpoch] = useState(0)
   const [planMeta, setPlanMeta] = useState<{ extractionMatched: boolean; warnings: string[]; paragraphCount: number; skillTrace?: SkillRoundTrace[] } | null>(null)
   const [planBusy, setPlanBusy] = useState(false)
   const [planEnabled, setPlanEnabled] = useState(true)
   const [useLayoutSkill, setUseLayoutSkill] = useState(true)
+  const [livePreview, setLivePreview] = useState<LayoutPreviewResult | null>(null)
+  const [livePreviewError, setLivePreviewError] = useState('')
+  const [showLivePreview, setShowLivePreview] = useState(true)
   const [showingSamplePreview, setShowingSamplePreview] = useState(false)
+  const [sampleChoice, setSampleChoice] = useState('standard')
   const [samplePreview, setSamplePreview] = useState<LayoutPreviewResult | null>(null)
   const [samplePreviewLoading, setSamplePreviewLoading] = useState(false)
 
@@ -87,7 +104,14 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
     return safe.adjusted ? { from: styleConfig.accentColor, to: safe.color, contrast: safe.contrast, original: contrastRatio(styleConfig.accentColor, '#191919') } : null
   }, [darkPreview, styleConfig.accentColor])
   const { article, error: selectionError } = useSelectedArticle(articleId, articles)
+  const articleAnnotations = annotationDraft?.articleId === articleId ? annotationDraft : null
+  const annotationsStale = Boolean(articleAnnotations?.items.length && article && articleAnnotations.articleVersionId !== article.currentVersionId)
+  const selectedAnnotations = selected?.layoutConfigSnapshot?.plan?.annotations
   const accountName = accounts.find((item) => item.id === article?.accountId)?.name
+  const chosenTemplate = accountTemplates.find(template => template.id === chosenTemplateId && template.themeId === themeId
+    && (template.customCss ?? '') === customCss && sameStyleConfig(template.styleConfig, styleConfig))
+  const usesAccountLayout = (accountLayout?.themeId ?? 'editorial') === themeId && (accountLayout?.customCss ?? '') === customCss
+    && sameStyleConfig(accountLayout?.styleConfig ?? DEFAULT_STYLE_CONFIG, styleConfig)
   const selectedThemeName = themes.find((item) => item.id === themeId)?.name ?? themeId
   /**
    * 最近使用主题（阶段五 6.1）：当前文章历史排版稿 → 全部排版稿 → 账号默认版式兜底。
@@ -150,6 +174,8 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
   useEffect(() => {
     setPlan(null)
     setPlanMeta(null)
+    setAnnotationDraft(null)
+    setAnnotationSuggestions(undefined)
   }, [articleId])
 
   const generatePlan = async (): Promise<void> => {
@@ -169,9 +195,13 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
         ...(themeId !== 'custom' && themeId ? { userThemeId: themeId } : {})
       })
       setPlan(result.plan)
+      setAnnotationSuggestions(result.suggestedAnnotations)
       setPlanMeta({ extractionMatched: result.extractionMatched, warnings: result.warnings, paragraphCount: result.paragraphCount, skillTrace: result.skillTrace })
       setPlanEnabled(true)
-      if (result.plan.recommendedThemeId && result.plan.recommendedThemeId !== themeId) setThemeId(result.plan.recommendedThemeId)
+      if (!chosenTemplate && !accountLayout && result.plan.recommendedThemeId) {
+        const recommendedThemeId = result.plan.recommendedThemeId
+        setThemeId(current => current === themeId ? recommendedThemeId : current)
+      }
       const dropped = result.warnings.length
       showToast(result.extractionMatched
         ? { type: dropped ? 'warning' : 'success', message: dropped ? `方案已生成，但 ${dropped} 处需注意：${result.warnings[0]}` : 'AI 排版方案已生成，可调整后随排版稿生效' }
@@ -192,7 +222,8 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
     let cancelled = false
     const timer = window.setTimeout(() => {
       setSamplePreviewLoading(true)
-      void window.moliu.layouts.previewSample({ platform, themeId, styleConfig, customCss: customCss || undefined })
+      const sampleId = WECHAT_LAYOUT_SAMPLE_OPTIONS.find(sample => sample.value === sampleChoice)?.value
+      void window.moliu.layouts.previewSample({ platform, themeId, styleConfig, customCss: customCss || undefined, sampleId })
         .then((result) => { if (!cancelled) setSamplePreview(result) })
         .catch((error) => {
           if (cancelled) return
@@ -202,11 +233,17 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
         .finally(() => { if (!cancelled) setSamplePreviewLoading(false) })
     }, 180)
     return () => { cancelled = true; window.clearTimeout(timer) }
-  }, [showingSamplePreview, platform, themeId, styleConfig, customCss])
+  }, [showingSamplePreview, platform, themeId, styleConfig, customCss, sampleChoice])
   useEffect(() => {
     let cancelled = false
     setAccountLayout(null)
     setAccountLayoutVersions([])
+    setAccountTemplates([])
+    setChosenTemplateId('')
+    setCollections([])
+    setCollectionId('')
+    setCollectionName('')
+    setCollectionTemplateId('')
     if (!article?.accountId) {
       setAccountLayoutLoading(false)
       setAccountLayoutVersions([])
@@ -218,36 +255,111 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
     setAccountLayoutLoading(true)
     void Promise.all([
       window.moliu.layouts.getAccountDefault(article.accountId, platform),
-      window.moliu.layouts.listAccountVersions(article.accountId, platform)
+      window.moliu.layouts.listAccountVersions(article.accountId, platform),
+      platform === 'wechat' ? window.moliu.layouts.listAccountTemplates(article.accountId).catch((error) => {
+        if (!cancelled) showToast({ type: 'error', message: `读取账号模板失败：${errorMessage(error)}` })
+        return []
+      }) : [],
+      platform === 'wechat' ? window.moliu.layouts.listCollections(article.id) : null
     ])
-      .then(([binding, versions]) => {
+      .then(([binding, versions, templates, collectionResult]) => {
         if (cancelled) return
+        const collection = collectionResult?.collections.find(item => item.id === collectionResult.selectedId)
+        const template = templates.find(item => item.id === collection?.templateId)
+        const settings = template ?? binding
         setAccountLayout(binding)
         setAccountLayoutVersions(versions)
-        setThemeId(binding?.themeId ?? 'editorial')
-        setStyleConfig(normalizeStyleConfig(binding?.styleConfig))
-        setCustomCss(binding?.customCss ?? '')
+        setAccountTemplates(templates)
+        setCollections(collectionResult?.collections ?? [])
+        setCollectionId(collection?.id ?? '')
+        setCollectionName(collection?.name ?? '')
+        setCollectionTemplateId(collection?.templateId ?? '')
+        setChosenTemplateId(template?.id ?? '')
+        setThemeId(settings?.themeId ?? 'editorial')
+        setStyleConfig(normalizeStyleConfig(settings?.styleConfig))
+        setCustomCss(settings?.customCss ?? '')
       })
       .catch((error) => {
         if (!cancelled) showToast({ type: 'error', message: `读取账号默认版式失败：${errorMessage(error)}` })
       })
       .finally(() => { if (!cancelled) setAccountLayoutLoading(false) })
     return () => { cancelled = true }
-  }, [article?.accountId, platform])
+  }, [article?.id, article?.accountId, platform])
+
+  function useTemplate(id: string): void {
+    const template = accountTemplates.find(item => item.id === id)
+    if (!template && id !== 'account-default') return
+    const chosen = template ?? accountLayout
+    setChosenTemplateId(template?.id ?? '')
+    setThemeId(chosen?.themeId ?? 'editorial')
+    setStyleConfig(normalizeStyleConfig(chosen?.styleConfig))
+    setCustomCss(chosen?.customCss ?? '')
+  }
+
+  async function selectCollection(id: string): Promise<void> {
+    setCollectionBusy(true)
+    try {
+      await window.moliu.layouts.assignCollection(articleId, id || null)
+      const collection = collections.find(item => item.id === id)
+      setCollectionId(id)
+      setCollectionName(collection?.name ?? '')
+      setCollectionTemplateId(collection?.templateId ?? '')
+      useTemplate(collection?.templateId ?? 'account-default')
+    } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
+    finally { setCollectionBusy(false) }
+  }
+
+  async function saveCollection(update: boolean): Promise<void> {
+    setCollectionBusy(true)
+    try {
+      const item = await window.moliu.layouts.saveCollection({ articleId, collectionId: update ? collectionId : undefined, name: collectionName, templateId: collectionTemplateId || null })
+      await window.moliu.layouts.assignCollection(articleId, item.id)
+      setCollections(current => [...current.filter(entry => entry.id !== item.id), item])
+      setCollectionId(item.id)
+      useTemplate(item.templateId ?? 'account-default')
+    } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
+    finally { setCollectionBusy(false) }
+  }
+
+  const effectivePlan = useMemo(() => {
+    const basePlan = plan && planEnabled ? plan : undefined
+    const annotations = platform === 'wechat' && articleAnnotations?.items.length
+      ? { articleVersionId: articleAnnotations.articleVersionId, items: articleAnnotations.items }
+      : undefined
+    return annotations ? { ...(basePlan ?? { insertions: [] }), annotations } : basePlan
+  }, [plan, planEnabled, platform, articleAnnotations])
+
+  useEffect(() => {
+    setShowLivePreview(true)
+  }, [articleId, platform, themeId, styleConfig, customCss, effectivePlan])
+
+  useEffect(() => {
+    setLivePreview(null)
+    setLivePreviewError('')
+    if (!articleId || article?.id !== articleId || accountLayoutLoading || annotationsStale) return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      void window.moliu.layouts.previewArticle({ articleId, platform, themeId, styleConfig, customCss, plan: effectivePlan })
+        .then(result => { if (!cancelled) setLivePreview(result) })
+        .catch(error => { if (!cancelled) setLivePreviewError(errorMessage(error)) })
+    }, 180)
+    return () => { cancelled = true; window.clearTimeout(timer) }
+  }, [articleId, article?.id, article?.currentVersionId, platform, themeId, styleConfig, customCss, effectivePlan, accountLayoutLoading, annotationsStale])
 
   const create = async (): Promise<void> => {
-    if (!articleId) return
+    if (!articleId || (platform === 'wechat' && annotationsStale)) return
     setBusy(true)
     try {
-      const useAccountDefault = Boolean(accountLayout && accountLayout.themeId === themeId && (accountLayout.customCss ?? '') === customCss && sameStyleConfig(accountLayout.styleConfig, styleConfig))
+      const useAccountDefault = Boolean(accountLayout && !chosenTemplate && usesAccountLayout)
       const item = await window.moliu.layouts.create({
         articleId,
         platform,
         ...(platform !== 'xiaohongshu' && !useAccountDefault ? { themeId, styleConfig, customCss } : {}),
-        ...(plan && planEnabled ? { plan } : {})
+        ...(effectivePlan ? { plan: effectivePlan } : {})
       })
       await refresh()
       setSelectedId(item.id)
+      setShowLivePreview(false)
       // 平台合规校验结果随排版稿返回：生成成功不等于发出去不丢格式，
       // 这里如实告知问题数量，让用户在推送前就知道该不该改。
       const violations = item.violations ?? []
@@ -427,9 +539,30 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               }))}
             />
           </label>
+          {platform === 'wechat' && article?.accountId && article.id === articleId && <details>
+            <summary>公众号合集</summary>
+            <label className="field"><span>文章所属合集</span><Select ariaLabel="文章所属合集" value={collectionId} onChange={id => void selectCollection(id)} disabled={collectionBusy || accountLayoutLoading}
+              options={[{ value: '', label: '不加入合集' }, ...collections.map(item => ({ value: item.id, label: item.name }))]} /></label>
+            <label className="field"><span>合集名称</span><input value={collectionName} onChange={event => setCollectionName(event.target.value)} maxLength={80} disabled={collectionBusy} /></label>
+            <label className="field"><span>合集模板</span><Select ariaLabel="合集模板" value={collectionTemplateId} onChange={setCollectionTemplateId} disabled={collectionBusy}
+              options={[{ value: '', label: '继承账号默认版式' }, ...accountTemplates.map(item => ({ value: item.id, label: item.name }))]} /></label>
+            <div className="layout-style-actions">
+              <button className="button secondary compact" disabled={collectionBusy || !collectionName.trim()} onClick={() => void saveCollection(false)}>新建合集并加入</button>
+              {collectionId && <button className="button ghost compact" disabled={collectionBusy || !collectionName.trim()} onClick={() => void saveCollection(true)}>更新合集</button>}
+            </div>
+          </details>}
+          {platform === 'wechat' && accountTemplates.length > 0 && <label className="field"><span>本篇模板</span>
+            <Select ariaLabel="本篇模板" value={chosenTemplate?.id ?? (usesAccountLayout ? 'account-default' : '')}
+              disabled={busy || planBusy || accountLayoutLoading} placeholder="手动调整"
+              onChange={useTemplate}
+              options={[
+                { value: 'account-default', label: accountLayout ? '账号默认版式' : '系统默认版式' },
+                ...accountTemplates.map(template => ({ value: template.id, label: template.name }))
+              ]} />
+          </label>}
           <button
               className="button primary"
-              disabled={busy || !articleId || needsSavedVersion || accountLayoutLoading}
+              disabled={busy || !articleId || needsSavedVersion || accountLayoutLoading || (platform === 'wechat' && annotationsStale)}
               onClick={() => void create()}
               title={!articleId ? '请先选择要排版的文章' : undefined}
             >
@@ -438,8 +571,47 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
         </section>
 
         {platform !== 'xiaohongshu' && (
-          <ThemeGallery themes={orderedThemes} value={themeId} onChange={setThemeId} disabled={accountLayoutLoading} />
+          <>
+            <ThemeGallery themes={orderedThemes} value={themeId} onChange={setThemeId} disabled={accountLayoutLoading} />
+            <button className="button secondary compact" disabled={accountLayoutLoading || samplePreviewLoading} onClick={() => {
+              if (!showingSamplePreview) setSamplePreview(null)
+              setShowingSamplePreview(!showingSamplePreview)
+            }}>{samplePreviewLoading ? '正在更新样稿…' : showingSamplePreview ? '返回文章预览' : '预览完整组件样稿'}</button>
+          </>
         )}
+
+        {platform === 'wechat' && article && article.id === articleId && <details className="layout-advanced-options">
+          <summary>逐段标注{articleAnnotations?.items.length ? ` · ${articleAnnotations.items.length} 段` : ''}</summary>
+          {annotationsStale ? <div role="status">
+            <p>正文已有新版本。清除旧标注后，可按新正文重新选择。</p>
+            <button type="button" className="button secondary compact" onClick={() => setAnnotationDraft(null)}>清除旧标注</button>
+          </div> : <>
+            <LayoutParagraphAnnotations key={`${article.currentVersionId}:${annotationEpoch}`}
+              markdown={article.rawMarkdown} value={articleAnnotations?.items ?? []} disabled={busy || needsSavedVersion}
+              onChange={(items: LayoutParagraphAnnotation[]) => setAnnotationDraft({ articleId, articleVersionId: article.currentVersionId, items })} />
+            {annotationSuggestions?.articleVersionId === article.currentVersionId && <div className="layout-style-actions">
+              <p>{annotationSuggestions.items.length} 条 AI 段落建议待确认</p>
+              <ul>{annotationSuggestions.items.map(item => <li key={item.startLine}>
+                {{ lead: '引言', key: '重点', ok: '结论' }[item.kind]} · {article.rawMarkdown.replace(/\r\n?/g, '\n').split('\n')[item.startLine]?.trim().slice(0, 100)}
+              </li>)}</ul>
+              <button type="button" className="button secondary compact" disabled={busy || needsSavedVersion} onClick={() => {
+                const merged = new Map(annotationSuggestions.items.map(item => [item.startLine, item]))
+                for (const item of articleAnnotations?.items ?? []) merged.set(item.startLine, item)
+                setAnnotationDraft({ articleId, articleVersionId: article.currentVersionId, items: [...merged.values()].slice(0, 50) })
+                setAnnotationSuggestions(undefined)
+                setAnnotationEpoch(epoch => epoch + 1)
+              }}>载入 AI 段落建议</button>
+              <button type="button" className="button ghost compact" onClick={() => setAnnotationSuggestions(undefined)}>忽略建议</button>
+            </div>}
+            {selectedAnnotations?.items.length && selectedAnnotations.articleVersionId === article.currentVersionId ? (
+              <button type="button" className="button ghost compact" disabled={busy || needsSavedVersion}
+                onClick={() => {
+                  setAnnotationDraft({ articleId, ...selectedAnnotations })
+                  setAnnotationEpoch(epoch => epoch + 1)
+                }}>载入所选排版稿标注</button>
+            ) : null}
+          </>}
+        </details>}
 
         <details className="layout-advanced-options">
           <summary>高级排版设置</summary>
@@ -562,10 +734,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                 <div className="layout-style-actions">
                   <button className="button ghost compact" disabled={busy || accountLayoutLoading} onClick={() => void importLayoutPreset()}>导入版式包</button>
                   <button className="button ghost compact" disabled={busy || accountLayoutLoading} title={customCss ? '自定义 CSS 会随版式包一并导出' : undefined} onClick={() => void exportLayoutPreset()}>导出当前参数</button>
-                  <button className="button secondary compact" disabled={accountLayoutLoading || samplePreviewLoading} onClick={() => {
-                  if (showingSamplePreview) setShowingSamplePreview(false)
-                  else { setSamplePreview(null); setShowingSamplePreview(true) }
-                  }}>{samplePreviewLoading ? '正在更新样稿…' : showingSamplePreview ? '返回文章预览' : '预览完整组件样稿'}</button>
                   {article?.accountId && <button className="button ghost compact" disabled={busy || accountLayoutLoading || (accountLayout?.themeId === themeId && (accountLayout.customCss ?? '') === customCss && sameStyleConfig(accountLayout.styleConfig, styleConfig))} onClick={() => void saveAccountDefault()} title={`设为${accountName ?? '此账号'}的${platformNames[platform]}默认版式`}>
                     <Save size={14} />{accountLayout ? '将当前设置设为新版式' : `设为默认版式`}
                   </button>}
@@ -594,7 +762,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
           <aside className="layout-versions">
             <header><h2 className="workspace-panel-title">排版稿</h2><span aria-label="排版稿数量">{articleLayouts.length}</span></header>
             {articleLayouts.length ? articleLayouts.map((item, index) => (
-              <button key={item.id} title={`${item.title} · ${formatDate(item.createdAt)}`} aria-label={`第 ${index + 1} 份 · ${item.title} · ${platformNames[item.platform]} · ${formatDate(item.createdAt)}`} aria-pressed={item.id === effectiveSelectedId} className={`layout-version-item ${item.id === effectiveSelectedId ? 'active' : ''}`} onClick={() => setSelectedId(item.id)}>
+              <button key={item.id} title={`${item.title} · ${formatDate(item.createdAt)}`} aria-label={`第 ${index + 1} 份 · ${item.title} · ${platformNames[item.platform]} · ${formatDate(item.createdAt)}`} aria-pressed={item.id === effectiveSelectedId} className={`layout-version-item ${item.id === effectiveSelectedId ? 'active' : ''}`} onClick={() => { setSelectedId(item.id); setShowLivePreview(false) }}>
                 <strong>{platformNames[item.platform]}{item.themeId && item.themeId !== 'custom' ? ` · ${themes.find((theme) => theme.id === item.themeId)?.name ?? item.themeId}` : ''}{item.layoutVersionId ? ' · 账号版式快照' : ''}</strong>
                 <SourceBadge source={item.importSource} />
                 {articleLayouts.filter(layout => layout.platform === item.platform && layout.themeId === item.themeId).length > 1 && <span className="layout-version-title">{index + 1}. {item.title}</span>}
@@ -607,9 +775,9 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               <div className="layout-preview layout-sample-preview">
                 <header className="layout-preview-head">
                   <div>
-                    <span className="badge success">固定版式校准样稿</span>
+                    <span className="badge success">{themes.find(theme => theme.id === samplePreview.themeId)?.name ?? selectedThemeName} · 校准样稿</span>
                     <h3>{samplePreview.title}</h3>
-                    <p>包含标题层级、段落、图片说明、引用、列表、表格、代码和外链脚注。仅预览，不保存排版稿。</p>
+                    <Select ariaLabel="兼容样稿" value={sampleChoice} onChange={setSampleChoice} options={[{ value: 'standard', label: '标准组件样稿' }, ...WECHAT_LAYOUT_SAMPLE_OPTIONS]} />
                   </div>
                   <button className="button ghost compact" onClick={() => setShowingSamplePreview(false)}>返回文章</button>
                 </header>
@@ -627,8 +795,20 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               </div>
             ) : (
               <EmptyState icon={FileText} title="正在生成版式样稿" description="样稿预览不会保存成正式排版稿。" />
+            ) : showLivePreview && articleId && platform === 'wechat' ? (
+              <div className="layout-preview">
+                <header className="layout-preview-head"><h3>实时预览</h3>
+                  {selected && <button className="button ghost compact" onClick={() => setShowLivePreview(false)}>查看已保存排版稿</button>}
+                </header>
+                {annotationsStale ? <p role="status">正文已有新版本，请重新确认段落标注。</p>
+                  : livePreviewError ? <p role="alert">{livePreviewError}</p>
+                  : livePreview ? <div className="layout-device-wrap"><div className="layout-device">
+                    <FlowPreviewFrame className="layout-preview-frame" title="公众号实时预览" srcDoc={layoutPreviewDocument(livePreview.html)} />
+                    </div></div> : <p role="status">正在更新预览…</p>}
+              </div>
             ) : selected ? (
               <div className="layout-preview">
+                {platform === 'wechat' && <button className="button ghost compact" onClick={() => setShowLivePreview(true)}>查看实时预览</button>}
                 <details className="layout-preview-info"><summary>排版稿信息 · {selected.title}</summary><header className="layout-preview-head">
                   <div>
                     <span className={`badge ${selected.platform === 'wechat' ? 'success' : 'neutral'}`}>{platformNames[selected.platform]}</span>
@@ -657,6 +837,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                     </div>
                   </details>
                 </div>
+                {selected.platform === 'wechat' && <WechatCompatibilityReport key={selected.id} layout={selected} />}
                 {selected.platform === 'wechat' ? (
                   <div className="layout-device-wrap">
                     <p className="layout-device-hint micro-copy">

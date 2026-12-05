@@ -395,15 +395,19 @@ try {
   await page.getByRole('button', {name:'提示词',exact:true}).click()
   await page.locator('.prompts-page').waitFor()
   assert.equal(await page.locator('main').evaluate(el => el.scrollTop), 0, 'Switching page resets the main scroll position')
-  const routes = ['home','accounts','hotspots','topics','frameworks','articles','reviews','visuals','layouts','publishing','materials','providers','prompts','data']
+  const routes = {
+    home: '创作台', accounts: '账号定位', hotspots: '热点洞察', topics: '选题生成',
+    frameworks: '内容框架', articles: '文章创作', reviews: '内容评审', visuals: '智能配图',
+    layouts: '文章排版', publishing: '发布管理', materials: '素材库', providers: '模型配置',
+    prompts: '提示词', data: '数据与备份'
+  }
   for (const [width,height] of [[1440,900],[1280,1024],[1180,720],[960,640]]) {
     await page.setViewportSize({width,height})
-    for (const route of routes) {
+    for (const [route, title] of Object.entries(routes)) {
       await page.goto(`http://127.0.0.1:5176/?ui-fixtures=1#/${route}`)
-      await page.locator('#main').waitFor()
-      await page.waitForTimeout(500)
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), `${route} at ${width}px must not overflow horizontally`)
       const header = page.locator('#main > .page > .page-intro')
+      await header.getByRole('heading', { level: 1, name: title, exact: true }).waitFor()
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), `${route} at ${width}px must not overflow horizontally`)
       assert.equal(await header.locator('h1').count(), 1, `${route}: one shared page title`)
       const shell = await header.evaluate(el => {
         const main = el.closest('main')

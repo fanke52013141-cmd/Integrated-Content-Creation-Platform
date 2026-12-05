@@ -417,6 +417,29 @@ export const LAYOUT_THEMES: LayoutThemeDef[] = [
 .mly-body strong { color: #111111; }
 .mly-body a { color: #111111; border-bottom-color: #bbbbbb; }
 .mly-body blockquote { background: #f5f5f5; border-left: 3px solid #111111; }`
+  }),
+  buildTheme({
+    id: 'ai-explainer',
+    name: 'AI 科普',
+    description: '深墨蓝标题、浅底导语和独立重点卡，适合概念解释与实操教程',
+    accent: '#294963',
+    suitedFor: ['professional', 'tutorial'],
+    personality: '先给读者一个清晰判断，再用例子和步骤讲透技术',
+    text: '#223247',
+    surface: '#ffffff',
+    extra: `
+.mly-body { font-size: 16px; line-height: 1.8; }
+.mly-title { color: #172638; font-size: 25px; line-height: 1.42; margin-bottom: 24px; }
+.mly-body h2 { margin: 32px 0 14px; color: #172638; }
+.mly-body h3 { margin: 24px 0 10px; color: #294963; font-size: 17px; }
+.mly-body blockquote { color: #223247; }
+.mly-lead { margin: 0 0 24px; padding: 16px 18px; background: #edf2f7; border-left: 4px solid #294963; }
+.mly-callout { margin: 20px 0; padding: 14px 16px; background: #ffffff; border: 1px solid #ccd8e3; }
+.mly-body .mly-callout-tag { color: #ffffff; background: #294963; }
+.mly-hero { margin: 24px 0; padding: 18px 12px; }
+.mly-body th { background: #edf2f7; color: #172638; }
+.mly-body figcaption, .mly-body .mly-image-caption { color: #515259; }
+`
   })
 ]
 
@@ -544,6 +567,8 @@ export function buildLayoutThemeCss(themeId: string, config: LayoutStyleConfig =
     quoteVariant === 'bar' ? `.mly-body blockquote { border-left: 4px solid ${accent}; border-radius: 0 6px 6px 0; background: #f7f8fa; padding: 12px 16px; }` : '',
     quoteVariant === 'card' ? `.mly-body blockquote { border-left: 0; border-radius: 8px; background: #f5f6f7; padding: 14px 16px; }` : '',
     quoteVariant === 'plain' ? `.mly-body blockquote { border-left: 0; border-radius: 0; background: transparent; padding: 4px 12px; color: #666666; }` : '',
+    config.calloutVariant === 'outline' ? `.mly-body .mly-callout { background: #ffffff; border: 1px solid ${accent}; border-radius: 6px; } .mly-body .mly-callout .mly-callout-tag { color: ${accent}; background: transparent; padding: 0; }` : '',
+    config.calloutVariant === 'tinted' ? `.mly-body .mly-callout { background: ${tintHex(accent)}; border: 0; border-left: 3px solid ${accent}; border-radius: 0 6px 6px 0; } .mly-body .mly-callout .mly-callout-tag { color: ${accent}; background: transparent; padding: 0; }` : '',
     accentColor ? `.mly-body strong,.mly-body em,.mly-body a,.mly-body sup { color: ${accentColor}; }.mly-body h2,.mly-body blockquote { border-left-color: ${accentColor}; }.mly-body th { background-color: ${accentColor}; border-color: ${accentColor}; }` : '',
     textColor ? `.mly-body,.mly-body p,.mly-body h2,.mly-body h3,.mly-body h4 { color: ${textColor}; }` : '',
     customCss?.trim() ?? ''

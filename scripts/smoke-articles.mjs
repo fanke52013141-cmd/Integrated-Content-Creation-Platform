@@ -28,6 +28,8 @@ const server = createServer(async (request, response) => {
   // 主进程 normalizeMarkdown 就会单独判它失败，另一篇照常入库
   const content = failSecondCandidate && body.includes('第 2 个独立成稿候选')
     ? '抱歉，这一篇没有按要求输出。'
+    : body.includes('多风格候选') || body.includes('不同风格的候选标题')
+      ? JSON.stringify({ titles: [{ text: '动笔前先搭框架', style: '直接', reason: '对应正文观点' }], digest: '从搭框架开始。' })
     : /只回复\s*OK/.test(body) ? 'OK' : isRevise ? REVISED : ARTICLE
   response.setHeader('Content-Type', 'application/json')
   response.end(JSON.stringify({ model: 'moliu-article-smoke', choices: [{ message: { content }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 100 } }))
@@ -76,6 +78,16 @@ try {
 
   // F02：编辑留下的未保存草稿，切页再回来必须还在
   await window.getByRole('button', { name: '源码编辑' }).click()
+  const beforeTitles = await window.locator(editorSelector).inputValue()
+  await window.getByRole('button', { name: '标题工坊', exact: true }).click()
+  const titleWorkshop = window.getByRole('dialog', { name: '标题与摘要工坊' })
+  await titleWorkshop.getByRole('button', { name: '生成候选标题', exact: true }).click()
+  const chooseTitle = titleWorkshop.getByRole('button', { name: '设为标题', exact: true }).first()
+  await chooseTitle.waitFor()
+  if (await window.locator(editorSelector).inputValue() !== beforeTitles) throw new Error('生成候选标题时修改了原稿')
+  await chooseTitle.click()
+  if (!(await window.locator(editorSelector).inputValue()).startsWith('# 动笔前先搭框架')) throw new Error('人工选择的标题未写入草稿')
+  await titleWorkshop.getByRole('button', { name: '关闭', exact: true }).last().click()
   await window.locator(editorSelector).fill(`${ARTICLE}\n\n${DRAFT_MARKER}：这一段没有保存，只存在于本地工作草稿。`)
   await window.locator('.article-save-state').getByText('已本地暂存 · 待保存版本', { exact: true }).waitFor()
   await window.getByRole('button', { name: '素材库' }).first().click()

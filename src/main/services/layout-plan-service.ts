@@ -17,6 +17,7 @@ import { parseLayoutPlan } from './layout-plan-parser.js'
 import { validateWechatLayout } from './layout-validator.js'
 import { contextBudget, modelOutputTokens } from './material-context.js'
 import { runControlledSkillLoop } from './skill-runner.js'
+import { layoutParagraphs } from '../../shared/layout-annotations.js'
 
 /**
  * 排版 AI（轻编排，PRD-排版AI §4.1）：根据成稿与配图资产产出 `<排版方案>`——
@@ -47,10 +48,12 @@ export class LayoutPlanService {
       ? assetOptions.map((asset) => `文件名：${asset.fileName} ｜ 类型：${asset.kind === 'cover' ? '封面' : '正文图'} ｜ 说明：${asset.alt}`).join('\n')
       : '（无可用图片资产）'
     const themeLines = themes.map((theme) => `${theme.id}（${theme.name}）`).join('、')
+    const paragraphs = layoutParagraphs(article.rawMarkdown)
 
     const systemPrompt = this.prompts.render('layout.plan')
     const userContent = [
       `<成稿>\n${escapeXml(article.rawMarkdown)}\n</成稿>`,
+      `<可标注段落>\n${paragraphs.map((item, index) => `${index + 1}. ${escapeXml(item.text.slice(0, 100))}`).join('\n')}\n</可标注段落>`,
       `<配图资产>\n${assetLines}\n</配图资产>`,
       account ? `<账号定位>\n${escapeXml(serializeAccountXml(account.fields, account.redlines, { memories: account.memories, memoryLimit: 5 }))}\n</账号定位>` : '',
       `<可用模板>\n${themeLines}\n</可用模板>`,
@@ -145,7 +148,16 @@ export class LayoutPlanService {
     }
 
     onStream?.({ phase: 'complete', index: 0, total: 1 })
-    return { plan, extractionMatched: true, warnings, paragraphCount, assetOptions, skillTrace }
+    const suggestions = new Map<number, 'lead' | 'key' | 'ok'>()
+    for (const match of raw.matchAll(/^\s*-?\s*标注[：:]\s*(\d+)\s*[｜|]\s*(lead|key|ok)\s*$/gm)) {
+      const paragraph = paragraphs[Number(match[1]) - 1]
+      if (paragraph && suggestions.size < 12) suggestions.set(paragraph.startLine, match[2] as 'lead' | 'key' | 'ok')
+    }
+    const suggestedAnnotations = suggestions.size ? {
+      articleVersionId: article.currentVersionId,
+      items: [...suggestions].map(([startLine, kind]) => ({ startLine, kind }))
+    } : undefined
+    return { plan, extractionMatched: true, warnings, paragraphCount, assetOptions, skillTrace, suggestedAnnotations }
   }
 
   /** 收集文章可用图片资产：正文图优先，封面单独标注；已在正文 Markdown 里的不再重复推荐 */

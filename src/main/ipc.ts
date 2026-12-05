@@ -9,6 +9,8 @@ import { listArticleGenres, listLayoutThemes } from './services/layout-themes.js
 import { renderLayoutMarkdown } from './services/article-layout-service.js'
 import { checkLayoutRendering } from './services/layout-render-check.js'
 import { validateWechatLayout } from './services/layout-validator.js'
+import { DEFAULT_LAYOUT_SECTION_ORDER } from '../shared/layout-config.js'
+import { WECHAT_LAYOUT_SAMPLE_OPTIONS } from '../shared/wechat-layout-samples.js'
 import {
   cancelAllGenerations,
   type GenerationDomain
@@ -141,7 +143,10 @@ const layoutStyleConfigSchema = z.object({
   textColor: z.string().regex(/^#[\da-fA-F]{6}$/).optional(),
   showTitleInBody: z.boolean().optional(),
   brandHeaderText: z.string().max(1200).optional(),
-  brandFooterText: z.string().max(1200).optional()
+  brandFooterText: z.string().max(1200).optional(),
+  sectionOrder: z.array(z.enum(DEFAULT_LAYOUT_SECTION_ORDER)).length(DEFAULT_LAYOUT_SECTION_ORDER.length)
+    .refine(order => new Set(order).size === order.length, '版式区块顺序不能包含重复项').optional(),
+  calloutVariant: z.enum(['tag', 'outline', 'tinted']).optional()
 }).strict()
 
 const layoutPresetPackageSchema = z.object({
@@ -166,7 +171,11 @@ const layoutPlanSchema = z.object({
   recommendedReason: z.string().max(300).optional(),
   coverAssetFileName: z.string().trim().min(1).max(200).optional(),
   leadIn: z.string().max(300).optional(),
-  closing: z.string().max(300).optional()
+  closing: z.string().max(300).optional(),
+  annotations: z.object({
+    articleVersionId: z.string().uuid(),
+    items: z.array(z.object({ startLine: z.number().int().nonnegative(), kind: z.enum(['lead', 'key', 'ok']) })).max(50)
+  }).optional()
 }).strict()
 
 const hotItemSchema = z.object({
@@ -532,7 +541,14 @@ export function registerIpc(container: AppContainer): void {
   handle('accounts:save', (_event, input: SaveAccountInput) => {
     const errors = validateAccountFields(input.fields)
     if (errors.length) throw new Error(errors.join('；'))
-    return database.saveAccount(input)
+    if (!input.initialLayoutThemeId) return database.saveAccount(input)
+    const themeId = z.string().parse(input.initialLayoutThemeId)
+    if (!listLayoutThemes().some(theme => theme.id === themeId)) throw new Error('排版主题不存在')
+    return database.atomic(() => {
+      const account = database.saveAccount(input)
+      database.setAccountLayoutDefault({ accountId: account.id, platform: 'wechat', themeId, expectedVersionId: null })
+      return account
+    })
   })
   handle('accounts:set-current', (_event, id: string) => {
     database.setCurrentAccount(requireId(id))
@@ -1058,12 +1074,12 @@ export function registerIpc(container: AppContainer): void {
   // 外部内容导入：文件读取与解析留在主进程，renderer 只拿预览与结果
   registerImportsIpc(handle, contentImport)
   handle('layouts:preview-sample',(_e,raw:unknown)=>{
-    const input=z.object({platform:z.enum(['wechat','xiaohongshu','web']),themeId:z.string().trim().min(1).max(60).optional(),customCss:z.string().max(20_000).optional(),styleConfig:layoutStyleConfigSchema.optional()}).parse(raw)
+    const input=z.object({platform:z.enum(['wechat','xiaohongshu','web']),themeId:z.string().trim().min(1).max(60).optional(),customCss:z.string().max(20_000).optional(),styleConfig:layoutStyleConfigSchema.optional(),sampleId:z.enum(WECHAT_LAYOUT_SAMPLE_OPTIONS.map(sample => sample.value)).optional()}).parse(raw)
     if(input.themeId&&input.themeId!=='custom'&&!listLayoutThemes().some((theme)=>theme.id===input.themeId))throw new Error('排版主题不存在')
     return articleLayoutService.previewSample(input)
   })
   handle('layouts:preview-article',(_e,raw:unknown)=>{
-    const input=z.object({articleId:z.string().uuid(),platform:z.enum(['wechat','xiaohongshu','web']),themeId:z.string().trim().min(1).max(60).optional(),customCss:z.string().max(20_000).optional(),styleConfig:layoutStyleConfigSchema.optional()}).parse(raw)
+    const input=z.object({articleId:z.string().uuid(),platform:z.enum(['wechat','xiaohongshu','web']),themeId:z.string().trim().min(1).max(60).optional(),customCss:z.string().max(20_000).optional(),styleConfig:layoutStyleConfigSchema.optional(),plan:layoutPlanSchema.optional()}).parse(raw)
     if(input.themeId&&input.themeId!=='custom'&&!listLayoutThemes().some((theme)=>theme.id===input.themeId))throw new Error('排版主题不存在')
     return articleLayoutService.previewArticle(input)
   })
@@ -1074,9 +1090,45 @@ export function registerIpc(container: AppContainer): void {
     if (!layout) throw new Error('排版稿不存在')
     return checkLayoutRendering(layout.html)
   })
+  handle('layouts:check-wechat-output', (_e, layoutId: string) => {
+    const layout = database.getArticleLayout(requireId(layoutId))
+    if (!layout || layout.platform !== 'wechat') throw new Error('请选择微信公众号排版稿')
+    return validateWechatLayout({ html: layout.html, title: layout.title })
+  })
   handle('layouts:account-default:get',(_e,accountId:string,platform:unknown)=>database.getAccountLayoutDefault(requireId(accountId),z.enum(['wechat','xiaohongshu','web']).parse(platform)))
   handle('layouts:account-versions:list',(_e,accountId:string,platform:unknown)=>database.listAccountLayoutVersions(requireId(accountId),z.enum(['wechat','xiaohongshu','web']).parse(platform)))
   handle('layouts:account-draft:get',(_e,accountId:string,platform:unknown)=>database.getAccountLayoutDraft(requireId(accountId),z.enum(['wechat','xiaohongshu','web']).parse(platform)))
+  handle('layouts:account-templates:list', (_event, accountId: string) => database.accountLayoutTemplates.list(requireId(accountId)))
+  const collectionAccount = (articleId: string): string => {
+    const accountId = database.getArticle(articleId)?.accountId
+    if (!accountId) throw new Error('请先为文章关联账号')
+    return accountId
+  }
+  handle('layouts:collections:list', (_event, raw: string) => {
+    const articleId = requireId(raw)
+    return database.accountLayoutTemplates.listCollections(articleId, collectionAccount(articleId))
+  })
+  handle('layouts:collections:save', (_event, raw: unknown) => {
+    const input = z.object({ articleId: z.string().uuid(), collectionId: z.string().uuid().optional(), name: z.string().trim().min(1).max(80), templateId: z.string().uuid().nullable() }).parse(raw)
+    return database.accountLayoutTemplates.saveCollection(collectionAccount(input.articleId), input.name, input.templateId, input.collectionId)
+  })
+  handle('layouts:collections:assign', (_event, raw: string, collection: unknown) => {
+    const articleId = requireId(raw)
+    database.accountLayoutTemplates.assignCollection(articleId, collectionAccount(articleId), z.string().uuid().nullable().parse(collection))
+  })
+  handle('layouts:account-templates:save', (_event, raw: unknown) => {
+    const { id, expectedRevision, ...template } = z.object({
+      accountId: z.string().uuid(), name: z.string().trim().min(1).max(80),
+      themeId: z.string().trim().min(1).max(60), styleConfig: layoutStyleConfigSchema,
+      customCss: z.string().max(20_000).optional(), id: z.string().uuid().optional(),
+      expectedRevision: z.number().int().min(1).optional()
+    }).strict().parse(raw)
+    if (template.themeId !== 'custom' && !listLayoutThemes().some(theme => theme.id === template.themeId)) throw new Error('排版主题不存在')
+    if ((id === undefined) !== (expectedRevision === undefined)) throw new Error('更新模板需要同时提供模板标识和版本')
+    return database.accountLayoutTemplates.save(id && expectedRevision !== undefined ? { ...template, id, expectedRevision } : template)
+  })
+  handle('layouts:account-templates:remove', (_event, accountId: string, id: string, expectedRevision: unknown) =>
+    database.accountLayoutTemplates.remove(requireId(accountId), requireId(id), z.number().int().min(1).parse(expectedRevision)))
   handle('layouts:account-draft:save',(_e,raw:unknown)=>{
     const input=z.object({accountId:z.string().uuid(),platform:z.enum(['wechat','xiaohongshu','web']),themeId:z.string().trim().min(1).max(60),styleConfig:layoutStyleConfigSchema,customCss:z.string().max(20_000).optional(),baseVersionId:z.string().uuid().nullable(),expectedRevision:z.number().int().min(0)}).parse(raw)
     if(input.themeId!=='custom'&&!listLayoutThemes().some((theme)=>theme.id===input.themeId))throw new Error('排版主题不存在')

@@ -127,6 +127,44 @@ export const MIGRATIONS: MigrationStep[] = [
         );
       `)
     }
+  },
+  {
+    version: 8,
+    description: '新增账号公众号模板库',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS account_layout_templates (
+          id TEXT PRIMARY KEY,
+          profile_id TEXT NOT NULL REFERENCES account_profiles(id) ON DELETE CASCADE,
+          name TEXT NOT NULL COLLATE NOCASE,
+          theme_id TEXT NOT NULL,
+          custom_css TEXT NOT NULL DEFAULT '',
+          style_config_json TEXT NOT NULL,
+          revision INTEGER NOT NULL CHECK(revision >= 1),
+          updated_at TEXT NOT NULL,
+          UNIQUE(profile_id, name)
+        );
+      `)
+    }
+  },
+  {
+    version: 9,
+    description: '新增公众号合集模板关联',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS layout_collections (
+          id TEXT PRIMARY KEY,
+          profile_id TEXT NOT NULL REFERENCES account_profiles(id) ON DELETE CASCADE,
+          name TEXT NOT NULL COLLATE NOCASE,
+          template_id TEXT REFERENCES account_layout_templates(id) ON DELETE SET NULL,
+          UNIQUE(profile_id, name)
+        );
+        CREATE TABLE IF NOT EXISTS article_layout_collections (
+          article_id TEXT PRIMARY KEY REFERENCES articles(id) ON DELETE CASCADE,
+          collection_id TEXT NOT NULL REFERENCES layout_collections(id) ON DELETE CASCADE
+        );
+      `)
+    }
   }
 ]
 

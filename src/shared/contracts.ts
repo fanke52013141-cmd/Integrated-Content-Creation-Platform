@@ -424,6 +424,7 @@ export interface GenerateAccountResult {
 }
 
 export interface SaveAccountInput {
+  initialLayoutThemeId?: string
   id?: string
   fields: AccountField[]
   wizardAnswers: WizardAnswer[]
@@ -431,6 +432,12 @@ export interface SaveAccountInput {
   source: 'ai' | 'manual' | 'restore'
   providerId?: string
   model?: string
+}
+
+export interface LayoutCollection {
+  id: string
+  name: string
+  templateId: string | null
 }
 
 export interface RestoreVersionInput {
@@ -962,6 +969,11 @@ export interface LayoutPlanInsertion {
 }
 
 /** AI 排版方案（PRD-排版AI §4.1 轻编排产物）。各字段均可缺省：缺什么就当「无此项」处理 */
+export interface LayoutParagraphAnnotation {
+  startLine: number
+  kind: 'lead' | 'key' | 'ok'
+}
+
 export interface LayoutPlan {
   insertions: LayoutPlanInsertion[]
   recommendedThemeId?: string
@@ -971,11 +983,13 @@ export interface LayoutPlan {
   leadIn?: string
   /** 文末互动语（渲染为普通段落） */
   closing?: string
+  annotations?: { articleVersionId: string; items: LayoutParagraphAnnotation[] }
 }
 
 export interface GenerateLayoutPlanInput { articleId: string; providerId: string; model: string; /** 用户已选主题时传入，AI 输出「沿用」而非另行推荐 */ userThemeId?: string; /** 排版多轮自检自修 Skill：规划 → 渲染合规与对比度实测 → 有告警自动修正 */ useSkill?: boolean }
 /** 生成排版方案的结果：extractionMatched=false 时 plan 为空方案，界面提示人工模式 */
 export interface GenerateLayoutPlanResult {
+  suggestedAnnotations?: LayoutPlan['annotations']
   plan: LayoutPlan
   extractionMatched: boolean
   /** 解析告警（锚点越界收敛、未知图片已丢弃等），界面如实展示 */
@@ -1006,6 +1020,8 @@ export interface LayoutThemeInfo {
   /** 主题预览底色；仅用于主题画廊，不参与最终排版 */
   surface?: string
 }
+export type LayoutTemplateSection = 'brandHeader' | 'title' | 'body' | 'references' | 'brandFooter'
+
 export interface LayoutStyleConfig {
   bodyFontSize?: number
   bodyLineHeight?: number
@@ -1023,12 +1039,28 @@ export interface LayoutStyleConfig {
   showTitleInBody?: boolean
   brandHeaderText?: string
   brandFooterText?: string
+  sectionOrder?: LayoutTemplateSection[]
+  calloutVariant?: 'tag' | 'outline' | 'tinted'
 }
 export interface AccountLayoutVersion { id: string; accountId: string; platform: LayoutPlatform; versionNumber: number; themeId: string; customCss?: string; styleConfig: LayoutStyleConfig; createdAt: string; updatedAt: string }
+
+export interface AccountLayoutTemplate {
+  id: string
+  accountId: string
+  name: string
+  themeId: string
+  customCss?: string
+  styleConfig: LayoutStyleConfig
+  revision: number
+  updatedAt: string
+}
+
+export type SaveAccountLayoutTemplateInput = Pick<AccountLayoutTemplate, 'accountId' | 'name' | 'themeId' | 'customCss' | 'styleConfig'> &
+  ({ id?: never; expectedRevision?: never } | { id: string; expectedRevision: number })
 export interface SetAccountLayoutDefaultInput { accountId: string; platform: LayoutPlatform; themeId: string; styleConfig?: LayoutStyleConfig; customCss?: string; expectedVersionId?: string | null }
 export interface AccountLayoutDraft { accountId: string; platform: LayoutPlatform; themeId: string; styleConfig: LayoutStyleConfig; customCss?: string; baseVersionId: string | null; revision: number; updatedAt: string }
 export interface SaveAccountLayoutDraftInput { accountId: string; platform: LayoutPlatform; themeId: string; styleConfig: LayoutStyleConfig; customCss?: string; baseVersionId: string | null; expectedRevision: number }
-export interface LayoutPreviewSampleInput { platform: LayoutPlatform; themeId?: string; styleConfig?: LayoutStyleConfig; customCss?: string }
+export interface LayoutPreviewSampleInput { platform: LayoutPlatform; themeId?: string; styleConfig?: LayoutStyleConfig; customCss?: string; sampleId?: import('./wechat-layout-samples.js').WechatLayoutSampleId }
 export interface LayoutPreviewResult { title: string; html: string; plainText: string; themeId: string }
 export interface LayoutPresetPackage { format: 'moliu-layout-preset'; schemaVersion: 1; exportedAt: string; themeId: string; styleConfig: LayoutStyleConfig; /** 高级自定义 CSS（themeId='custom' 或含覆盖规则时随包导出，批次 7 起完整支持） */ customCss?: string }
 /** 文章类型的一键排版预设：选中类型即装配主题 + 样式 + 推荐组件 */
@@ -1461,11 +1493,18 @@ export interface MoliuApi {
     setAccountDefault(input: SetAccountLayoutDefaultInput): Promise<AccountLayoutVersion>
     getAccountDraft(accountId: string, platform: LayoutPlatform): Promise<AccountLayoutDraft | null>
     saveAccountDraft(input: SaveAccountLayoutDraftInput): Promise<AccountLayoutDraft>
+    listAccountTemplates(accountId: string): Promise<AccountLayoutTemplate[]>
+    listCollections(articleId: string): Promise<{ collections: LayoutCollection[]; selectedId: string | null }>
+    saveCollection(input: { articleId: string; collectionId?: string; name: string; templateId: string | null }): Promise<LayoutCollection>
+    assignCollection(articleId: string, collectionId: string | null): Promise<void>
+    saveAccountTemplate(input: SaveAccountLayoutTemplateInput): Promise<AccountLayoutTemplate>
+    removeAccountTemplate(accountId: string, id: string, expectedRevision: number): Promise<void>
     activateAccountDraft(accountId: string, platform: LayoutPlatform, revision: number): Promise<AccountLayoutVersion>
     previewSample(input: LayoutPreviewSampleInput): Promise<LayoutPreviewResult>
     previewArticle(input: CreateArticleLayoutInput): Promise<LayoutPreviewResult>
     /** 渲染级检测（阶段四）：隐藏窗口真实测量溢出/叠字。推送前主进程也会自动执行 */
     renderCheck(layoutId: string): Promise<import('./render-measure.js').LayoutRenderIssue[]>
+    checkWechatOutput(layoutId: string): Promise<LayoutViolation[]>
     remove(id: string): Promise<void>
   }
   publishing: {

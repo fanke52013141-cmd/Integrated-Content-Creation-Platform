@@ -1,4 +1,12 @@
-import type { LayoutStyleConfig } from './contracts.js'
+import type { LayoutStyleConfig, LayoutTemplateSection } from './contracts.js'
+
+export const DEFAULT_LAYOUT_SECTION_ORDER = ['brandHeader', 'title', 'body', 'references', 'brandFooter'] as const satisfies readonly LayoutTemplateSection[]
+
+export function resolveLayoutSectionOrder(order?: readonly LayoutTemplateSection[]): readonly LayoutTemplateSection[] {
+  if (Array.isArray(order) && order.length === DEFAULT_LAYOUT_SECTION_ORDER.length &&
+      DEFAULT_LAYOUT_SECTION_ORDER.every(section => order.includes(section))) return order
+  return DEFAULT_LAYOUT_SECTION_ORDER
+}
 
 export const DEFAULT_STYLE_CONFIG: LayoutStyleConfig = {
   bodyFontSize: 16,
@@ -24,7 +32,9 @@ export function normalizeStyleConfig(config?: LayoutStyleConfig): LayoutStyleCon
 export function sameStyleConfig(left: LayoutStyleConfig, right: LayoutStyleConfig): boolean {
   const a = normalizeStyleConfig(left)
   const b = normalizeStyleConfig(right)
-  return ([
+  return (a.calloutVariant ?? 'tag') === (b.calloutVariant ?? 'tag') &&
+    resolveLayoutSectionOrder(a.sectionOrder).join(',') === resolveLayoutSectionOrder(b.sectionOrder).join(',') &&
+    ([
     'bodyFontSize', 'bodyLineHeight', 'paragraphSpacing', 'paragraphFirstLineIndent', 'bodyFontFamily',
     'heading2FontSize', 'heading3FontSize', 'heading2Variant', 'quoteVariant', 'imageRadius',
     'imageCaptionFontSize', 'accentColor', 'textColor', 'showTitleInBody', 'brandHeaderText', 'brandFooterText'

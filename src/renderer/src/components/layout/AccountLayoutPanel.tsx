@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { AccountLayoutDraft, AccountLayoutVersion, ArticleSummary, LayoutPreviewResult, LayoutStyleConfig, LayoutThemeInfo } from '../../../../shared/contracts'
+import type { AccountLayoutDraft, AccountLayoutTemplate, AccountLayoutVersion, ArticleSummary, LayoutPreviewResult, LayoutStyleConfig, LayoutThemeInfo } from '../../../../shared/contracts'
 import { DEFAULT_STYLE_CONFIG, normalizeStyleConfig, sameStyleConfig } from '../../../../shared/layout-config'
+import { WECHAT_LAYOUT_SAMPLE_OPTIONS } from '../../../../shared/wechat-layout-samples'
 import { errorMessage, formatFullDate } from '../../lib'
 import type { ToastState } from '../Toast'
 import { useConfirm } from '../useConfirm'
 import { Select } from '../Select'
-import { LayoutStyleFields } from './LayoutStyleFields'
+import { TemplateStyleEditor, useTemplatePreviewSelection } from './TemplateStyleEditor'
 import { ThemeGallery } from './ThemeGallery'
+import { LayoutTemplateLibrary } from './LayoutTemplateLibrary'
 import { layoutPreviewDocument } from './preview-document'
 
 interface EditingLayout {
@@ -56,10 +58,12 @@ export function AccountLayoutPanel({ accountId, accountName, showToast, onDirtyC
   const [saved, setSaved] = useState<EditingLayout | null>(null)
   const [recovery, setRecovery] = useState<WorkingCopy | null>(null)
   const [previewSource, setPreviewSource] = useState('sample')
+  const [previewVersion, setPreviewVersion] = useState<'editing' | 'active'>('editing')
   const [deviceWidth, setDeviceWidth] = useState(375)
   const [preview, setPreview] = useState<LayoutPreviewResult | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewError, setPreviewError] = useState('')
+  const { section, setSection, onPreviewLoad } = useTemplatePreviewSelection()
   const storageKey = `moliu:account-layout-working:${accountId}:wechat`
   const editing = useMemo(() => ({ themeId, styleConfig, customCss, baseVersionId }), [themeId, styleConfig, customCss, baseVersionId])
   const dirty = !loading && Boolean(saved && !sameEditing(saved, editing))
@@ -71,6 +75,16 @@ export function AccountLayoutPanel({ accountId, accountName, showToast, onDirtyC
     setStyleConfig(normalizeStyleConfig(value.styleConfig))
     setCustomCss(value.customCss)
     setBaseVersionId(value.baseVersionId)
+  }
+
+  function selectTheme(next: string): void {
+    setThemeId(next)
+    setPreviewVersion('editing')
+  }
+
+  const updateStyles: typeof setStyleConfig = (next) => {
+    setStyleConfig(next)
+    setPreviewVersion('editing')
   }
 
   useEffect(() => {
@@ -92,6 +106,8 @@ export function AccountLayoutPanel({ accountId, accountName, showToast, onDirtyC
       setVersions(history)
       setDraft(nextDraft)
       setArticles(nextArticles.items)
+      setPreviewSource(sourceId => WECHAT_LAYOUT_SAMPLE_OPTIONS.some(sample => sample.value === sourceId) || nextArticles.items.some(article => article.id === sourceId) ? sourceId : 'sample')
+      if (!current) setPreviewVersion('editing')
       const source = nextDraft ?? current
       const initial: EditingLayout = { themeId: source?.themeId ?? 'editorial', styleConfig: normalizeStyleConfig(source?.styleConfig), customCss: source?.customCss ?? '', baseVersionId: nextDraft ? nextDraft.baseVersionId : current?.id ?? null }
       setSaved(initial)
@@ -129,9 +145,11 @@ export function AccountLayoutPanel({ accountId, accountName, showToast, onDirtyC
     let cancelled = false
     setPreviewLoading(true)
     const timer = window.setTimeout(() => {
-      const input = { platform: 'wechat' as const, themeId, styleConfig, customCss }
-      const pending = previewSource === 'sample'
-        ? window.moliu.layouts.previewSample(input)
+      const target = previewVersion === 'active' && active ? active : { themeId, styleConfig, customCss }
+      const input = { platform: 'wechat' as const, themeId: target.themeId, styleConfig: target.styleConfig, customCss: target.customCss }
+      const sample = WECHAT_LAYOUT_SAMPLE_OPTIONS.find(option => option.value === previewSource)
+      const pending = previewSource === 'sample' || sample
+        ? window.moliu.layouts.previewSample({ ...input, sampleId: sample?.value })
         : window.moliu.layouts.previewArticle({ ...input, articleId: previewSource })
       void pending.then((result) => {
         if (cancelled) return
@@ -141,7 +159,7 @@ export function AccountLayoutPanel({ accountId, accountName, showToast, onDirtyC
         .finally(() => { if (!cancelled) setPreviewLoading(false) })
     }, 250)
     return () => { cancelled = true; window.clearTimeout(timer) }
-  }, [loading, loadError, themeId, styleConfig, customCss, previewSource])
+  }, [loading, loadError, themeId, styleConfig, customCss, previewSource, previewVersion, active])
 
   async function persistDraft(): Promise<AccountLayoutDraft> {
     const result = await window.moliu.layouts.saveAccountDraft({ accountId, platform: 'wechat', themeId, styleConfig, customCss: customCss || undefined, baseVersionId, expectedRevision: draft?.revision ?? 0 })
@@ -216,6 +234,21 @@ export function AccountLayoutPanel({ accountId, accountName, showToast, onDirtyC
   async function loadVersion(version: AccountLayoutVersion): Promise<void> {
     if (dirty && !(await confirm({ title: '载入历史版式？', message: '将替换当前未保存参数。启用时会创建新版本，历史稿保持原样。', confirmLabel: '载入参数' }))) return
     applyEditing({ themeId: version.themeId, styleConfig: version.styleConfig, customCss: version.customCss ?? '', baseVersionId: active?.id ?? null })
+    setPreviewVersion('editing')
+  }
+
+  async function startTemplate(): Promise<void> {
+    if (dirty && !(await confirm({ title: '新建模板？', message: '将清空当前未保存的样式调整。已启用的账号版式仍可从历史载入。', confirmLabel: '新建模板' }))) return
+    applyEditing({ themeId: 'minimal', styleConfig: DEFAULT_STYLE_CONFIG, customCss: '', baseVersionId: active?.id ?? null })
+    setRecovery(null)
+    setPreviewVersion('editing')
+  }
+
+  async function loadTemplate(template: AccountLayoutTemplate): Promise<void> {
+    if (dirty && !(await confirm({ title: '载入模板？', message: '将替换当前未保存的样式调整。账号已启用版式保留当前版本。', confirmLabel: '载入模板' }))) return
+    applyEditing({ themeId: template.themeId, styleConfig: template.styleConfig, customCss: template.customCss ?? '', baseVersionId: active?.id ?? null })
+    setRecovery(null)
+    setPreviewVersion('editing')
   }
 
   if (loading) return <section className="panel"><p>正在读取公众号版式…</p></section>
@@ -223,8 +256,9 @@ export function AccountLayoutPanel({ accountId, accountName, showToast, onDirtyC
 
   return <section className="account-layout-panel">
     <header className="account-layout-heading">
-      <div><h3>{accountName} · 公众号固定版式</h3><p className="micro-copy">{active ? `当前启用 V${active.versionNumber} · ${formatFullDate(active.createdAt)}` : '尚未启用专属版式，文章暂用系统默认主题'}{dirty ? ' · 有未保存编辑' : draft ? ' · 编辑草稿已保存' : ''}</p></div>
+      <div><h3>{accountName} · 公众号模板工作台</h3><p className="micro-copy">{active ? `当前启用 V${active.versionNumber} · ${formatFullDate(active.createdAt)}` : '尚未启用专属版式，文章暂用系统默认主题'}{dirty ? ' · 有未保存编辑' : draft ? ' · 编辑草稿已保存' : ''}</p></div>
       <div className="layout-style-actions">
+        <button className="button secondary compact" disabled={busy} onClick={() => void startTemplate()}>从基础版式新建</button>
         <button className="button ghost compact" disabled={busy} onClick={() => void reload()}>重新读取</button>
         <button className="button secondary compact" disabled={busy || (!dirty && Boolean(draft))} onClick={() => void saveDraft()}>保存草稿</button>
         <button className="button primary compact" disabled={busy || !canActivate || baselineChanged} onClick={() => void activate()}>{busy ? '正在保存…' : '启用为新版本'}</button>
@@ -234,22 +268,33 @@ export function AccountLayoutPanel({ accountId, accountName, showToast, onDirtyC
     {recovery && <div className="account-layout-notice"><span>本窗口有一份未保存编辑，与已保存草稿版本不同。</span><button className="button secondary compact" disabled={busy} onClick={() => { applyEditing(recovery); setRecovery(null) }}>恢复本窗口编辑</button></div>}
     <div className="account-layout-designer">
       <div className="panel account-layout-controls">
-        <label className="field"><span>基础主题</span><Select ariaLabel="基础主题" value={themeId} disabled={busy} onChange={setThemeId} options={[...(themeId === 'custom' ? [{value:'custom',label:'已有高级 CSS 主题'}] : []), ...themes.map(theme => ({value:theme.id,label:theme.name}))]} /></label>
-        <ThemeGallery themes={themes} value={themeId} onChange={setThemeId} disabled={busy} />
+        <details className="account-layout-history">
+          <summary>我的模板</summary>
+          <LayoutTemplateLibrary key={accountId} accountId={accountId} editing={editing} disabled={busy} onLoad={loadTemplate} showToast={showToast} />
+        </details>
+        <label className="field"><span>基础主题</span><Select ariaLabel="基础主题" value={themeId} disabled={busy} onChange={selectTheme} options={[...(themeId === 'custom' ? [{value:'custom',label:'已有高级 CSS 主题'}] : []), ...themes.map(theme => ({value:theme.id,label:theme.name}))]} /></label>
         {customCss && <p className="micro-copy">已保留此版本的高级 CSS；结构化版式包暂不包含这部分规则。</p>}
-        <LayoutStyleFields value={styleConfig} onChange={setStyleConfig} disabled={busy} platform="wechat" themes={themes} themeId={themeId} />
+        <TemplateStyleEditor value={styleConfig} onChange={updateStyles} disabled={busy} platform="wechat" themes={themes} themeId={themeId} section={section} onSectionChange={setSection} />
+        <details className="account-layout-history">
+          <summary>浏览基础主题</summary>
+          <ThemeGallery themes={themes} value={themeId} onChange={selectTheme} disabled={busy} />
+        </details>
         <div className="layout-style-actions"><button className="button ghost compact" disabled={busy} onClick={() => void importPreset()}>导入版式包</button><button className="button ghost compact" disabled={busy || Boolean(customCss) || themeId === 'custom'} title={customCss ? '当前含高级 CSS，暂不支持完整导出' : undefined} onClick={() => void exportPreset()}>导出当前参数</button></div>
         <p className="micro-copy">启用后仅影响新生成的排版稿。</p>
         <details className="account-layout-history"><summary>已启用版本历史 · {versions.length}</summary>{versions.map((version) => <div className="layout-style-history-row" key={version.id}><span><strong>V{version.versionNumber}{version.id === active?.id ? ' · 当前启用' : ''}</strong><small>{formatFullDate(version.createdAt)}</small></span><button className="button ghost compact" disabled={busy} onClick={() => void loadVersion(version)}>载入参数</button></div>)}</details>
       </div>
       <div className="panel account-layout-preview">
+        {active && <div className="layout-style-actions" role="group" aria-label="同文对照">
+          <button className="button secondary compact" aria-pressed={previewVersion === 'editing'} onClick={() => { if (previewVersion !== 'editing') { setPreview(null); setPreviewVersion('editing') } }}>正在编辑</button>
+          <button className="button secondary compact" aria-pressed={previewVersion === 'active'} onClick={() => { if (previewVersion !== 'active') { setPreview(null); setPreviewVersion('active') } }}>已启用 V{active.versionNumber}</button>
+        </div>}
         <div className="account-layout-preview-options">
-          <label className="field"><span>预览内容</span><Select ariaLabel="预览内容" value={previewSource} onChange={setPreviewSource} options={[{value:'sample',label:'标准组件样稿'},...articles.map(article => ({value:article.id,label:article.title}))]} /></label>
+          <label className="field"><span>预览内容</span><Select ariaLabel="预览内容" value={previewSource} onChange={setPreviewSource} options={[{value:'sample',label:'标准组件样稿'}, ...WECHAT_LAYOUT_SAMPLE_OPTIONS, ...articles.map(article => ({value:article.id,label:article.title}))]} /></label>
           <label className="field"><span>近似设备宽度</span><Select ariaLabel="近似设备宽度" value={String(deviceWidth)} onChange={value => setDeviceWidth(Number(value))} options={[{value:'320',label:'窄屏 320px'},{value:'375',label:'标准 375px'},{value:'430',label:'宽屏 430px'}]} /></label>
         </div>
         <p className="micro-copy" role="status">{previewLoading ? '正在更新预览…' : previewError ? '当前参数未能生成预览' : '预览仅供参考；实际微信效果仍需实机验收。'}</p>
         {previewError && <p className="account-layout-error" role="alert">{previewError}</p>}
-        {preview && <div className="layout-device" style={{ width: deviceWidth }}><iframe className="layout-preview-frame" title={`${accountName}公众号版式设计预览`} sandbox="allow-same-origin" srcDoc={layoutPreviewDocument(preview.html)} /></div>}
+        {preview && <div className="layout-device" style={{ width: deviceWidth }}><iframe className="layout-preview-frame" title={`${accountName}公众号版式设计预览`} sandbox="allow-same-origin" onLoad={previewVersion === 'editing' ? onPreviewLoad : undefined} srcDoc={layoutPreviewDocument(preview.html)} /></div>}
       </div>
     </div>
     {ConfirmPortal}

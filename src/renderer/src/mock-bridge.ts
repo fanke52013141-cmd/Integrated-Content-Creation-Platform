@@ -637,16 +637,23 @@ function createMockBridge(): MoliuApi {
           createdAt: new Date().toISOString(), violations: []
         }),
       previewSample: () => Promise.resolve({ title: '固定版式标准样稿', html: '', plainText: '', themeId: 'editorial' }),
+      listCollections: async () => ({ collections: [], selectedId: null }),
+      saveCollection: async (input: { collectionId?: string; name: string; templateId: string | null }) => ({ id: input.collectionId ?? crypto.randomUUID(), name: input.name, templateId: input.templateId }),
+      assignCollection: async () => undefined,
       previewArticle: () => Promise.reject(new Error('请在桌面应用中预览文章版式')),
       generatePlan: () => Promise.reject(new Error('请在桌面应用中生成 AI 排版方案')),
       getAccountDefault: () => Promise.resolve(null),
       getAccountDraft: () => Promise.resolve(null),
       saveAccountDraft: () => Promise.reject(new Error('请在桌面应用中保存版式草稿')),
+      listAccountTemplates: () => Promise.resolve([]),
+      saveAccountTemplate: () => Promise.reject(new Error('请在桌面应用中保存模板')),
+      removeAccountTemplate: () => Promise.reject(new Error('请在桌面应用中删除模板')),
       activateAccountDraft: () => Promise.reject(new Error('请在桌面应用中启用账号版式')),
       listAccountVersions: () => emptyArray(),
       setAccountDefault: (input: unknown) => Promise.resolve(input),
       create: (input: unknown) => Promise.resolve(input),
       renderCheck: () => Promise.resolve([]),
+      checkWechatOutput: () => Promise.reject(new Error('请在桌面应用中检查公众号排版稿')),
       remove: () => void_()
     },
     publishing: {

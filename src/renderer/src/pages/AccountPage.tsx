@@ -305,6 +305,15 @@ function AccountWizard({
   const [confirmRegenerate, setConfirmRegenerate] = useState(false)
   /** 基线先行：进入生成前先把答案落成草稿账号，AI 失败/中断也不丢答案 */
   const [baselineId, setBaselineId] = useState<string>()
+  const [initialLayoutThemeId, setInitialLayoutThemeId] = useState('')
+  const [initialLayoutThemes, setInitialLayoutThemes] = useState<Array<{ value: string; label: string }>>([])
+  useEffect(() => {
+    let active = true
+    void window.moliu.layouts.themes().then(items => {
+      if (active) setInitialLayoutThemes(items.map(item => ({ value: item.id, label: item.name })))
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     localStorage.setItem('moliu:wizard-draft', JSON.stringify(answers))
@@ -365,6 +374,7 @@ function AccountWizard({
       const baseId = await ensureBaseline()
       const saved = await window.moliu.accounts.save({
         id: baseId,
+        initialLayoutThemeId: initialLayoutThemeId || undefined,
         fields,
         wizardAnswers: answers,
         status,
@@ -436,6 +446,11 @@ function AccountWizard({
         </aside>
 
         <div className="wizard-workspace">
+          {step === 7 && fields.length > 0 && <label className="field">
+            <span>默认公众号模板</span>
+            <Select ariaLabel="默认公众号模板" value={initialLayoutThemeId} onChange={setInitialLayoutThemeId}
+              disabled={saving} options={[{ value: '', label: '暂不关联' }, ...initialLayoutThemes]} />
+          </label>}
           {step < 7 && currentQuestion ? (
             <div className="question-card">
               <h3 id="wizard-current-question">

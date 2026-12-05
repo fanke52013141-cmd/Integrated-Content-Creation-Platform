@@ -1,0 +1,21 @@
+.template-style-editor {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.template-section-order {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 24px;
+}
+
+.template-section-order li {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.template-section-order li > .layout-style-actions {
+  display: inline-flex;
+  margin-left: 8px;
+}

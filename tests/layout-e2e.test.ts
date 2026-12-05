@@ -97,6 +97,24 @@ describe('P1 端到端：真实排版输出必须通过校验', () => {
     expect(violations.some((v) => v.message.includes('position:fixed/absolute/sticky'))).toBe(true)
   })
 
+  it('自定义模板保留正文和参考链接，并以内联样式输出组件', () => {
+    const markdown = '# 文章标题\n\n正文 [资料](https://example.com/source)。\n\n::: key 核心要点\n:::'
+    const { html, title, plainText } = renderLayoutMarkdown(markdown, 'wechat', 'editorial', undefined, {
+      brandHeaderText: '账号开头',
+      brandFooterText: '账号落款',
+      showTitleInBody: true,
+      sectionOrder: ['title', 'brandHeader', 'body', 'brandFooter', 'references'],
+      calloutVariant: 'outline'
+    })
+    expect(html.indexOf('文章标题')).toBeLessThan(html.indexOf('账号开头'))
+    expect(html.indexOf('核心要点')).toBeLessThan(html.indexOf('账号落款'))
+    expect(html.indexOf('账号落款')).toBeLessThan(html.indexOf('参考链接'))
+    expect(html).toContain('https://example.com/source')
+    expect(html).toMatch(/<section style="[^"]*border:\s*1px solid #b45309[^"]*">/)
+    expect(plainText.startsWith('文章标题\n\n账号开头')).toBe(true)
+    expect(hasBlockingViolation(validateWechatLayout({ html, title }))).toBe(false)
+  })
+
   it('全部文章类型都不产生 div / script', () => {
     for (const { markdown } of REAL_WORLD_ARTICLES) {
       const { html } = renderLayoutMarkdown(markdown, 'wechat', 'wechat-green')

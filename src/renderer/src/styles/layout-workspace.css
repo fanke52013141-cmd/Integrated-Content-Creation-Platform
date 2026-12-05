@@ -15,6 +15,12 @@
 .layout-device { padding: 28px 24px; border-radius: 8px; box-shadow: var(--shadow-sm); }
 .layout-device::before { display: none; }
 .layout-device-hint { margin: 0 0 12px; }
+.layout-compatibility > summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
+.layout-compatibility-report { display: grid; gap: 8px; padding: 8px 0; }
+.layout-compatibility-report > button { justify-self: start; }
+.layout-compatibility-report p, .layout-compatibility-report dl { margin: 0; }
+.layout-compatibility-report dt { font-weight: 650; }
+.layout-compatibility-report dd { margin: 0 0 6px; color: var(--text-secondary); }
 @media (max-width: 1280px) { .layouts-page .layout-composer { grid-template-columns: repeat(2, minmax(0, 1fr)); } .layout-composer > .button { grid-column: auto; justify-self: start; } }
 @media (max-width: 900px) { .layouts-page .layout-workbench { grid-template-columns: minmax(0, 1fr); } .layout-versions { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); } .layout-versions header { width: 100%; } .layout-versions .layout-version-item { flex: 1 1 220px; min-width: 0; } }
 @media (max-width: 760px) { .layouts-page .layout-composer { grid-template-columns: minmax(0, 1fr); } .layout-preview { padding: 20px; } .layout-device-wrap { padding: 16px; } }

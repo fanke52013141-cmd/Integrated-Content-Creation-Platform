@@ -151,6 +151,19 @@ describe('applyLayoutPlan', () => {
     expect(result).toContain('a\n\n\nb')
   })
 
+  it('逐段标注按原文边界包裹段落，并把该段的 AI 配图落在组件之后', () => {
+    const source = '# 标题\n\n重复段落。\n\n中间段。\n\n重复段落。'
+    const result = applyLayoutPlan(source, {
+      insertions: [{ assetFileName: 'inline.png', anchor: 'after-paragraph', paragraph: 3, alt: '配图', note: '' }],
+      annotations: { articleVersionId: 'source-version', items: [{ startLine: 6, kind: 'key' }, { startLine: 2, kind: 'lead' }] }
+    })
+    expect(result).toBe('# 标题\n\n::: lead\n重复段落。\n:::\n\n中间段。\n\n::: key\n重复段落。\n:::\n\n![配图](moliu-asset://assets/inline.png)')
+    const output = renderLayoutMarkdown(result, 'wechat')
+    expect(output.html).toContain('重点')
+    expect(output.plainText).not.toContain(':::')
+    expect(output.plainText.match(/重复段落。/g)).toHaveLength(2)
+  })
+
   it('带方案的渲染产物包含插入图与导读（渲染管线串联）', () => {
     const plan: LayoutPlan = {
       insertions: [{ assetFileName: 'inline-b.png', anchor: 'after-paragraph', paragraph: 2, note: '', alt: '信息图' }],
@@ -200,7 +213,9 @@ describe('LayoutPlanService 全链路（mock 网关）', () => {
       '沿用：wechat-green ｜ 理由：用户已选',
       '封面位：cover-a.png ｜ 说明：首图',
       '导读：三段看懂注意力。',
-      '结尾互动语：评论区聊聊。'
+      '结尾互动语：评论区聊聊。',
+      '- 标注：2 ｜ key',
+      '- 标注：99 ｜ ok'
     ].join('\n'), true) as unknown as ModelGateway, makePromptRegistryStub())
     const result = await service.generate({ articleId: article.id, providerId: provider.id, model: 'mock', userThemeId: 'wechat-green' })
     expect(result.extractionMatched).toBe(true)
@@ -210,6 +225,8 @@ describe('LayoutPlanService 全链路（mock 网关）', () => {
     expect(result.plan.insertions[0]).toMatchObject({ assetFileName: 'inline-b.png', anchor: 'after-paragraph', paragraph: 2 })
     expect(result.plan.recommendedThemeId).toBe('wechat-green')
     expect(result.plan.coverAssetFileName).toBe('cover-a.png')
+    expect(result.suggestedAnnotations).toEqual({ articleVersionId: article.currentVersionId, items: [{ startLine: 4, kind: 'key' }] })
+    expect(result.plan.annotations).toBeUndefined()
     expect(result.plan.leadIn).toBe('三段看懂注意力。')
   })
 
@@ -249,5 +266,24 @@ describe('LayoutPlanService 全链路（mock 网关）', () => {
     const saved = new ArticleLayoutService(db).create({ articleId: article.id, platform: 'wechat', themeId: 'wechat-green' })
     expect(saved.html).not.toContain('moliu-asset')
     expect(saved.layoutConfigSnapshot?.plan).toBeUndefined()
+  })
+
+  it('逐段标注存入稿件快照，正文更新后必须重新确认', () => {
+    const { db, article } = setup(ARTICLE)
+    const service = new ArticleLayoutService(db)
+    const plan: LayoutPlan = {
+      insertions: [],
+      annotations: { articleVersionId: article.currentVersionId, items: [{ startLine: 4, kind: 'ok' }] }
+    }
+    const saved = service.create({ articleId: article.id, platform: 'wechat', plan })
+    expect(saved.html).toContain('结论')
+    expect(saved.html).toContain('第二段讲注意力机制。')
+    expect(db.getArticleLayout(saved.id)?.layoutConfigSnapshot?.plan?.annotations).toEqual(plan.annotations)
+    expect(db.getArticle(article.id)?.rawMarkdown).toBe(ARTICLE)
+    expect(() => service.create({ articleId: article.id, platform: 'wechat', plan: {
+      insertions: [], annotations: { articleVersionId: article.currentVersionId, items: [{ startLine: 0, kind: 'key' }] }
+    } })).toThrow('段落标注已失效')
+    db.saveArticle({ ...article, source: 'manual', rawMarkdown: ARTICLE.replace('第二段讲注意力机制。', '改写后的第二段。') })
+    expect(() => service.create({ articleId: article.id, platform: 'wechat', plan })).toThrow('正文已有新版本')
   })
 })
