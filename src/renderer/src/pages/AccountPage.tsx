@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   Check,
   ContactRound,
   ClipboardList,
@@ -18,7 +17,6 @@ import {
   Save,
   Search,
   PanelsTopLeft,
-  ShieldAlert,
   Sparkles,
   Trash2
 } from 'lucide-react'
@@ -28,7 +26,6 @@ import {
   type AccountField,
   type AccountProfile,
   type AccountProfileSummary,
-  type AccountRedlineKind,
   type AccountStyleSample,
   type ArticleSummary,
   type GenerateAccountResult,
@@ -132,7 +129,7 @@ export function AccountPage({
         embedded
         onDirtyChange={setEditorDirty}
         onBack={() => {}}
-        onChanged={(updated) => { setAccount((current) => current?.id === updated.id ? updated : current); void onRefresh() }}
+        onChanged={(updated) => { setAccount((current) => updated?.id === current?.id && updated ? updated : current); void onRefresh() }}
         onNavigate={onNavigate}
         showToast={showToast}
       /> : null}
@@ -532,15 +529,13 @@ function AccountWizard({
   )
 }
 
-type AccountDimension = 'fields' | 'redlines' | 'samples' | 'platforms' | 'memories' | 'layout'
+type AccountDimension = 'fields' | 'samples' | 'platforms' | 'layout'
 
 const dimensionTabs: Array<{ id: AccountDimension; label: string }> = [
   { id: 'fields', label: '定位字段' },
-  { id: 'redlines', label: '内容红线' },
   { id: 'samples', label: '标杆样文' },
   { id: 'platforms', label: '平台账号' },
   { id: 'layout', label: '公众号版式' },
-  { id: 'memories', label: '账号记忆' }
 ]
 
 function AccountEditor({
@@ -651,7 +646,6 @@ function AccountEditor({
           onBack()
         }} /></div>}
         <div className="editor-title">
-          {embedded && <span className="account-profile-label">当前选中 · ACCOUNT PROFILE</span>}
           <h1>{loadedAccount.name}</h1>
           {dirty && <span className="unsaved-dot">未保存</span>}
         </div>
@@ -695,16 +689,10 @@ function AccountEditor({
             }}
           >
             {tab.id === 'fields' && <ContactRound size={16} />}
-            {tab.id === 'redlines' && <ShieldAlert size={16} />}
             {tab.id === 'samples' && <FileText size={16} />}
             {tab.id === 'platforms' && <Globe size={16} />}
-            {tab.id === 'memories' && <BookOpen size={16} />}
             {tab.id === 'layout' && <PanelsTopLeft size={16} />}
             {tab.label}
-            {tab.id === 'redlines' && loadedAccount.redlines.length > 0 && <span className="count-badge">{loadedAccount.redlines.length}</span>}
-            {tab.id === 'samples' && loadedAccount.styleSamples.length > 0 && <span className="count-badge">{loadedAccount.styleSamples.length}</span>}
-            {tab.id === 'platforms' && loadedAccount.platformAccounts.length > 0 && <span className="count-badge">{loadedAccount.platformAccounts.length}</span>}
-            {tab.id === 'memories' && loadedAccount.memories.length > 0 && <span className="count-badge">{loadedAccount.memories.length}</span>}
           </button>
         ))}
       </div>
@@ -729,9 +717,9 @@ function AccountEditor({
             />
           </div>
 
-          <details className="account-context-details">
-          <summary>结构预览与版本历史</summary>
-          <aside className="account-context">
+          <section className="account-context-details">
+            <h2>结构预览与版本历史</h2>
+          <div className="account-context">
             <section className="panel xml-panel">
               <div className="section-heading">
                 <div><h3>结构预览</h3></div>
@@ -750,13 +738,12 @@ function AccountEditor({
                   <Copy size={16} />
                 </button>
               </div>
-              <details className="xml-panel-details">
-                <summary>查看结构化内容</summary>
+              <div className="xml-panel-content">
                 <pre>{serializeAccountXml(visibleFields, loadedAccount.redlines, {
                   memories: loadedAccount.memories,
                   samples: loadedAccount.styleSamples
                 })}</pre>
-              </details>
+              </div>
             </section>
 
             <section className="panel version-panel">
@@ -773,29 +760,23 @@ function AccountEditor({
                     aria-pressed={version.id === (viewedVersion?.id ?? loadedAccount.currentVersionId)}
                     onClick={() => setViewVersionId(version.id)}
                   >
-                    <strong>{version.versionNumber}.0</strong>
+                    <strong>版本 {version.versionNumber}.0</strong>
                     <time dateTime={version.createdAt}>{formatFullDate(version.createdAt)}</time>
                   </button>
                 ))}
               </div>
             </section>
 
-          </aside>
-          </details>
+          </div>
+          </section>
         </section>
       )}
 
-      {dimension === 'redlines' && (
-        <AccountRedlinesPanel account={loadedAccount} onChanged={() => void reloadDimension()} showToast={showToast} />
-      )}
       {dimension === 'samples' && (
         <AccountStyleSamplesPanel account={loadedAccount} onChanged={() => void reloadDimension()} showToast={showToast} />
       )}
       {dimension === 'platforms' && (
         <AccountPlatformsPanel account={loadedAccount} onChanged={() => void reloadDimension()} showToast={showToast} />
-      )}
-      {dimension === 'memories' && (
-        <AccountMemoriesPanel account={loadedAccount} onChanged={() => void reloadDimension()} showToast={showToast} />
       )}
       {dimension === 'layout' && (
         <AccountLayoutPanel key={loadedAccount.id} accountId={loadedAccount.id} accountName={loadedAccount.name} showToast={showToast} onDirtyChange={setLayoutDirty} />
@@ -806,98 +787,6 @@ function AccountEditor({
   )
 }
 
-/** 红线面板：要做的 / 禁止的 / 合规底线，全阶段注入生成 prompt */
-function AccountRedlinesPanel({ account, onChanged, showToast }: {
-  account: AccountProfile
-  onChanged(): void
-  showToast(toast: ToastState): void
-}): React.JSX.Element {
-  const { confirm, ConfirmPortal } = useConfirm()
-  const [kind, setKind] = useState<AccountRedlineKind>('dont')
-  const [content, setContent] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const kindOptions: Array<{ value: AccountRedlineKind; label: string }> = [
-    { value: 'do', label: '必须做到' },
-    { value: 'dont', label: '禁止' },
-    { value: 'compliance', label: '合规底线' }
-  ]
-  const kindLabel = (value: AccountRedlineKind): string => kindOptions.find((option) => option.value === value)?.label ?? value
-
-  async function add(): Promise<void> {
-    if (!content.trim()) return
-    setBusy(true)
-    try {
-      await window.moliu.accounts.addRedline({ profileId: account.id, kind, content })
-      setContent('')
-      onChanged()
-      showToast({ type: 'success', message: '红线已添加，之后每次生成都会强制注入' })
-    } catch (error) {
-      showToast({ type: 'error', message: errorMessage(error) })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function remove(id: string): Promise<void> {
-    // 红线是用户手工积累的生成规则，删除不可恢复，先确认
-    if (!(await confirm({ title: '删除红线', message: '删除后，之后的生成将不再注入这条规则。', danger: true, confirmLabel: '删除' }))) return
-    try {
-      await window.moliu.accounts.removeRedline(id)
-      onChanged()
-    } catch (error) {
-      showToast({ type: 'error', message: errorMessage(error) })
-    }
-  }
-
-  return (
-    <section className="panel dimension-panel">
-      <div className="section-heading">
-        <div>
-          <h3>偏好与红线</h3>
-        </div>
-      </div>
-      <div className="dimension-add-row">
-        <label className="field">
-          <span>类型</span>
-          <Select value={kind} onChange={(value) => setKind(value as AccountRedlineKind)} ariaLabel="红线类型" options={kindOptions} />
-        </label>
-        <label className="field dimension-add-main">
-          <span>内容</span>
-          <input
-            name="redlineContent"
-            autoComplete="off"
-            value={content}
-            maxLength={500}
-            onChange={(event) => setContent(event.target.value)}
-            onKeyDown={(event) => { if (event.key === 'Enter' && content.trim()) void add() }}
-            placeholder="例：不蹭灾难类热点；每篇必须有真实数据来源"
-          />
-        </label>
-        <button className="button primary" disabled={busy || !content.trim()} onClick={() => void add()}>
-          <Plus size={16} />添加
-        </button>
-      </div>
-      <div className="dimension-list">
-        {account.redlines.map((redline) => (
-          <div key={redline.id} className="dimension-item">
-            <span className={`badge ${redline.kind === 'dont' ? 'danger' : redline.kind === 'compliance' ? 'warning' : 'success'}`}>
-              {kindLabel(redline.kind)}
-            </span>
-            <span className="dimension-item-main">{redline.content}</span>
-            <button className="icon-button danger" title="删除" aria-label="删除红线" onClick={() => void remove(redline.id)}>
-              <Trash2 size={16} />
-            </button>
-          </div>
-        ))}
-        {!account.redlines.length && <p className="micro-copy">还没有红线</p>}
-      </div>
-      {ConfirmPortal}
-    </section>
-  )
-}
-
-/** 平台面板：这个账号在各平台的身份绑定 */
 function AccountPlatformsPanel({ account, onChanged, showToast }: {
   account: AccountProfile
   onChanged(): void
@@ -989,7 +878,6 @@ function AccountPlatformsPanel({ account, onChanged, showToast }: {
             </button>
           </div>
         ))}
-        {!account.platformAccounts.length && <p className="micro-copy">还没有绑定任何平台身份。</p>}
       </div>
       {ConfirmPortal}
     </section>
@@ -997,120 +885,6 @@ function AccountPlatformsPanel({ account, onChanged, showToast }: {
 }
 
 /** 记忆面板：账号长期记忆，append-only + 内容去重 */
-function AccountMemoriesPanel({ account, onChanged, showToast }: {
-  account: AccountProfile
-  onChanged(): void
-  showToast(toast: ToastState): void
-}): React.JSX.Element {
-  const { confirm, ConfirmPortal } = useConfirm()
-  const [insight, setInsight] = useState('')
-  const [action, setAction] = useState('')
-  const [source, setSource] = useState('用户自述')
-  const [busy, setBusy] = useState(false)
-
-  const sourcePresets = ['用户自述', '发布复盘', '数据反馈', '受众互动']
-
-  async function add(): Promise<void> {
-    if (!insight.trim()) return
-    setBusy(true)
-    try {
-      const result = await window.moliu.accounts.addMemory({
-        profileId: account.id,
-        insight,
-        action: action.trim() || undefined,
-        source
-      })
-      setInsight('')
-      setAction('')
-      onChanged()
-      showToast(
-        result.created
-          ? { type: 'success', message: '记忆已沉淀到账号画像' }
-          : { type: 'info', message: '相同内容的记忆已存在，未重复添加' }
-      )
-    } catch (error) {
-      showToast({ type: 'error', message: errorMessage(error) })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function remove(id: string): Promise<void> {
-    if (!(await confirm({ title: '删除账号记忆', message: '这条经验会从账号的长期记忆中移除，之后的生成不再引用。', danger: true, confirmLabel: '删除' }))) return
-    try {
-      await window.moliu.accounts.removeMemory(id)
-      onChanged()
-    } catch (error) {
-      showToast({ type: 'error', message: errorMessage(error) })
-    }
-  }
-
-  return (
-    <section className="panel dimension-panel">
-      <div className="section-heading">
-        <div>
-          <h3>长期记忆</h3>
-          <p className="micro-copy">只记录可复用的经验，重复内容会自动去重。</p>
-        </div>
-      </div>
-      <div className="dimension-add-column">
-        <div className="dimension-add-row">
-          <label className="field">
-            <span>来源</span>
-            <Select value={source} onChange={setSource} ariaLabel="记忆来源" options={sourcePresets.map((name) => ({ value: name, label: name }))} />
-          </label>
-          <label className="field dimension-add-main">
-            <span>经验洞察</span>
-            <input
-              name="memoryInsight"
-              autoComplete="off"
-              value={insight}
-              maxLength={500}
-              onChange={(event) => setInsight(event.target.value)}
-              placeholder="例：带真实踩坑经历的选题打开率明显更高"
-            />
-          </label>
-        </div>
-        <div className="dimension-add-row">
-          <label className="field dimension-add-main">
-            <span>行动建议（可选）</span>
-            <input
-              name="memoryAction"
-              autoComplete="off"
-              value={action}
-              maxLength={500}
-              onChange={(event) => setAction(event.target.value)}
-              onKeyDown={(event) => { if (event.key === 'Enter' && insight.trim()) void add() }}
-              placeholder="例：每月至少一篇“失败复盘”型选题"
-            />
-          </label>
-          <button className="button primary" disabled={busy || !insight.trim()} onClick={() => void add()}>
-            <Plus size={16} />记录
-          </button>
-        </div>
-      </div>
-      <div className="dimension-list">
-        {account.memories.map((memory) => (
-          <div key={memory.id} className="dimension-item">
-            <span className="badge neutral">{memory.source}</span>
-            <span className="dimension-item-main">
-              <strong>{memory.insight}</strong>
-              {memory.action && <small>→ {memory.action}</small>}
-              <small className="dimension-item-date">{memory.memoryDate}</small>
-            </span>
-            <button className="icon-button danger" title="删除" aria-label="删除记忆" onClick={() => void remove(memory.id)}>
-              <Trash2 size={16} />
-            </button>
-          </div>
-        ))}
-        {!account.memories.length && <p className="micro-copy">发布复盘的经验会记到这里</p>}
-      </div>
-      {ConfirmPortal}
-    </section>
-  )
-}
-
-/** 标杆样文面板：Few-Shot 语感参考，仅学表达风格不复用事实 */
 function AccountStyleSamplesPanel({ account, onChanged, showToast }: {
   account: AccountProfile
   onChanged(): void
@@ -1337,7 +1111,6 @@ function AccountStyleSamplesPanel({ account, onChanged, showToast }: {
             </div>
           </div>
         ))}
-        {!account.styleSamples.length && <p className="micro-copy">还没有标杆样文；放 2~3 篇你最满意的代表作片段，AI 写作会立刻更贴近你的口吻。</p>}
       </div>
       {ConfirmPortal}
     </section>

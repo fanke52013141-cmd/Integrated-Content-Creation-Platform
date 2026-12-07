@@ -27,13 +27,8 @@
 .article-library-dialog .article-pagination { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; padding-top: 12px; border-top: 1px solid var(--border); }
 .articles-page[data-compact-library="true"] .article-workbench { grid-template-columns: minmax(0, 1fr); }
 .articles-page .article-list .creation-history { flex-shrink: 0; max-height: min(45vh, 360px); overflow-y: auto; margin: 0; padding: 10px 4px; border: 0; border-top: 1px solid var(--border-subtle); border-radius: 0; box-shadow: none; }
-.articles-page .article-list .creation-history > summary { font-size: 12px; line-height: 1.5; }
+.articles-page .article-list .creation-history > .inline-section-heading { font-size: 12px; line-height: 1.5; }
 .articles-page[data-compact-library="true"] > .page-intro .micro-copy { display: none; }
-.article-more-actions { position: relative; }
-.article-more-actions > summary { list-style: none; cursor: pointer; }
-.article-more-actions > summary::-webkit-details-marker { display: none; }
-.article-more-actions > div { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; display: grid; width: max-content; max-width: min(280px, calc(100vw - 48px)); padding: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-solid); box-shadow: var(--shadow-md); }
-.article-more-actions > div .button { justify-content: flex-start; }
 html[data-writing-focus="true"] .article-library-dialog { display: flex; }
 .articles-page .article-list-item { gap: 6px; padding: 12px 10px; border: 1px solid transparent; border-bottom-color: var(--border-subtle); border-radius: 8px; }
 .articles-page .article-list-item .badge { justify-self: start; width: fit-content; padding: 2px 8px; line-height: 16px; }
@@ -47,8 +42,8 @@ html[data-writing-focus="true"] .article-library-dialog { display: flex; }
 .articles-page .article-editor.layout-desk.two-col { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; background: transparent; }
 .articles-page .article-rail { padding: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-solid); }
 .article-revision-advanced { color: var(--text-secondary); font-size: 12px; }
-.article-revision-advanced summary { cursor: pointer; padding: 4px 0; }
-.article-revision-advanced[open] > label { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.article-revision-advanced .inline-section-heading { padding: 4px 0; }
+.article-revision-advanced > label { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
 .article-revision-advanced .field { margin-top: 8px; }
 .article-revision footer > .field:first-child > .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .articles-page .article-markdown-editor { padding: 20px 6px; border: 0; border-radius: 0; background: var(--surface-solid); font: 16px/1.7 var(--font-sans); }
@@ -68,13 +63,7 @@ html[data-writing-focus="true"] .article-library-dialog { display: flex; }
 .articles-page .article-save-state > .badge.neutral { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .article-supplement-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
 .article-supplement-tools .markdown-formatting { gap: 2px; margin: 0; padding: 0; }
-.article-supplement-tools :is(.markdown-formatting .button, .article-extra-tools > summary) { min-inline-size: 0; padding-inline: 5px; font-size: 12px; }
 .article-supplement-tools .markdown-formatting .button svg { display: none; }
-.article-extra-tools { position: relative; }
-.article-extra-tools > summary { cursor: pointer; list-style: none; white-space: nowrap; }
-.article-extra-tools > summary::-webkit-details-marker { display: none; }
-.article-tools-end { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 230px; max-width: calc(100vw - 48px); padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-solid); box-shadow: var(--shadow-md); }
-.article-tools-end .select { width: 100%; }
 .basic-rich-editor { display: grid; gap: 10px; min-height: 420px; }
 .basic-rich-editor-bar { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
 .basic-rich-editor > .micro-copy { margin: 0; }
@@ -107,8 +96,8 @@ html[data-writing-focus="true"] .articles-page .article-editor.layout-desk.two-c
 .article-composer-body .article-inherited-materials { margin-top: -4px; padding: 5px 16px; }
 .article-composer-options { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; }
 .article-composer-options > .composer-advanced { grid-column: 2; }
-.article-composer-options:has(> details[open]) { grid-template-columns: minmax(0, 1fr); }
-.article-composer-options:has(> details[open]) > .composer-advanced { grid-column: 1; }
+.article-composer-options:has(> section) { grid-template-columns: minmax(0, 1fr); }
+.article-composer-options:has(> section) > .composer-advanced { grid-column: 1; }
 .article-composer-body .material-picker-list { gap: 0; padding: 0; background: var(--surface); }
 .article-composer-body .material-picker-head .button, .article-composer-body .material-picker-expand { min-block-size: 16px; padding: 0; font-size: 12px; font-weight: 700; }
 .article-composer-body .material-picker-list label { min-height: 39px; padding: 6px 16px; border-radius: 0; border-bottom: 1px solid var(--border-subtle); }
@@ -138,7 +127,7 @@ html[data-writing-focus="true"] .articles-page .article-editor.layout-desk.two-c
   .article-composer-footer { padding: 16px 20px; }
 }
 .fact-check-panel { margin-top: 16px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
-.fact-check-panel > summary { cursor: pointer; font-weight: 600; }
+.fact-check-panel > .inline-section-heading { font-weight: 600; }
 .fact-check-list { display: grid; gap: 10px; }
 .fact-check-list > article { min-width: 0; padding: 10px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .fact-check-list p { margin: 6px 0; }

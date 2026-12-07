@@ -134,7 +134,7 @@ const ROUTES = [
   ['materials', '素材库'],
   ['providers', '模型网关'],
   ['prompts', '提示词'],
-  ['data', '数据与备份']
+  ['data', '数据备份']
 ]
 
 async function goto(hash) {

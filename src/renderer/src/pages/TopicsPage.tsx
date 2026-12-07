@@ -12,7 +12,7 @@ import {
   LoaderCircle,
   Lock,
   LockOpen,
-  MoreHorizontal,
+
   Pencil,
   Plus,
   RotateCcw,
@@ -299,10 +299,7 @@ export function TopicsPage({
         secondaryActions={<>
           <button className="button secondary" onClick={() => onNavigate('hotspots')}>从热点找选题</button>
           <button className="button secondary" onClick={() => setManualOpen(true)}>手动新建</button>
-          <details className="topic-page-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
-            <summary className="button secondary" aria-label="更多选题操作"><MoreHorizontal size={16} /></summary>
-            <div><button className="button ghost compact" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button><ExportMenu disabled={exporting || !topics.length} onExport={(format) => void exportAll(format)} /><button className="button ghost compact" onClick={() => setSchemaOpen(true)}>配置选题字段</button></div>
-          </details>
+            <div className="inline-action-group"><button className="button ghost compact" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button><ExportMenu disabled={exporting || !topics.length} onExport={(format) => void exportAll(format)} /><button className="button ghost compact" onClick={() => setSchemaOpen(true)}>配置选题字段</button></div>
           {stream.active ? (
             <button className="button danger" onClick={stream.cancel}><X size={16} />取消生成</button>
           ) : (
@@ -320,10 +317,10 @@ export function TopicsPage({
         tabs={
           <div className="topic-tabs workspace-tabs" role="group" aria-label="选题视图">
             <button aria-pressed={view === 'drafts'} onClick={() => setView('drafts')}>
-              选题草稿 <small>{topics.filter((topic) => !topic.isInLibrary).length}</small>
+              选题草稿
             </button>
             <button aria-pressed={view === 'library'} onClick={() => setView('library')}>
-              我的选题库 <small>{topics.filter((topic) => topic.isInLibrary).length}</small>
+              我的选题库
             </button>
           </div>
         }
@@ -379,8 +376,8 @@ export function TopicsPage({
                     rows={3}
                   />
                 </label>
-                <details className="topic-favorites-picker">
-                  <summary className="topic-favorites-heading"><FolderHeart size={20} /><strong>关联热点</strong><span>已选 {favoriteIds.size} 条</span></summary>
+                <section className="topic-favorites-picker">
+                  <div className="topic-favorites-heading inline-section-heading"><FolderHeart size={20} /><strong>关联热点</strong><span>已选 {favoriteIds.size} 条</span></div>
                   {favorites.length ? (
                     <div className="topic-favorite-options">
                       {favorites.map((favorite) => (
@@ -405,7 +402,7 @@ export function TopicsPage({
                   ) : (
                     <p className="topic-no-favorites">暂无收藏</p>
                   )}
-                </details>
+                </section>
               </div>
               <aside className="topic-generation-settings">
                 <label className="field">
@@ -433,7 +430,7 @@ export function TopicsPage({
               </aside>
             </div>
             {selectedFavorites.length > 0 && <footer className="topic-compose-footer">
-              <details><summary>核对热点来源（缓存快照）</summary>{selectedFavorites.map(favorite => <p key={favorite.id}>{favorite.hotItem.title} · {favorite.hotItem.sourceTitle} · {favorite.hotItem.updateTime || favorite.createdAt}<br />{favorite.hotItem.url}<br />{favorite.hotItem.desc || '无摘要，请核对来源后使用'}</p>)}</details>
+              <section className="inline-content"><div className="inline-section-heading">核对热点来源（缓存快照）</div>{selectedFavorites.map(favorite => <p key={favorite.id}>{favorite.hotItem.title} · {favorite.hotItem.sourceTitle} · {favorite.hotItem.updateTime || favorite.createdAt}<br />{favorite.hotItem.url}<br />{favorite.hotItem.desc || '无摘要，请核对来源后使用'}</p>)}</section>
             </footer>}
           </>
       </section>
@@ -507,16 +504,12 @@ export function TopicsPage({
               )}
             />
           </div>
-        ) : (
+        ) : listQuery && (
           <div className="large-empty topic-empty">
-            {view === 'drafts' ? <Sparkles size={34} /> : <LibraryBig size={34} />}
-            <h3>{view === 'drafts' ? (listQuery ? '没有匹配的选题' : '还没有选题草稿') : (listQuery ? '没有匹配的选题' : '选题库还是空的')}</h3>
+            <LibraryBig size={34} />
+            <h3>没有匹配的选题</h3>
             <p className="micro-copy">
-              {listQuery
-                ? '换个关键词试试，或清空搜索条件。'
-                : view === 'library'
-                  ? '把草稿加入选题库后，热点刷新时才会拿它做定向筛选。'
-                  : ''}
+              换个关键词试试，或清空搜索条件。
             </p>
           </div>
         )}
@@ -661,7 +654,7 @@ function SchemaDialog({
   showToast(toast: ToastState): void
 }): React.JSX.Element {
   const { confirm, ConfirmPortal } = useConfirm()
-  const [fields, setFields] = useState<TopicSchemaField[]>(schema)
+  const [fields, setFields] = useState<TopicSchemaField[]>(() => schema.length ? schema : createDefaultTopicSchema().slice(0, 1))
   const [saving, setSaving] = useState(false)
   function update(index: number, patch: Partial<TopicSchemaField>): void {
     setFields((current) => current.map((field, currentIndex) => currentIndex === index ? { ...field, ...patch } : field))

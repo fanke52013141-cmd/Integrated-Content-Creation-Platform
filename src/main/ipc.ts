@@ -1026,7 +1026,7 @@ export function registerIpc(container: AppContainer): void {
   handle('articles:summaries', (_event, raw: unknown = {}) => database.workflow.listSummaries(z.object({
     offset: z.number().int().nonnegative().optional(), limit: z.number().int().min(1).max(500).optional(),
     search: z.string().max(200).optional(), status: z.enum(['draft', 'locked']).optional(),
-    accountId: articleIdSchema.optional(), dirtyOnly: z.boolean().optional()
+    accountId: articleIdSchema.optional(), dirtyOnly: z.boolean().optional(), sort: z.literal('created').optional()
   }).parse(raw)))
   handle('articles:draft:get', (_event, id: string) => database.workflow.getDraft(requireId(id)))
   handle('articles:draft:save', (_event, raw: unknown) => database.workflow.saveDraft(z.object({

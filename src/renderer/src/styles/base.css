@@ -1023,7 +1023,7 @@ input[type="checkbox"], input[type="radio"] {
   min-height: 36px;
 }
 .article-picker:has(.article-picker-search) { gap: 4px; }
-.article-picker-search > summary { width: fit-content; cursor: pointer; color: var(--text-secondary); font-size: 12px; }
+.article-picker-search > .inline-section-heading { width: fit-content; color: var(--text-secondary); font-size: 12px; }
 .article-picker-search > input { width: 100%; min-height: 36px; margin-top: 8px; }
 .article-picker-search .article-picker-pagination { margin-top: 8px; }
 
@@ -1082,3 +1082,24 @@ input[type="checkbox"], input[type="radio"] {
   height: 16px;
   flex: 0 0 auto;
 }
+
+.inline-section-heading {
+  margin-block-end: 8px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.inline-action-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.inline-content {
+  min-inline-size: 0;
+}
+
+.error-boundary-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.select-footer { flex: 0 0 auto; padding: 4px 8px; border-top: 1px solid var(--border-subtle); }

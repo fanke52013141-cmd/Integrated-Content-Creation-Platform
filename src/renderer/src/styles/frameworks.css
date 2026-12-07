@@ -1,10 +1,4 @@
 .framework-studio-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: var(--workspace-card-gap); align-items: start; }
-.framework-page-actions { position: relative; }
-.framework-page-actions > summary { min-inline-size: 36px; padding-inline: 8px; cursor: pointer; list-style: none; }
-.framework-page-actions > summary::-webkit-details-marker { display: none; }
-.framework-page-actions > div { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 170px; max-width: calc(100vw - 48px); padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-solid); box-shadow: var(--shadow-md); }
-.framework-page-actions > div > .button, .framework-page-actions .export-menu > .button { width: 100%; max-inline-size: none; justify-content: flex-start; }
-.framework-page-actions .export-menu { display: flex; }
 .framework-studio-layout > * { min-width: 0; margin-top: 0; box-shadow: none; }
 .framework-composer { padding: 16px; }
 .framework-compose-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
@@ -16,8 +10,8 @@
 .framework-composer .framework-count { width: 100%; }
 .framework-composer .framework-material-options { grid-template-columns: minmax(0, 1fr); }
 .framework-advanced { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
-.framework-advanced > summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.framework-advanced[open] > .field { margin-top: 12px; }
+.framework-advanced > h3 { margin: 0; font-size: 14px; }
+.framework-advanced > .field { margin-top: 12px; }
 .framework-advanced > footer { margin-top: 12px; }
 /* 素材面板独立滚动：素材一多时不再把整页撑长 */
 .framework-composer .material-picker-list { max-height: 240px; overflow-y: auto; gap: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }

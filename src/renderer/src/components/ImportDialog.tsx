@@ -181,8 +181,8 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
             </div>
           )}
           {MAPPABLE.has(kind) && preview.sourceFields.length > 0 && (
-            <details className="import-mapping">
-              <summary>字段映射（{preview.sourceFields.length} 个源字段）</summary>
+            <section className="import-mapping">
+              <div className="inline-section-heading">字段映射（{preview.sourceFields.length} 个源字段）</div>
               <div className="import-mapping-grid">
                 {preview.sourceFields.map((field) => {
                   const options = [...new Set([...(targetFields ?? []), ...preview.sourceFields])]
@@ -194,7 +194,7 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
                   )
                 })}
               </div>
-            </details>
+            </section>
           )}
           {preview.items.length > 0 && (
             <ol className="import-preview-list">

@@ -212,7 +212,7 @@ export function Layout({
 
           <div className="nav-group">
             <span className="nav-group-title">系统</span>
-            <button className={`nav-item ${route === 'data' ? 'active' : ''}`} onClick={() => onNavigate('data')} aria-current={route === 'data' ? 'page' : undefined}><span className="nav-icon"><FolderArchive size={16} /></span><span>数据与备份</span></button>
+            <button className={`nav-item ${route === 'data' ? 'active' : ''}`} onClick={() => onNavigate('data')} aria-current={route === 'data' ? 'page' : undefined}><span className="nav-icon"><FolderArchive size={16} /></span><span>数据备份</span></button>
             <button
               className={`nav-item ${route === 'providers' ? 'active' : ''}`}
               onClick={() => onNavigate('providers')}

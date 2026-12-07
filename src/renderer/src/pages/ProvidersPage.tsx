@@ -1,5 +1,4 @@
 import { PageHeader } from '../components/PageHeader'
-import { NumberInput } from '../components/NumberInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
@@ -24,7 +23,6 @@ import type {
 } from '../../../shared/contracts'
 import type { ToastState } from '../components/Toast'
 import { useConfirm } from '../components/useConfirm'
-import { Segmented } from '../components/Segmented'
 import { FieldError, useFormErrors } from '../components/useFormErrors'
 import type { RouteId } from '../components/Layout'
 import { errorMessage, isSafeUrl } from '../lib'
@@ -89,6 +87,17 @@ function newModel(isDefault = false, kind: ProviderModelKind = 'text'): SaveProv
 function modelKindOf(model: { kind?: ProviderModelKind }): ProviderModelKind {
   return model.kind === 'image' ? 'image' : model.kind === 'search' ? 'search' : 'text'
 }
+
+function modelDefaults(models: SaveProviderModelInput[]): Pick<SaveProviderInput, 'models' | 'defaultModel'> {
+  const kinds = ['text', 'image', 'search'] as const
+  const defaults = kinds.map(kind => models.find(model => modelKindOf(model) === kind && model.isDefault)
+    ?? models.find(model => modelKindOf(model) === kind))
+  return {
+    models: models.map(model => ({ ...model, isDefault: defaults.includes(model) })),
+    defaultModel: defaults.find(model => model !== undefined)?.modelId ?? ''
+  }
+}
+
 
 export function ProvidersPage({
   providers,
@@ -199,7 +208,7 @@ export function ProvidersPage({
       accessMode: provider.accessMode === 'dreamina-cli' ? 'dreamina-cli' : 'api',
       baseUrl: provider.baseUrl,
       defaultModel: provider.defaultModel,
-      enabled: provider.enabled,
+      enabled: true,
       isRelay: provider.isRelay,
       capabilities: provider.capabilities,
       models: provider.models.map((model) => ({
@@ -213,11 +222,12 @@ export function ProvidersPage({
         params: model.params,
         pricePerImage: model.pricePerImage,
         isDefault: model.isDefault,
-        enabled: model.enabled
+        enabled: true
       })),
       apiKey: '',
       expectedUpdatedAt: provider.updatedAt
     }
+    Object.assign(next, modelDefaults(next.models))
     setForm(next)
     formBaseline.current = JSON.stringify(next)
   }
@@ -469,61 +479,20 @@ export function ProvidersPage({
     }
   }
 
-  /**
-   * 更新单个模型。默认互斥只作用于同类型模型；切换类型时修复两类的默认：
-   * 同类出现两个默认保留被操作的那个，某类失去默认则提升该类第一个启用模型。
-   */
   function updateModel(index: number, patch: Partial<SaveProviderModelInput>): void {
     setForm((current) => {
-      const target = current.models[index]
-      if (!target) return current
-      const oldKind = modelKindOf(target)
-      const nextKind = patch.kind ? modelKindOf(patch) : oldKind
       const models = current.models.map((model, modelIndex) => modelIndex === index
-        ? { ...model, ...patch, ...(patch.isDefault ? { enabled: true } : {}) }
+        ? { ...model, ...patch, isDefault: patch.kind && patch.kind !== modelKindOf(model) ? false : model.isDefault }
         : model)
-      if (patch.isDefault || nextKind !== oldKind) {
-        for (const kind of ['text', 'image', 'search'] as const) {
-          const defaults = models
-            .map((model, modelIndex) => ({ model, modelIndex }))
-            .filter(({ model }) => modelKindOf(model) === kind && model.isDefault)
-          if (defaults.length > 1) {
-            const keep = defaults.find(({ modelIndex }) => modelIndex === index) ?? defaults[0]
-            for (const entry of defaults) {
-              if (entry.modelIndex !== keep.modelIndex) models[entry.modelIndex] = { ...entry.model, isDefault: false }
-            }
-          } else if (defaults.length === 0) {
-            const candidate = models
-              .map((model, modelIndex) => ({ model, modelIndex }))
-              .find(({ model, modelIndex }) => modelKindOf(model) === kind && model.enabled && modelIndex !== index)
-            if (candidate) models[candidate.modelIndex] = { ...candidate.model, isDefault: true }
-          }
-        }
-      }
-      const defaultModel = models.find((model) => model.isDefault)?.modelId ?? ''
-      return { ...current, models, defaultModel }
+      return { ...current, ...modelDefaults(models) }
     })
   }
 
   function removeModel(index: number): void {
     setParamsDrafts({})
-    setForm((current) => {
-      if (current.models.length === 1) return current
-      const removed = current.models[index]
-      const removedWasDefault = removed?.isDefault
-      const removedKind = removed ? modelKindOf(removed) : 'text'
-      const models = current.models.filter((_, modelIndex) => modelIndex !== index)
-      // 默认被删后由同类型的第一个启用模型接任，不影响另一类的默认
-      if (removedWasDefault) {
-        const successorIndex = models.findIndex((model) => modelKindOf(model) === removedKind && model.enabled)
-        if (successorIndex >= 0) models[successorIndex] = { ...models[successorIndex], isDefault: true }
-      }
-      return {
-        ...current,
-        models,
-        defaultModel: models.find((model) => model.isDefault)?.modelId ?? ''
-      }
-    })
+    setForm((current) => current.models.length === 1
+      ? current
+      : { ...current, ...modelDefaults(current.models.filter((_, modelIndex) => modelIndex !== index)) })
   }
 
   return (
@@ -684,7 +653,7 @@ export function ProvidersPage({
                 className="button ghost compact"
                 onClick={() => setForm((current) => ({
                   ...current,
-                  models: [...current.models, newModel(false)]
+                  ...modelDefaults([...current.models, newModel(false)])
                 }))}
               >
                 <Plus size={16} />添加模型
@@ -694,38 +663,20 @@ export function ProvidersPage({
               {form.models.map((model, index) => (
                 <article className="model-editor-card" key={model.id ?? `new-${index}`}>
                   <div className="model-editor-topline">
-                    <label className="default-model-radio">
-                      <input
-                        type="radio"
-                        name={`default-model-${modelKindOf(model)}`}
-                        autoComplete="off"
-                        checked={model.isDefault}
-                        onChange={() => updateModel(index, { isDefault: true })}
-                      />
-                      <span>{model.isDefault ? (modelKindOf(model) === 'text' ? '文本默认' : modelKindOf(model) === 'image' ? '生图默认' : '搜索默认') : '设为默认'}</span>
-                    </label>
-                    <div className="model-kind-picker" title="文本模型用于各生成环节；生图模型只出现在配图与智能配图的生图下拉。同一供应商可同时挂两类模型。">
-                      <Segmented
-                        ariaLabel={`第 ${index + 1} 个模型的类型`}
-                        value={modelKindOf(model)}
-                        onChange={(kind) => updateModel(index, { kind })}
-                        options={[
-                          { value: 'text', label: '文本' },
-                          { value: 'image', label: '生图' },
-                          { value: 'search', label: '搜索', title: '搜索模型用于素材库的联网搜索（豆包）' }
-                        ]}
-                      />
-                    </div>
-                    <label className="model-enabled">
-                      <input
-                        type="checkbox"
-                        name="modelEnabled"
-                        autoComplete="off"
-                        checked={model.enabled}
-                        onChange={(event) => updateModel(index, { enabled: event.target.checked })}
-                      />
-                      启用
-                    </label>
+                    <h5>模型类型</h5>
+                    <fieldset className="model-kind-picker" aria-label={`第 ${index + 1} 个模型的类型`}>
+                      {(['text', 'image', 'search'] as const).map(kind => (
+                        <label key={kind}>
+                          <input
+                            type="radio"
+                            name={`model-kind-${index}`}
+                            checked={modelKindOf(model) === kind}
+                            onChange={() => updateModel(index, { kind })}
+                          />
+                          {kind === 'text' ? '文本' : kind === 'image' ? '生图' : '搜索'}
+                        </label>
+                      ))}
+                    </fieldset>
                     <button
                       className="icon-button danger-text"
                       disabled={form.models.length === 1}
@@ -765,7 +716,8 @@ export function ProvidersPage({
                   <div className="model-limit-fields">
                     <label className="field">
                       <span>上下文上限</span>
-                      <NumberInput
+                      <input
+                        type="number"
                         inputMode="numeric"
                         name="contextLimit"
                         autoComplete="off"
@@ -779,7 +731,8 @@ export function ProvidersPage({
                     </label>
                     <label className="field">
                       <span>输出上限</span>
-                      <NumberInput
+                      <input
+                        type="number"
                         inputMode="numeric"
                         name="outputLimit"
                         autoComplete="off"
@@ -792,9 +745,8 @@ export function ProvidersPage({
                       />
                     </label>
                   </div>
-                  <details className="model-advanced-fields">
-                    <summary>高级模型参数</summary>
-                    <div className="model-advanced-grid">
+                  <section className="model-advanced-fields">
+                    <h4>高级模型参数</h4>
                     <label className="field">
                       <span>推理档位</span>
                       <input
@@ -813,35 +765,19 @@ export function ProvidersPage({
                         placeholder="low, medium, high…"
                       />
                     </label>
-                    <label className="field">
-                      <span>单张成本（USD）</span>
-                      <NumberInput
-                        inputMode="decimal"
-                        name="pricePerImage"
+                    <label className="field full">
+                      <span>请求参数</span>
+                      <textarea
+                        name="modelParams"
                         autoComplete="off"
-                        min="0"
-                        step="0.0001"
-                        value={model.pricePerImage ?? ''}
-                        onChange={(event) => updateModel(index, {
-                          pricePerImage: event.target.value ? Number(event.target.value) : undefined
-                        })}
-                        placeholder="0.02…"
+                        spellCheck={false}
+                        rows={2}
+                        value={paramsTextFor(index, model)}
+                        onChange={(event) => setParamsDrafts((current) => ({ ...current, [index]: event.target.value }))}
+                        placeholder='{"thinking":{"type":"disabled"}}'
                       />
                     </label>
-                  </div>
-                  <label className="field full">
-                    <span>请求参数</span>
-                    <textarea
-                      name="modelParams"
-                      autoComplete="off"
-                      spellCheck={false}
-                      rows={2}
-                      value={paramsTextFor(index, model)}
-                      onChange={(event) => setParamsDrafts((current) => ({ ...current, [index]: event.target.value }))}
-                      placeholder='{"thinking":{"type":"disabled"}}'
-                    />
-                  </label>
-                  </details>
+                  </section>
                 </article>
               ))}
             </div>
@@ -860,24 +796,6 @@ export function ProvidersPage({
                 })}
               />
               <span><strong>结构化输出</strong></span>
-            </label>
-            <div
-              className="capability-badges"
-              title="文本/生图能力由模型类型自动决定：存在对应类型的启用模型即开放对应能力，保存时自动更新"
-            >
-              <span className={`status-pill ${form.models.some((model) => model.enabled && modelKindOf(model) === 'text') ? 'success' : 'muted'}`}>文本对话</span>
-              <span className={`status-pill ${form.models.some((model) => model.enabled && modelKindOf(model) === 'image') ? 'success' : 'muted'}`}>图片生成</span>
-              <span className={`status-pill ${form.models.some((model) => model.enabled && modelKindOf(model) === 'search') ? 'success' : 'muted'}`}>联网搜索</span>
-            </div>
-            <label className="switch-row">
-              <input
-                type="checkbox"
-                name="providerEnabled"
-                autoComplete="off"
-                checked={form.enabled}
-                onChange={(event) => setForm({ ...form, enabled: event.target.checked })}
-              />
-              <span><strong>启用供应商</strong></span>
             </label>
           </div>
 

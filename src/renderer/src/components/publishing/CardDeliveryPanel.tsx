@@ -186,11 +186,11 @@ function DeliveryRow({ delivery, reference, disabled, onReference, onResolve }: 
       <small>{formatTime(delivery.createdAt)} · {deliveryStatus[delivery.status]} · {delivery.pageIds.length} 张图</small>
       {delivery.error ? <small className="field-error">{delivery.error}</small> : null}
       {delivery.status === 'pushed' && delivery.reference ? <small>草稿 ID　{delivery.reference}</small> : null}
-      {delivery.pages?.length ? <details><summary>查看交付快照</summary>
+      {delivery.pages?.length ? <section className="inline-content"><div className="inline-section-heading">查看交付快照</div>
         <p>{delivery.form.body || delivery.form.digest}</p>
         {delivery.form.topics && <p>{delivery.form.topics}</p>}
         <ol>{delivery.pages.map(page => <li key={page.id}><CardPreview page={page} /></li>)}</ol>
-      </details> : null}
+      </section> : null}
     </div>
     {canResolve ? <div className="card-delivery-resolve">
       <input

@@ -76,7 +76,7 @@ export const ALL_ROUTE_IDS: readonly RouteId[] = [
   'data'
 ] as const
 
-const EXTRA_ROUTE_LABELS = { materials: '素材库', data: '数据与备份', providers: '模型配置', prompts: '提示词' }
+const EXTRA_ROUTE_LABELS = { materials: '素材库', data: '数据备份', providers: '模型配置', prompts: '提示词' }
 
 export const ROUTE_LABELS = {} as Record<RouteId, string>
 

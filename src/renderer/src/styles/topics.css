@@ -1,11 +1,5 @@
 .topic-studio { display: grid; grid-template-columns: minmax(280px, 35%) minmax(0, 1fr); align-items: start; gap: var(--workspace-card-gap); }
 .topics-page { gap: 0; }
-.topic-page-actions { position: relative; }
-.topic-page-actions > summary { min-inline-size: 36px; padding-inline: 8px; cursor: pointer; list-style: none; }
-.topic-page-actions > summary::-webkit-details-marker { display: none; }
-.topic-page-actions > div { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 180px; max-width: calc(100vw - 48px); padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-solid); box-shadow: var(--shadow-md); }
-.topic-page-actions > div > .button, .topic-page-actions .export-menu > .button { width: 100%; max-inline-size: none; justify-content: flex-start; }
-.topic-page-actions .export-menu { display: flex; }
 .topics-page .topic-composer { min-width: 0; padding: 16px; margin: 0; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface); box-shadow: none; }
 .topics-page .topic-composer-head { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 10px; }
 .topics-page .topic-composer-head h3 { font-size: 16px; }

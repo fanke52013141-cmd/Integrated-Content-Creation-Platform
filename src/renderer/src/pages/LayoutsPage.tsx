@@ -519,7 +519,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
         <h2 className="workspace-panel-title">排版设置</h2>
         <section className="layout-composer">
           <label className="field"><span>选择文章</span>
-            <ArticlePicker searchBelow value={articleId} onChange={selectArticle} />
+            <ArticlePicker value={articleId} onChange={selectArticle} />
           </label>
           <div className="field"><span className="field-label">发布平台</span>
             <Select ariaLabel="平台" value={platform} onChange={(value) => { setShowingSamplePreview(false); setPlatform(value as LayoutPlatform) }} options={(Object.keys(platformNames) as LayoutPlatform[]).map((key) => ({ value: key, label: platformNames[key], hint: platformHints[key] }))} />
@@ -539,8 +539,8 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               }))}
             />
           </label>
-          {platform === 'wechat' && article?.accountId && article.id === articleId && <details>
-            <summary>公众号合集</summary>
+          {platform === 'wechat' && article?.accountId && article.id === articleId && <section className="inline-content">
+            <div className="inline-section-heading">公众号合集</div>
             <label className="field"><span>文章所属合集</span><Select ariaLabel="文章所属合集" value={collectionId} onChange={id => void selectCollection(id)} disabled={collectionBusy || accountLayoutLoading}
               options={[{ value: '', label: '不加入合集' }, ...collections.map(item => ({ value: item.id, label: item.name }))]} /></label>
             <label className="field"><span>合集名称</span><input value={collectionName} onChange={event => setCollectionName(event.target.value)} maxLength={80} disabled={collectionBusy} /></label>
@@ -550,7 +550,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               <button className="button secondary compact" disabled={collectionBusy || !collectionName.trim()} onClick={() => void saveCollection(false)}>新建合集并加入</button>
               {collectionId && <button className="button ghost compact" disabled={collectionBusy || !collectionName.trim()} onClick={() => void saveCollection(true)}>更新合集</button>}
             </div>
-          </details>}
+          </section>}
           {platform === 'wechat' && accountTemplates.length > 0 && <label className="field"><span>本篇模板</span>
             <Select ariaLabel="本篇模板" value={chosenTemplate?.id ?? (usesAccountLayout ? 'account-default' : '')}
               disabled={busy || planBusy || accountLayoutLoading} placeholder="手动调整"
@@ -580,8 +580,8 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
           </>
         )}
 
-        {platform === 'wechat' && article && article.id === articleId && <details className="layout-advanced-options">
-          <summary>逐段标注{articleAnnotations?.items.length ? ` · ${articleAnnotations.items.length} 段` : ''}</summary>
+        {platform === 'wechat' && article && article.id === articleId && <section className="layout-advanced-options">
+          <div className="inline-section-heading">逐段标注{articleAnnotations?.items.length ? ` · ${articleAnnotations.items.length} 段` : ''}</div>
           {annotationsStale ? <div role="status">
             <p>正文已有新版本。清除旧标注后，可按新正文重新选择。</p>
             <button type="button" className="button secondary compact" onClick={() => setAnnotationDraft(null)}>清除旧标注</button>
@@ -611,10 +611,10 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                 }}>载入所选排版稿标注</button>
             ) : null}
           </>}
-        </details>}
+        </section>}
 
-        <details className="layout-advanced-options">
-          <summary>高级排版设置</summary>
+        <section className="layout-advanced-options">
+          <div className="inline-section-heading">高级排版设置</div>
           <div className="field"><span className="field-label">文章类型</span>
             <Select
               value={genre}
@@ -641,8 +641,8 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
             })()}
           </div>
           {platform !== 'xiaohongshu' && (
-            <details className="layout-plan-editor">
-              <summary>AI 排版方案<span>配图落位 · 导读互动语 · 模板推荐</span></summary>
+            <section className="layout-plan-editor">
+              <div className="inline-section-heading">AI 排版方案<span>配图落位 · 导读互动语 · 模板推荐</span></div>
               <div className="layout-plan-toolbar">
                 <Select
                   value={planModelTarget}
@@ -716,18 +716,18 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                   </label>
                   <label className="check-line"><input type="checkbox" checked={useLayoutSkill} onChange={(event) => setUseLayoutSkill(event.target.checked)} />启用排版多轮自检自修 Skill（渲染合规实测，发现告警自动修正）</label>
                   {planMeta?.skillTrace && planMeta.skillTrace.length > 0 && (
-                    <details className="editorial-input-summary">
-                      <summary>排版自检自修轨迹（{planMeta.skillTrace.length} 步）</summary>
+                    <section className="editorial-input-summary">
+                      <div className="inline-section-heading">排版自检自修轨迹（{planMeta.skillTrace.length} 步）</div>
                       {planMeta.skillTrace.map((step, index) => <p key={index}><strong>{step.phase}</strong>：{step.summary}</p>)}
-                    </details>
+                    </section>
                   )}
                 </div>
               )}
-            </details>
+            </section>
           )}
           {platform !== 'xiaohongshu' && (
-            <details className="layout-style-editor">
-              <summary>固定版式设计<span>正文、标题、引用、图片、品牌首尾组件</span></summary>
+            <section className="layout-style-editor">
+              <div className="inline-section-heading">固定版式设计<span>正文、标题、引用、图片、品牌首尾组件</span></div>
               <LayoutStyleFields value={styleConfig} onChange={setStyleConfig} disabled={accountLayoutLoading || busy} platform={platform} themes={themes} themeId={themeId} brandSourceHint={accountLayout ? `固定首尾文案已带入${accountName ? `「${accountName}」` : '账号'}版式 V${accountLayout.versionNumber}，可按篇修改` : undefined} />
               <div className="layout-style-toolbar">
                 <p className="micro-copy">{article?.accountId && accountLayout ? `当前默认：${themes.find((theme) => theme.id === accountLayout.themeId)?.name ?? accountLayout.themeId} · V${accountLayout.versionNumber}` : ''}</p>
@@ -739,11 +739,11 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                   </button>}
                 </div>
               </div>
-            </details>
+            </section>
           )}
           {article?.accountId && accountLayoutVersions.length > 0 && platform !== 'xiaohongshu' && (
-            <details className="layout-style-history">
-              <summary>账号版式历史<span>{accountLayoutVersions.length} 个版本</span></summary>
+            <section className="layout-style-history">
+              <div className="inline-section-heading">账号版式历史<span>{accountLayoutVersions.length} 个版本</span></div>
               <div className="layout-style-history-list">
                 {accountLayoutVersions.map((version) => (
                   <div className="layout-style-history-row" key={version.id}>
@@ -752,9 +752,9 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                   </div>
                 ))}
               </div>
-            </details>
+            </section>
           )}
-        </details>
+        </section>
 
         </div>
 
@@ -809,7 +809,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
             ) : selected ? (
               <div className="layout-preview">
                 {platform === 'wechat' && <button className="button ghost compact" onClick={() => setShowLivePreview(true)}>查看实时预览</button>}
-                <details className="layout-preview-info"><summary>排版稿信息 · {selected.title}</summary><header className="layout-preview-head">
+                <section className="layout-preview-info"><div className="inline-section-heading">排版稿信息 · {selected.title}</div><header className="layout-preview-head">
                   <div>
                     <span className={`badge ${selected.platform === 'wechat' ? 'success' : 'neutral'}`}>{platformNames[selected.platform]}</span>
                     <h3>{selected.title}</h3>
@@ -822,20 +822,17 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                     </div>
                   </div>
                   <button className="icon-button danger" title="删除排版稿" aria-label="删除排版稿" onClick={() => void remove()}><Trash2 size={16} /></button>
-                </header></details>
+                </header></section>
                 {titleLimits[selected.platform] && selected.title.length > titleLimits[selected.platform] && <p className="inline-alert" role="status">标题 {selected.title.length} 字，超过{platformNames[selected.platform]}的 {titleLimits[selected.platform]} 字上限。</p>}
                 {article && selected.articleVersionId !== article.currentVersionId && <p className="inline-alert" role="status">此排版稿基于较早正文；当前正文已更新至第 {article.versionCount} 版。可继续查看旧稿，或<button className="text-button" disabled={busy} onClick={() => void create()}>基于最新正文重新排版</button>。</p>}
                 <div className="layout-actions">
                   <button className="button secondary compact" onClick={() => void copy(selected.plainText, '已复制纯文本正文')} title="复制不含样式的纯文本，适合小红书等纯文本编辑器"><Copy size={16} />复制纯文本</button>
                   <button className="button secondary compact" onClick={() => void copy(selected.html, 'HTML 源码已复制')} title="复制 HTML 源码，供网页或支持源码的编辑器使用"><Code2 size={16} />复制 HTML 源码</button>
                   <button className="button secondary compact" onClick={() => void exportLongImage(selected)} title="导出 375px 宽长图 PNG，适合小红书等图片流渠道"><ImageDown size={16} />导出长图</button>
-                  <details className="layout-more-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
-                    <summary className="button secondary compact">更多操作</summary>
-                    <div>
+                    <div className="inline-action-group">
                       {selected.platform !== 'xiaohongshu' && <><button className="button ghost compact" disabled={busy} onClick={() => void copyRich('wechat')}><Copy size={16} />复制图文（带格式）</button><button className="button ghost compact" disabled={busy} onClick={() => void copyRich('placeholders')}>复制正文，手动插图</button></>}
                       <button className="button ghost compact" onClick={() => void exportHtml(selected)} title="导出图片内嵌的单文件 HTML，离线可打开"><FileDown size={16} />导出 HTML 文件</button>
                     </div>
-                  </details>
                 </div>
                 {selected.platform === 'wechat' && <WechatCompatibilityReport key={selected.id} layout={selected} />}
                 {selected.platform === 'wechat' ? (

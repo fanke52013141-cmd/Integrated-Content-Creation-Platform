@@ -268,20 +268,20 @@ export function AccountLayoutPanel({ accountId, accountName, showToast, onDirtyC
     {recovery && <div className="account-layout-notice"><span>本窗口有一份未保存编辑，与已保存草稿版本不同。</span><button className="button secondary compact" disabled={busy} onClick={() => { applyEditing(recovery); setRecovery(null) }}>恢复本窗口编辑</button></div>}
     <div className="account-layout-designer">
       <div className="panel account-layout-controls">
-        <details className="account-layout-history">
-          <summary>我的模板</summary>
+        <section className="account-layout-history">
+          <div className="inline-section-heading">我的模板</div>
           <LayoutTemplateLibrary key={accountId} accountId={accountId} editing={editing} disabled={busy} onLoad={loadTemplate} showToast={showToast} />
-        </details>
+        </section>
         <label className="field"><span>基础主题</span><Select ariaLabel="基础主题" value={themeId} disabled={busy} onChange={selectTheme} options={[...(themeId === 'custom' ? [{value:'custom',label:'已有高级 CSS 主题'}] : []), ...themes.map(theme => ({value:theme.id,label:theme.name}))]} /></label>
         {customCss && <p className="micro-copy">已保留此版本的高级 CSS；结构化版式包暂不包含这部分规则。</p>}
         <TemplateStyleEditor value={styleConfig} onChange={updateStyles} disabled={busy} platform="wechat" themes={themes} themeId={themeId} section={section} onSectionChange={setSection} />
-        <details className="account-layout-history">
-          <summary>浏览基础主题</summary>
+        <section className="account-layout-history">
+          <div className="inline-section-heading">浏览基础主题</div>
           <ThemeGallery themes={themes} value={themeId} onChange={selectTheme} disabled={busy} />
-        </details>
+        </section>
         <div className="layout-style-actions"><button className="button ghost compact" disabled={busy} onClick={() => void importPreset()}>导入版式包</button><button className="button ghost compact" disabled={busy || Boolean(customCss) || themeId === 'custom'} title={customCss ? '当前含高级 CSS，暂不支持完整导出' : undefined} onClick={() => void exportPreset()}>导出当前参数</button></div>
         <p className="micro-copy">启用后仅影响新生成的排版稿。</p>
-        <details className="account-layout-history"><summary>已启用版本历史 · {versions.length}</summary>{versions.map((version) => <div className="layout-style-history-row" key={version.id}><span><strong>V{version.versionNumber}{version.id === active?.id ? ' · 当前启用' : ''}</strong><small>{formatFullDate(version.createdAt)}</small></span><button className="button ghost compact" disabled={busy} onClick={() => void loadVersion(version)}>载入参数</button></div>)}</details>
+        <section className="account-layout-history"><div className="inline-section-heading">已启用版本历史 · {versions.length}</div>{versions.map((version) => <div className="layout-style-history-row" key={version.id}><span><strong>V{version.versionNumber}{version.id === active?.id ? ' · 当前启用' : ''}</strong><small>{formatFullDate(version.createdAt)}</small></span><button className="button ghost compact" disabled={busy} onClick={() => void loadVersion(version)}>载入参数</button></div>)}</section>
       </div>
       <div className="panel account-layout-preview">
         {active && <div className="layout-style-actions" role="group" aria-label="同文对照">

@@ -118,9 +118,7 @@
   padding: 0.75rem 0;
 }
 
-.card-workspace-disclosure > summary,
-.card-workspace-more > summary {
-  cursor: pointer;
+.card-workspace-disclosure > .inline-section-heading {
   color: var(--text-secondary);
   font-size: 0.8125rem;
 }

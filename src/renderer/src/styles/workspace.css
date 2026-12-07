@@ -101,19 +101,14 @@
 .layouts-page .layout-version-title { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .layouts-page .layout-preview-pane { grid-row: 2; }
 .layouts-page .layout-preview:not(.layout-sample-preview) { gap: 12px; padding: 16px 24px 24px; }
-.layout-preview-info > summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
-.layout-preview-info[open] > header { margin-top: 12px; }
+.layout-preview-info > .inline-section-heading { color: var(--text-secondary); font-size: 12px; }
+.layout-preview-info > header { margin-top: 12px; }
 .layouts-page .layout-actions { justify-content: flex-end; gap: 6px; padding-bottom: 12px; }
 .layouts-page .layout-actions > .button { min-inline-size: 0; padding-inline: 9px; white-space: nowrap; }
 .layouts-page .layout-actions > .button > svg { display: none; }
-.layout-more-actions { position: relative; }
-.layout-more-actions > summary { min-inline-size: 0; padding-inline: 9px; cursor: pointer; list-style: none; white-space: nowrap; }
-.layout-more-actions > summary::-webkit-details-marker { display: none; }
-.layout-more-actions > div { position: absolute; z-index: 5; top: calc(100% + 4px); right: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 210px; max-width: calc(100vw - 48px); padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-solid); box-shadow: var(--shadow-md); }
-.layout-more-actions > div .button { justify-content: flex-start; max-inline-size: none; }
 .layouts-page .layout-preview:not(.layout-sample-preview) .layout-device-wrap { padding: 12px 0; background: transparent; }
 .topics-page .topic-empty { border: 0; background: transparent; }
-.page > .empty-state { flex: 1 0 auto; }
+.page > .empty-state { flex: 1 0 auto; max-height: none; }
 .page-intro-actions :is(.button, .segmented) { min-height: var(--control-height); }
 .page-workspace .topic-wall { flex: 1 0 auto; }
 .page-workspace .topic-results { min-height: 0; }
@@ -142,24 +137,31 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--control-height);
-  min-width: min(var(--tab-min-width), 100%);
+  position: relative;
+  min-width: 0;
   justify-content: center;
   padding: 6px 0;
   gap: var(--control-icon-gap);
   white-space: nowrap;
   border: 0;
-  border-bottom: 2px solid transparent;
   border-radius: 0;
   color: var(--text-secondary);
   background: transparent;
   font-size: 13px;
 }
 .page .workspace-tabs > button:is(.active, [aria-selected="true"], [aria-pressed="true"]) {
-  border-bottom-color: var(--primary);
   color: var(--text);
   font-weight: 650;
 }
-.page .workspace-tabs > button > small { color: var(--text-secondary); background: var(--surface-subtle); }
+.page .workspace-tabs > button:is(.active, [aria-selected="true"], [aria-pressed="true"])::after {
+  content: '';
+  position: absolute;
+  inset-inline: 5px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--primary);
+}
 .page .workspace-tabs > button > svg { display: none; }
 
 /* Apply the same visible border and focus indication to form controls and composites. */
@@ -312,8 +314,7 @@
   .publishing-page .publish-journey-step.current .publish-journey-number { color: inherit; background: transparent; }
   .publishing-page .publish-journey-step strong { font-size: 12px; white-space: nowrap; }
   .publishing-page .publish-channel { grid-column: 1; grid-row: 2; min-height: 0; overflow-y: auto; border-top: 0; border-radius: 0 0 8px 8px; padding: 16px; }
-  .publishing-page .publication-main-column { grid-column: 2; grid-row: 1 / 3; grid-template-rows: minmax(100%, max-content) auto; min-height: 0; overflow-y: auto; align-content: start; }
-  .publishing-page .publish-draft > .publish-section-foot { margin-top: auto; }
+  .publishing-page .publication-main-column { grid-column: 2; grid-row: 1 / 3; grid-auto-rows: max-content; min-height: 0; overflow-y: auto; align-content: start; }
 }
 @media (max-width: 1100px) {
   .page.publishing-page > .numbered-workflow { grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content max-content; align-content: start; overflow-y: auto; }
@@ -328,9 +329,8 @@
 .visuals-page .studio-stage-number { display: inline; flex: none; aspect-ratio: auto; background: transparent; color: inherit; }
 .visuals-page .studio-stage[aria-current="step"] .studio-stage-number { color: inherit; background: transparent; }
 .visuals-page .studio-plan-settings { display: flex; flex: 1; flex-direction: column; min-width: 0; padding-top: 12px; }
-.visuals-page .studio-plan-settings .studio-controls { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(6, max-content) minmax(36px, 1fr); }
+.visuals-page .studio-plan-settings .studio-controls { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(5, max-content) minmax(36px, 1fr); }
 .visuals-page .studio-plan-settings .studio-controls > :is(:first-child, :nth-child(4), :nth-child(5), .button.primary) { grid-column: 1 / -1; }
-.visuals-page .studio-plan-settings .studio-recommend { grid-column: 1 / -1; }
 .visuals-page .studio-plan-settings .button.primary { align-self: end; width: 100%; max-inline-size: none; }
 .visuals-page .studio-flow-content { align-content: start; padding: 0; }
 .visuals-page .visual-studio-workflow[data-stage="plan"] .studio-flow-content { display: flex; flex-direction: column; }
@@ -343,9 +343,6 @@
 .visuals-page .studio-plan-outline li { padding-block: 4px; }
 .visuals-page .studio-plan-outline li:last-child { border-bottom: 0; }
 .visuals-page .visual-studio-workflow[data-stage="plan"] .studio-plan-reasoning { display: none; }
-@media (min-width: 1001px) {
-  .visuals-page .studio-plan-preview { flex: 0 0 auto; min-height: clamp(180px, calc(100dvh - 440px), 600px); }
-}
 @media (max-width: 1000px) {
   .page.visuals-page > .visual-studio-workflow { grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content max-content; align-content: start; overflow-y: auto; }
   .visuals-page .studio-config-column { min-height: max-content; overflow: visible; }
@@ -368,8 +365,4 @@
 
 /* 排版信息和常用操作并排，减少预览前的空白；展开详情时自然换行。 */
 @media (min-width: 1001px) {
-  .layouts-page .layout-preview:not(.layout-sample-preview):has(.layout-preview-info:not([open])) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-  .layouts-page .layout-preview:not(.layout-sample-preview):has(.layout-preview-info:not([open])) > :not(.layout-preview-info):not(.layout-actions) { grid-column: 1 / -1; }
-  .layouts-page .layout-preview:not(.layout-sample-preview):has(.layout-preview-info:not([open])) .layout-preview-info { min-width: 0; }
-  .layouts-page .layout-preview:not(.layout-sample-preview):has(.layout-preview-info:not([open])) .layout-preview-info > summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }

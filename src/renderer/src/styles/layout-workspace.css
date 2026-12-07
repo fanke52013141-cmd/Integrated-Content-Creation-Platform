@@ -15,7 +15,7 @@
 .layout-device { padding: 28px 24px; border-radius: 8px; box-shadow: var(--shadow-sm); }
 .layout-device::before { display: none; }
 .layout-device-hint { margin: 0 0 12px; }
-.layout-compatibility > summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
+.layout-compatibility > .inline-section-heading { color: var(--text-secondary); font-size: 12px; }
 .layout-compatibility-report { display: grid; gap: 8px; padding: 8px 0; }
 .layout-compatibility-report > button { justify-self: start; }
 .layout-compatibility-report p, .layout-compatibility-report dl { margin: 0; }
@@ -49,7 +49,7 @@
 .layout-setup .layout-composer { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .layout-setup .layout-composer > :first-child,
 .layout-setup .layout-composer > :nth-child(3),
-.layout-setup .layout-composer > :is(details, .button, .form-hint) { grid-column: 1 / -1; }
+.layout-setup .layout-composer > :is(section, .button, .form-hint) { grid-column: 1 / -1; }
 .layout-setup .layout-composer > :nth-child(2) { grid-column: 1; grid-row: 2; }
 .layout-setup .layout-composer > :nth-child(4) { grid-column: 2; grid-row: 2; }
 .layout-setup .layout-composer > .button { justify-self: stretch; max-width: none; }
@@ -62,8 +62,8 @@
 .layout-setup .layout-composer > :nth-child(3) { grid-column: 2; grid-row: 2; }
 .layout-setup .layout-composer > .button { grid-column: 1 / -1; grid-row: 3; }
 .layout-advanced-options { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
-.layout-advanced-options > summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
-.layout-advanced-options[open] > .field { margin-top: 16px; }
+.layout-advanced-options > .inline-section-heading { color: var(--text-secondary); font-size: 13px; }
+.layout-advanced-options > .field { margin-top: 16px; }
 .layout-setup .theme-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: center; gap: 2px 4px; padding: 8px; border-radius: 6px; }
 .layout-setup .theme-card.active { border-color: var(--primary); background: var(--surface-selected); color: var(--text-on-dark); box-shadow: 0 0 0 1px var(--primary); }
 .layout-setup .theme-preview { min-height: 0; padding: 0; border: 0; background: transparent; }

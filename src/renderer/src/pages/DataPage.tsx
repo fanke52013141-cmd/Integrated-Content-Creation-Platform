@@ -76,7 +76,7 @@ export function DataPage({ showToast }: { showToast(toast: ToastState): void }):
     finally { setBusy(false) }
   }
   return <div className="page data-page">
-    <PageHeader title="数据与备份" actions={<button className="button primary" disabled={busy} onClick={() => void backup()}><Download size={16} />{busy ? '正在处理…' : '立即备份'}</button>} />
+    <PageHeader title="数据备份" actions={<button className="button primary" disabled={busy} onClick={() => void backup()}><Download size={16} />{busy ? '正在处理…' : '立即备份'}</button>} />
     <div className="data-workspace page-workspace">
       <section className="panel data-history">
         <header className="data-section-heading"><div><h3>本地备份记录</h3></div><span className="badge neutral">{bundles.length} 份</span></header>
@@ -84,7 +84,7 @@ export function DataPage({ showToast }: { showToast(toast: ToastState): void }):
       </section>
       <aside className="data-sidebar">
         <section className="panel data-storage"><h3>本地存储路径</h3><code>{path || '正在读取…'}</code></section>
-        <section className="panel data-transfer"><h3>备份迁移</h3><small>导出文件不包含模型访问密钥。</small><button className="button secondary" disabled={busy} onClick={() => void portable(false)}><Download size={16} />导出到外部目录</button><button className="button secondary" disabled={busy} onClick={() => void portable(true)}><FolderArchive size={16} />选择外部备份并核对</button></section>
+        <section className="panel data-transfer"><h3>备份迁移</h3><button className="button secondary" disabled={busy} onClick={() => void portable(false)}><Download size={16} />导出到外部目录</button><button className="button secondary" disabled={busy} onClick={() => void portable(true)}><FolderArchive size={16} />选择外部备份并核对</button></section>
       </aside>
     </div>
     {ConfirmPortal}

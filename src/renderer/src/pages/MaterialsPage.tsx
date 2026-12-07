@@ -269,7 +269,7 @@ export function MaterialsPage({
 
       <section className="material-tabs workspace-tabs">
         <button className={view === 'search' ? 'active' : ''} onClick={() => setView('search')}>搜索素材</button>
-        <button className={view === 'collection' ? 'active' : ''} onClick={() => setView('collection')}>我的素材 <small>{materials.length}</small></button>
+        <button className={view === 'collection' ? 'active' : ''} onClick={() => setView('collection')}>我的素材</button>
       </section>
 
       {view === 'search' ? (
@@ -367,13 +367,13 @@ export function MaterialsPage({
       ) : (
         <section className="material-collection-workspace page-workspace">
           <header className="material-collection-toolbar"><label className="search-field"><Search size={16} /><input type="search" inputMode="search" name="collectionQuery" autoComplete="off" value={collectionQuery} onChange={(event) => setCollectionQuery(event.target.value)} placeholder="筛选标题、摘要或来源…" /></label><div>{(['all', 'web', 'image', 'text'] as const).map((kind) => <button key={kind} className={collectionKind === kind ? 'active' : ''} onClick={() => setCollectionKind(kind)}>{kind === 'all' ? '全部' : kind === 'web' ? '网页' : kind === 'image' ? '图片' : '文字'}</button>)}</div>{usageReady && <div>{([['all', '全部引用'], ['used', '已引用'], ['unused', '未引用']] as const).map(([value, label]) => <button key={value} className={usageFilter === value ? 'active' : ''} onClick={() => setUsageFilter(value)}>{label}</button>)}</div>}
-            {(siteOptions.length > 1 || topics.length > 0) && <details className="material-filter-more"><summary>更多筛选</summary>
-              <div className="material-filter-panel">
+            {(siteOptions.length > 1 || topics.length > 0) &&
+              <div className="inline-action-group">
                 {siteOptions.length > 1 && <Select ariaLabel="来源站点" value={siteFilter} onChange={setSiteFilter} options={[{ value: 'all', label: '全部来源站点' }, ...siteOptions.map((site) => ({ value: site, label: site }))]} />}
                 {topics.length > 0 && <Select ariaLabel="关联选题" value={topicFilter} onChange={setTopicFilter} options={[{ value: 'all', label: '全部关联选题' }, ...topics.filter((topic) => materials.some((material) => material.relatedTopicId === topic.id)).map((topic) => ({ value: topic.id, label: topic.fields['选题主题'] || topic.seedKeyword || '未命名选题' }))]} />}
                 <Select ariaLabel="加入时间" value={timeRange} onChange={(value) => setTimeRange(value as typeof timeRange)} options={[{ value: 'all', label: '全部时间' }, { value: '7d', label: '近 7 天' }, { value: '30d', label: '近 30 天' }]} />
               </div>
-            </details>}
+            }
             <button className="button primary compact" onClick={() => setManualOpen(true)}><Plus size={16} />添加文字</button></header>
           {filteredMaterials.length ? <div className="material-collection-list"><VirtualList items={filteredMaterials} estimateSize={() => 100} renderItem={(material) => <MaterialRow key={material.id} material={material} refs={usage[material.id] ?? []} onOpen={(url) => void openSource(url)} onRemove={() => void remove(material)} />} /></div> : <div className="large-empty"><h3>{materials.length ? '没有匹配的素材' : '暂无素材'}</h3></div>}
         </section>
@@ -451,7 +451,7 @@ export function MaterialsPage({
 function MaterialRow({ material, refs, onOpen, onRemove }: { material: Material; refs: Array<{ id: string; title: string }>; onOpen(url: string | undefined): void; onRemove(): void }): React.JSX.Element {
   return <article className="material-row">
     <span className={`material-kind-mark ${material.kind}`}>{material.kind === 'web' ? <FileText size={16} /> : material.kind === 'image' ? <Image size={16} /> : <BookOpenText size={16} />}</span>
-    <div className="material-row-main"><div><strong>{material.title}</strong><span className="material-origin">{material.origin === 'file_upload' ? '文档全文' : material.origin === 'manual_text' ? '手动文字' : material.kind === 'image' ? '图片参考' : '网页 Summary'}</span></div><p>{material.kind === 'image' ? `${material.imageWidth ?? '?'} × ${material.imageHeight ?? '?'} · ${material.watermark === '1' ? '有水印' : '授权需确认'}` : material.summary}</p><small>{material.sourceName || material.sourceNote || '个人整理'} · {formatDate(material.createdAt)}</small>{material.origin === 'file_upload' && <MaterialDocument materialId={material.id} />}{refs.length ? <details className="micro-copy"><summary className="badge neutral">被 {refs.length} 篇文章引用</summary>{refs.map((ref) => <div key={ref.id}>{ref.title}</div>)}</details> : null}</div>
+    <div className="material-row-main"><div><strong>{material.title}</strong><span className="material-origin">{material.origin === 'file_upload' ? '文档全文' : material.origin === 'manual_text' ? '手动文字' : material.kind === 'image' ? '图片参考' : '网页 Summary'}</span></div><p>{material.kind === 'image' ? `${material.imageWidth ?? '?'} × ${material.imageHeight ?? '?'} · ${material.watermark === '1' ? '有水印' : '授权需确认'}` : material.summary}</p><small>{material.sourceName || material.sourceNote || '个人整理'} · {formatDate(material.createdAt)}</small>{material.origin === 'file_upload' && <MaterialDocument materialId={material.id} />}{refs.length ? <section className="micro-copy"><div className="badge neutral inline-section-heading">被 {refs.length} 篇文章引用</div>{refs.map((ref) => <div key={ref.id}>{ref.title}</div>)}</section> : null}</div>
     <div className="material-row-actions">{material.sourceUrl && <button className="icon-button" title="打开来源" aria-label="打开来源" onClick={() => onOpen(material.sourceUrl)}><ExternalLink size={16} /></button>}<button className="icon-button danger" title="删除" aria-label="删除" onClick={onRemove}><Trash2 size={16} /></button></div>
   </article>
 }

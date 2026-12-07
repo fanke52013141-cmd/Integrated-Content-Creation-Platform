@@ -10,10 +10,15 @@
  * It is a no-op when the real bridge already exists.
  */
 import { DEFAULT_ACCOUNT_FIELD_NAMES } from '../../shared/contracts'
+import { createDefaultTopicSchema } from '../../shared/domain'
 import type { CardGroup } from '../../shared/publish-cards'
 import { createUiFixtures } from './ui-fixtures'
 import type {
   AccountField,
+  AccountProfile,
+  RestoreVersionInput,
+  SaveAccountInput,
+  TopicSchemaField,
   AccountMemory,
   AccountPlatformBinding,
   AccountRedline,
@@ -272,9 +277,50 @@ function createMockBridge(): MoliuApi {
     isDefault: true
   }))
 
+  const demoProfiles = new Map<string, AccountProfile>(DEMO_BOOTSTRAP.accounts.map(summary => [summary.id, {
+    ...summary,
+    currentVersionId: 'demo-version-1',
+    fields: demoFields,
+    wizardAnswers: [],
+    versions: fixtures ? [1, 2].map(versionNumber => ({
+      id: `demo-version-${versionNumber}`, profileId: summary.id, versionNumber, source: 'manual',
+      fields: demoFields.map(field => ({ ...field, value: versionNumber === 2 ? `${field.value}（演示历史版本）` : field.value })),
+      wizardAnswers: [], createdAt: summary.createdAt
+    })) : [],
+    redlines: demoRedlines,
+    platformAccounts: demoBindings,
+    memories: demoMemories,
+    styleSamples: demoStyleSamples
+  }]))
+  function saveDemoAccount(input: SaveAccountInput): AccountProfile {
+    const previous = input.id ? demoProfiles.get(input.id) : undefined
+    const id = previous?.id ?? crypto.randomUUID()
+    const now = new Date().toISOString()
+    const version = {
+      id: crypto.randomUUID(), profileId: id,
+      versionNumber: Math.max(previous?.versionCount ?? 0, ...(previous?.versions.map(item => item.versionNumber) ?? [])) + 1,
+      fields: input.fields, wizardAnswers: input.wizardAnswers, source: input.source, createdAt: now
+    }
+    const field = (name: string) => input.fields.find(item => item.name === name)?.value ?? ''
+    const account: AccountProfile = {
+      id, name: field('账号名称') || '未命名账号', intro: field('简介'), domain: field('领域'),
+      status: input.status, isCurrent: previous?.isCurrent ?? demoProfiles.size === 0,
+      completeness: Math.round(DEFAULT_ACCOUNT_FIELD_NAMES.filter(name => field(name).trim()).length / DEFAULT_ACCOUNT_FIELD_NAMES.length * 100),
+      versionCount: version.versionNumber, currentVersionId: version.id,
+      fields: input.fields, wizardAnswers: input.wizardAnswers, versions: [version, ...(previous?.versions ?? [])],
+      redlines: previous?.redlines ?? [], platformAccounts: previous?.platformAccounts ?? [],
+      memories: previous?.memories ?? [], styleSamples: previous?.styleSamples ?? [],
+      createdAt: previous?.createdAt ?? now, updatedAt: now
+    }
+    demoProfiles.set(id, account)
+    return account
+  }
+
+  let demoTopicSchema = fixtures?.schema ?? createDefaultTopicSchema().slice(0, 1)
+
   const root: Record<string, unknown> = {
     app: {
-      bootstrap: (): Promise<AppBootstrap> => Promise.resolve(DEMO_BOOTSTRAP),
+      bootstrap: (): Promise<AppBootstrap> => Promise.resolve({ ...DEMO_BOOTSTRAP, accounts: [...demoProfiles.values()] }),
       getDataPath: (): Promise<string> => Promise.resolve('/demo/workspace'),
       openExternal: (url: string): Promise<boolean> => {
         if (/^https?:\/\//.test(url)) window.open(url, '_blank', 'noopener')
@@ -352,28 +398,31 @@ function createMockBridge(): MoliuApi {
       reset: () => Promise.resolve(1)
     },
     accounts: {
-      list: () => Promise.resolve(DEMO_BOOTSTRAP.accounts),
-      get: (id: string) => {
-        const summary = DEMO_BOOTSTRAP.accounts.find((a) => a.id === id)
-        if (!summary) return Promise.resolve(null)
-        return Promise.resolve({
-          ...summary,
-          currentVersionId: 'demo-version-1',
-          fields: demoFields,
-          wizardAnswers: [],
-          versions: fixtures ? [1, 2].map(versionNumber => ({ id: `demo-version-${versionNumber}`, profileId: id, versionNumber, source: 'manual', fields: demoFields.map(field => ({ ...field, value: versionNumber === 2 ? `${field.value}（演示历史版本）` : field.value })), wizardAnswers: [], createdAt: summary.createdAt })) : [],
-          redlines: demoRedlines,
-          platformAccounts: demoBindings,
-          memories: demoMemories,
-          styleSamples: demoStyleSamples
-        })
+      list: () => Promise.resolve([...demoProfiles.values()]),
+      get: (id: string) => Promise.resolve(demoProfiles.get(id) ?? null),
+      generate: () => Promise.resolve({ fields: demoFields }),
+      save: (input: SaveAccountInput) => Promise.resolve(saveDemoAccount(input)),
+      setCurrent: (id: string) => {
+        for (const account of demoProfiles.values()) account.isCurrent = account.id === id
+        return void_()
       },
-      generate: () => Promise.resolve(DEMO_BOOTSTRAP.accounts[0]),
-      save: (input: unknown) => Promise.resolve(input),
-      setCurrent: () => void_(),
-      setLocked: () => void_(),
-      restore: () => void_(),
-      remove: () => void_(),
+      setLocked: (id: string, locked: boolean) => {
+        const account = demoProfiles.get(id)
+        if (!account) return Promise.reject(new Error('找不到该账号'))
+        const updated: AccountProfile = { ...account, status: locked ? 'locked' : 'draft' }
+        demoProfiles.set(id, updated)
+        return Promise.resolve(updated)
+      },
+      restore: ({ profileId, versionId }: RestoreVersionInput) => {
+        const account = demoProfiles.get(profileId)
+        const version = account?.versions.find(item => item.id === versionId)
+        if (!account || !version) return Promise.reject(new Error('找不到该账号版本'))
+        return Promise.resolve(saveDemoAccount({ id: profileId, fields: version.fields, wizardAnswers: version.wizardAnswers, status: account.status, source: 'restore' }))
+      },
+      remove: (id: string) => {
+        demoProfiles.delete(id)
+        return void_()
+      },
       listRedlines: () => Promise.resolve(demoRedlines),
       addRedline: (input: { profileId: string; kind: AccountRedline['kind']; content: string }) => {
         const redline: AccountRedline = {
@@ -496,9 +545,9 @@ function createMockBridge(): MoliuApi {
       clearWeiboCookie: () => void_()
     },
     topics: {
-      getSchema: () => Promise.resolve(fixtures?.schema ?? []),
-      saveSchema: (fields: unknown) => Promise.resolve(fields),
-      resetSchema: () => Promise.resolve([]),
+      getSchema: () => Promise.resolve(demoTopicSchema),
+      saveSchema: (fields: TopicSchemaField[]) => Promise.resolve(demoTopicSchema = fields),
+      resetSchema: () => Promise.resolve(demoTopicSchema = createDefaultTopicSchema()),
       list: () => fixtures ? Promise.resolve(fixtures.topics) : emptyArray(),
       generate: () => Promise.resolve({ topics: [], failed: [] }),
       retryOne: () => Promise.reject(new Error('请在桌面应用中重试生成')),

@@ -15,8 +15,7 @@ import {
   Layers,
   LoaderCircle,
   MessagesSquare,
-  MoreHorizontal,
-  Plus,
+
   RefreshCw,
   RotateCcw,
   Archive,
@@ -41,7 +40,6 @@ import type {
 import { errorMessage, formatFullDate, MISSING_MODEL_MESSAGE } from '../lib'
 import type { RouteId } from '../components/Layout'
 import { ImportDialog } from '../components/ImportDialog'
-import { ManualHotDialog, type ManualHotInput } from '../components/ManualHotDialog'
 import type { ToastState } from '../components/Toast'
 import { useConfirm } from '../components/useConfirm'
 import { useGenerationStream, isCancelError } from '../hooks/useGenerationStream'
@@ -87,7 +85,6 @@ export function HotspotsPage({
   const [bootError, setBootError] = useState<string>()
   const [refreshingAll, setRefreshingAll] = useState(false)
   const [favorites, setFavorites] = useState<HotFavorite[]>([])
-  const [manualHotOpen, setManualHotOpen] = useState(false)
   const [hotImportOpen, setHotImportOpen] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
   // 用户自定义标签（迁移 v4 起）：预置两项可重命名/删除，可新增
@@ -301,24 +298,6 @@ export function HotspotsPage({
     }
   }
 
-  async function saveManualHot(input: ManualHotInput): Promise<boolean> {
-    const now = new Date().toISOString()
-    const hotItem: HotItem = {
-      id: `manual-${crypto.randomUUID()}`,
-      title: input.title,
-      desc: input.desc,
-      url: input.url,
-      source: 'manual',
-      sourceTitle: input.source || '手动添加',
-      subtitle: '',
-      updateTime: now,
-      hotValue: input.hotValue || undefined,
-      rank: 1,
-      rawJson: JSON.stringify(input)
-    }
-    return addFavorite(hotItem)
-  }
-
   async function removeFavorite(favorite: HotFavorite): Promise<void> {
     try {
       await window.moliu.hotspots.removeFavorite(favorite.id)
@@ -501,7 +480,7 @@ export function HotspotsPage({
         tabs={
           <div className="hotspot-view-tabs workspace-tabs" role="tablist" aria-label="热点视图">
             <button role="tab" aria-selected={view === 'wall'} onClick={() => setView('wall')}>实时热榜</button>
-            <button role="tab" aria-selected={view === 'filter'} onClick={() => setView('filter')}>筛选结果 {filterResult && <span>{filterResult.assessments.length}</span>}</button>
+            <button role="tab" aria-selected={view === 'filter'} onClick={() => setView('filter')}>筛选结果</button>
           </div>
         }
         secondaryActions={view === 'wall' && (
@@ -509,17 +488,11 @@ export function HotspotsPage({
             <button className="button secondary" onClick={() => openFilterDialog('wall')}>
               <Funnel aria-hidden="true" size={16} />智能筛选
             </button>
-            <button className="button secondary" onClick={() => setManualHotOpen(true)}>
-              <Plus size={16} />手动添加
-            </button>
-            <details className="hotspot-page-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
-              <summary className="button secondary" aria-label="更多热点操作"><MoreHorizontal size={16} /></summary>
-              <div>
+              <div className="inline-action-group">
                 <button className="button ghost compact" onClick={() => setHotImportOpen(true)}><FileUp size={16} />导入</button>
                 <button className="button ghost compact" onClick={openSourceManager}><Settings size={16} aria-hidden="true" />平台设置</button>
                 <button className="button ghost compact" onClick={() => setPlatformAuthOpen(true)}><KeyRound size={16} />平台授权</button>
               </div>
-            </details>
             <button
               className="button primary"
               disabled={refreshingAll || !sources.length}
@@ -631,7 +604,7 @@ export function HotspotsPage({
                     </div>
                   </article>
                 })}
-                {!displayedFavorites.length && <div className="hotspot-mini-empty">{showArchived ? '暂无归档' : '暂无待处理收藏'}</div>}
+                {showArchived && !displayedFavorites.length && <div className="hotspot-mini-empty">暂无归档</div>}
               </div>
               {!showArchived && <div className="hotspot-saved-footer">
                 <button className="button secondary" disabled={!activeFavorites.length} onClick={() => openFilterDialog('favorites')}><Funnel aria-hidden="true" size={16} />智能筛选</button>
@@ -1003,7 +976,6 @@ export function HotspotsPage({
         </ModalBase>
       )}
       {ConfirmPortal}
-      <ManualHotDialog open={manualHotOpen} onClose={() => setManualHotOpen(false)} onSave={saveManualHot} />
       <ImportDialog
         open={hotImportOpen}
         kind="hot-item"

@@ -1,8 +1,8 @@
 ﻿.materials-intro h2 { font-size: 20px; margin: 0; }
 .materials-intro { align-items: center; }
 .page.materials-page > .material-tabs { display: flex; align-self: stretch; height: 28px; min-height: 28px; margin-inline: calc(-1 * var(--page-inline-inset)); padding-inline: var(--page-inline-inset); gap: var(--space-base); flex-wrap: nowrap; background: transparent; border-radius: 0; border-bottom: 1px solid var(--border); width: auto; }
-.page.materials-page > .material-tabs > button { padding: 0; min-height: 28px; border-radius: 0; border-bottom: 2px solid transparent; font-size: 14px; white-space: nowrap; }
-.materials-page .material-tabs button.active { color: var(--primary); border-bottom-color: var(--primary); background: transparent; box-shadow: none; }
+.page.materials-page > .material-tabs > button { padding: 0; min-height: 28px; border-radius: 0; font-size: 14px; white-space: nowrap; }
+.materials-page .material-tabs button.active { color: var(--primary); background: transparent; box-shadow: none; }
 .material-tabs small { padding: 0; background: transparent; }
 .materials-page .material-search-workspace { grid-template-columns: 200px minmax(0, 1fr) 320px; gap: var(--workspace-card-gap); }
 .material-category-rail { min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
@@ -53,10 +53,6 @@
 .material-collection-toolbar > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .material-collection-toolbar .search-field { min-width: 200px; max-width: none; }
 /* 更多筛选折叠面板：站点 / 关联选题 / 时间三档 */
-.material-filter-more > summary { cursor: pointer; align-self: center; color: var(--text-secondary); font-size: 12.5px; list-style: none; }
-.material-filter-more > summary::-webkit-details-marker { display: none; }
-.material-filter-more > summary::before { content: ' '; }
-.material-filter-more[open] > summary { color: var(--primary); }
 .material-filter-panel { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex-basis: 100%; }
 .material-filter-panel .select { min-width: 160px; }
 .materials-page .material-collection-workspace { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }

@@ -8,53 +8,42 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   error: Error | null
-  errorInfo: ErrorInfo | null
   /** 每次 "重试" 递增，用于强制子树重新挂载 */
   retryKey: number
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { error: null, errorInfo: null, retryKey: 0 }
+  state: ErrorBoundaryState = { error: null, retryKey: 0 }
 
   static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
     return { error }
   }
 
   override componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    // 写入状态供 UI 展示；同时输出到开发者控制台
     console.error('[ErrorBoundary]', error, errorInfo)
-    this.setState({ errorInfo })
   }
 
   private readonly handleReload = (): void => {
-    if (this.props.onReset) this.setState({ error: null, errorInfo: null, retryKey: this.state.retryKey + 1 })
+    if (this.props.onReset) this.setState({ error: null, retryKey: this.state.retryKey + 1 })
     else window.location.reload()
   }
 
   private readonly handleRetry = (): void => {
-    this.setState((prev) => ({ error: null, errorInfo: null, retryKey: prev.retryKey + 1 }))
+    this.setState((prev) => ({ error: null, retryKey: prev.retryKey + 1 }))
   }
 
   override render(): ReactNode {
-    const { error, errorInfo, retryKey } = this.state
+    const { error, retryKey } = this.state
 
     if (!error) {
       return <Fragment key={retryKey}>{this.props.children}</Fragment>
     }
 
-    const stack = errorInfo?.componentStack ?? error.stack ?? ''
-
     return (
       <div className="boot-screen error-state error-boundary-fallback">
         <span className="boot-mark">!</span>
-        <h1>页面渲染出错</h1>
-        <p className="error-boundary-message">{error.message}</p>
-        {stack && (
-          <details className="error-boundary-details">
-            <summary>展开错误堆栈</summary>
-            <pre>{stack.trim()}</pre>
-          </details>
-        )}
+        <h1>暂时无法打开此页面</h1>
+        <p>可以重试当前页面，或重新加载应用。</p>
         <div className="error-boundary-actions">
           <button className="button secondary" onClick={this.handleRetry}>重试</button>
           <button className="button primary" onClick={this.handleReload}>重新加载应用</button>

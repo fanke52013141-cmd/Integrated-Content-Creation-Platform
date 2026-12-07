@@ -399,7 +399,7 @@ try {
     home: '创作台', accounts: '账号定位', hotspots: '热点洞察', topics: '选题生成',
     frameworks: '内容框架', articles: '文章创作', reviews: '内容评审', visuals: '智能配图',
     layouts: '文章排版', publishing: '发布管理', materials: '素材库', providers: '模型配置',
-    prompts: '提示词', data: '数据与备份'
+    prompts: '提示词', data: '数据备份'
   }
   for (const [width,height] of [[1440,900],[1280,1024],[1180,720],[960,640]]) {
     await page.setViewportSize({width,height})

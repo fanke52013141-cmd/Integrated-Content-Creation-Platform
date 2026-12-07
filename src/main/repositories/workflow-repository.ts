@@ -258,7 +258,7 @@ export class WorkflowRepository {
       (d.article_id IS NOT NULL AND d.content<>v.raw_markdown) AS has_draft,
       (EXISTS(SELECT 1 FROM article_layouts l WHERE l.article_id=a.id) AND NOT EXISTS(SELECT 1 FROM article_layouts l WHERE l.article_id=a.id AND l.article_version_id=a.current_version_id)) AS layout_stale,
       (SELECT p.status FROM publications p WHERE p.article_id=a.id ORDER BY p.created_at DESC,p.rowid DESC LIMIT 1) AS publication_status
-      ${from} ORDER BY a.updated_at DESC,a.rowid DESC LIMIT ? OFFSET ?`)
+      ${from} ORDER BY ${query.sort === 'created' ? 'a.created_at' : 'a.updated_at'} DESC,a.rowid DESC LIMIT ? OFFSET ?`)
       .all(...params, Math.min(500, Math.max(1, query.limit ?? 50)), Math.max(0, query.offset ?? 0))
     const items: ArticleSummary[] = rows.map(row => ({
       id: String(row.id), title: String(row.raw_markdown).match(/^#\s+(.+)$/m)?.[1]?.trim() || '未命名文章',

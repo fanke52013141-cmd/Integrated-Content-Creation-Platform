@@ -21,7 +21,7 @@ interface HomePageProps {
 
 /**
  * 首页只回答一件事：下一步做什么。
- * 左侧主区承载作品管理，右侧三张卡片依次承载需要处理、继续上次作品与开始新的创作。
+ * 左侧主区承载作品管理，右侧三张卡片依次承载需要处理、继续与开始新的创作。
  */
 export function HomePage({ accounts, providers: _providers, onNavigate, onShowTasks, showToast }: HomePageProps): React.JSX.Element {
   const { work, setWork } = useActiveWork()
@@ -111,7 +111,7 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
           </section>
 
           <section className="home-resume">
-            <header><h3><Layers size={16} />继续上次作品</h3></header>
+            <header><h3><Layers size={16} />继续</h3></header>
             {loading ? <p className="micro-copy">正在读取本地作品…</p> : articleError ? <p className="micro-copy">作品数据暂时不可用。重试成功后会显示最近作品。</p> : resume ? (
               <div className="home-resume-card">
                 <div className="home-resume-main">
@@ -128,12 +128,12 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
                   </div>
                 </div>
               </div>
-            ) : (
+            ) : work ? (
               <div className="home-empty-card">
                 <span className="home-empty-icon" aria-hidden="true"><PenLine size={18} /></span>
-                <strong>{work ? '上次打开的作品已被删除。' : '下一篇好内容，从这里开始'}</strong>
+                <strong>上次打开的作品已被删除。</strong>
               </div>
-            )}
+            ) : null}
           </section>
 
           <section className="home-start">

@@ -11,15 +11,14 @@
 .account-list-page .account-card-head { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
 .account-card-select { display: grid; gap: 4px; width: 100%; padding-right: 32px; text-align: left; }
 .account-list-page .account-card h3 { min-width: 0; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
-.account-list-page .account-card footer { position: absolute; top: 4px; right: 4px; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding-top: 0; margin-top: 0; border-top: 0; }
+.account-list-page .account-card footer { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding-top: 0; margin-top: 0; border-top: 0; }
 .account-list-page .account-card::before { content: none; }
 .account-card-actions { display: flex; flex: 0 0 auto; gap: 2px; margin-left: auto; }
 .account-list-page .account-card time { color: var(--text-secondary); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (hover: hover) { .account-card:not(:hover):not(:focus-within) .account-card-actions { opacity: 0; pointer-events: none; } }
 .account-detail > .account-editor-page { min-height: 100%; padding: 24px; }
-.account-detail .account-editor-page > .editor-heading { padding: 0 0 16px; }
+.account-detail .account-editor-page > .editor-heading { padding: 0 0 4px; }
 .account-detail .account-editor-page .editor-title { gap: 4px 12px; }
-.account-profile-label { flex-basis: 100%; color: var(--text-secondary); font-size: 11px; letter-spacing: .04em; }
 .account-detail .account-editor-page .editor-title h1 { color: var(--primary); font-family: var(--font-sans); font-size: 20px; font-weight: 400; }
 .account-detail .account-editor-page .account-editor-grid { display: block; overflow: visible; }
 .account-detail .account-editor-page .fields-panel { padding: 0; border: 0; }
@@ -29,7 +28,7 @@
 .account-detail .account-editor-page .field-name-row strong { color: var(--text-secondary); font-size: 12px; font-weight: 500; }
 .account-detail .account-editor-page .generated-field textarea[readonly] { min-height: 36px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-solid); }
 .account-context-details { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
-.account-context-details > summary { width: fit-content; cursor: pointer; color: var(--text-secondary); font-size: 13px; }
+.account-context-details > h2 { margin: 0; font-size: 16px; }
 .account-detail .account-editor-page .account-context { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 16px; }
 @media (max-width: 1000px) {
   .account-list-page .account-workspace { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
@@ -41,7 +40,7 @@
   .account-detail .account-editor-page .account-context { grid-template-columns: minmax(0, 1fr); }
 }
 
-.account-editor-page > .editor-heading { display: flex; flex-wrap: wrap; margin: 0; padding-bottom: 20px; border-bottom: 1px solid var(--border-subtle); }
+.account-editor-page > .editor-heading { display: flex; flex-wrap: wrap; margin: 0; padding-bottom: 4px; border-bottom: 0; }
 .account-editor-page > .editor-heading .editor-back { flex: 0 0 auto; }
 .account-editor-page .editor-title { flex: 1; flex-wrap: wrap; gap: 12px; }
 .account-editor-page .editor-heading-actions { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; gap: var(--space-sm); margin-left: auto; }
@@ -111,12 +110,11 @@
 .account-editor-page .fields-panel .generated-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
 .account-editor-page .generated-field:has(textarea[readonly]) { grid-template-columns: minmax(0, 1fr); }
 .account-editor-page .generated-field textarea[readonly] { field-sizing: content; min-height: 28px; }
-.account-editor-page .xml-panel-details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
-.account-editor-page .xml-panel-details pre { margin: 8px 0 0; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface-subtle); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+.account-editor-page .xml-panel-content pre { margin: 8px 0 0; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface-subtle); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
 
-.account-editor-page .account-version-row { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; padding: 8px; text-align: left; border-bottom: 1px solid var(--border-subtle); border-radius: 4px; }
+.account-editor-page .account-version-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; width: 100%; min-height: 40px; padding: 8px 12px; text-align: left; border: 1px solid transparent; border-radius: 8px; }
 .account-editor-page .account-version-row:hover { background: var(--surface-subtle); }
-.account-editor-page .account-version-row[aria-pressed="true"] { color: var(--primary); }
+.account-editor-page .account-version-row[aria-pressed="true"] { color: var(--primary-hover); background: var(--surface-strong); border-color: var(--border-subtle); }
 .account-editor-page .account-version-row time { color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
 
 /* Stitch 账号定位：核心定位占整行，其他字段保留两列及原有编辑操作。 */
@@ -132,3 +130,7 @@
 .account-detail .account-editor-page .generated-field:not(.generated-field-primary) textarea { min-height: 36px; padding: 7px 8px; line-height: 20px; field-sizing: content; }
 
 .account-list-page .account-card.selected :is(h3, time) { color: var(--text-on-dark); }
+
+.account-card-actions .icon-button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); }
+.account-card.selected .account-card-actions .icon-button { color: var(--text-on-dark); }
+.account-card .account-card-actions .icon-button:is(:hover, :focus-visible) { background: var(--surface-subtle); color: var(--danger); }

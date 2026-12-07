@@ -1,14 +1,9 @@
 .hotspots-page { gap: 0; }
 .hotspots-page .hotspot-hero-meta { margin: 0; gap: 12px; font-size: 12px; }
 .hotspot-hero-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.hotspot-page-actions { position: relative; }
-.hotspot-page-actions > summary { min-inline-size: 36px; padding-inline: 8px; cursor: pointer; list-style: none; }
-.hotspot-page-actions > summary::-webkit-details-marker { display: none; }
-.hotspot-page-actions > div { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 170px; max-width: calc(100vw - 48px); padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-solid); box-shadow: var(--shadow-md); }
-.hotspot-page-actions > div .button { width: 100%; max-inline-size: none; justify-content: flex-start; }
 .hotspot-view-tabs button span { padding: 2px 6px; border-radius: 8px; background: var(--surface-strong); color: var(--text-secondary); font-size: 12px; }
 .hotspots-page .hotspot-radar-layout {
-  grid-template-columns: 200px minmax(0, 1fr) 320px;
+  grid-template-columns: 200px repeat(2, minmax(0, 1fr));
   gap: var(--workspace-card-gap);
   background: transparent;
   border: 0;
@@ -173,7 +168,7 @@
 }
 
 @media (min-width: 901px) and (max-width: 1100px) {
-  .hotspots-page .hotspot-radar-layout { grid-template-columns: 160px minmax(0, 1fr) 260px; }
+  .hotspots-page .hotspot-radar-layout { grid-template-columns: 160px repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 900px) {

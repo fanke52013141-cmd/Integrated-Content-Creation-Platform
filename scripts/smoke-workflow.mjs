@@ -68,7 +68,7 @@ try {
   assert.equal(await page.locator('input[name="thumbMediaId"]').inputValue(), '')
   assert.notEqual(await page.locator('input[name="digest"]').inputValue(), '摘要 A')
   await page.screenshot({ path: join(screenshots, 'publish-work-B.png') })
-  await page.getByRole('button', { name: '数据与备份', exact: true }).click()
+  await page.getByRole('button', { name: '数据备份', exact: true }).click()
   await page.getByRole('button', { name: '立即备份', exact: true }).click()
   await page.getByText('恢复', { exact: true }).waitFor()
   await page.screenshot({ path: join(screenshots, 'backup.png') })

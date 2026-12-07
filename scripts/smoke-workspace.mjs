@@ -112,7 +112,7 @@ try {
   if (!(await window.evaluate(async id => (await window.moliu.articles.factContext(id)).confirmed.includes('test:fact'), articleId))) throw new Error('恢复备份后事实核对状态丢失')
   if (!(await readFile(resolve(backup.path, 'manifest.json'), 'utf8')).includes('"checksum"')) throw new Error('备份缺少校验清单')
   // Inspect the real backup UI in this isolated profile; cancel the confirmation.
-  await window.getByRole('button', { name: '数据与备份', exact: true }).click()
+  await window.getByRole('button', { name: '数据备份', exact: true }).click()
   const backupRow = window.locator('.data-backup-row').first()
   await backupRow.getByRole('button', {name:'检查',exact:true}).click()
   await backupRow.getByRole('status').waitFor()

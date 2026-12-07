@@ -39,7 +39,6 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
   const [enabled, setEnabled] = useState(false)
   const [layoutId, setLayoutId] = useState('')
   const [busy, setBusy] = useState(false)
-  const [channelOpen, setChannelOpen] = useState(true)
   const [formReloadKey, setFormReloadKey] = useState(0)
   const [importOpen, setImportOpen] = useState(false)
   const [urls, setUrls] = useState<Record<string, string>>({})
@@ -119,7 +118,6 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
       if (focusArticleId) return nextLayouts.find(item => item.platform === 'wechat' && item.articleId === focusArticleId)?.id ?? ''
       return nextLayouts.find(item => item.platform === 'wechat')?.id ?? ''
     })
-    if (nextChannel.lastTestStatus === 'success') setChannelOpen(false)
   }
   useEffect(() => { setLayoutId(''); void refresh().catch(reason => showToast({ type: 'error', message: errorMessage(reason) })) }, [focusArticleId])
   useEffect(() => {
@@ -209,7 +207,6 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     showToast({ type: 'success', message: '封面已上传到当前公众号' })
   })
   const focusPublishStep = (id: string): void => {
-    if (id === 'publish-channel') setChannelOpen(true)
     window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
 
@@ -259,28 +256,28 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
       <header className="publish-section-head"><div><h3><CloudUpload size={16} />交付预览 <SourceBadge source={form.importSource} /></h3></div></header>
       <div className="publish-draft-grid">
         <label className="field"><span>排版稿</span><Select value={layoutId} disabled={busy} onChange={setLayoutId} ariaLabel="排版稿" options={wechatLayouts.map(item => ({ value: item.id, label: item.title, hint: formatDate(item.createdAt) }))} /></label>
-        <label className="field"><span>发布标题</span><input name="publishTitle" disabled={!loaded || busy} value={form.publishTitle ?? ''} onChange={event => update({ publishTitle: event.target.value })} maxLength={32} placeholder={selectedLayout?.title || '输入公众号标题'} /><small className="micro-copy">留空时使用排版稿标题 · {publishTitle.length}/32 字</small></label>
+        <label className="field"><span>发布标题</span><input name="publishTitle" disabled={!loaded || busy} value={form.publishTitle ?? ''} onChange={event => update({ publishTitle: event.target.value })} maxLength={32} placeholder={selectedLayout?.title || '输入公众号标题'} /></label>
         <label className="field"><span>封面图片</span><Select value={selectedCover?.id ?? ''} onChange={value => update({ coverAssetId: value, thumbMediaId: '' })} disabled={!loaded || busy} ariaLabel="封面图片" placeholder="选择当前文章的封面" options={coverAssets.map(asset => ({ value: asset.id, label: asset.prompt.slice(0, 40) || '封面图片' }))} /></label>
         <label className="field"><span>作者</span><input name="author" disabled={!loaded || busy} value={form.author} onChange={event => update({ author: event.target.value })} maxLength={100} /></label>
         <label className="field"><span>原文链接（可选）</span><input type="url" name="sourceUrl" disabled={!loaded || busy} value={form.contentSourceUrl} onChange={event => update({ contentSourceUrl: event.target.value })} /></label>
         </div>
-      <details className="delivery-extra"><summary>摘要与封面设置{form.digest ? ` · 摘要：${form.digest}` : ''}</summary>
+      <section className="delivery-extra"><h4>摘要与封面设置</h4>
         <label className="field"><span>摘要 {article && <button type="button" className="text-button" disabled={busy || generatingDigest || !loaded || Boolean(form.digest.trim())} title={form.digest.trim() ? '已填写摘要，清空后可生成' : '只生成缺失摘要'} onClick={() => void generateDigest()}><Sparkles size={13} />{generatingDigest ? '生成中…' : 'AI 生成'}</button>}</span><input name="digest" disabled={!loaded || busy} value={form.digest} onChange={event => update({ digest: event.target.value })} maxLength={120} /></label>
         {article && <LocalImageImport articleId={article.id} kind="cover" onImported={asset => { setAssets(current => ({ articleId: article.id, items: [...current.items, asset] })); update({ coverAssetId: asset.id, thumbMediaId: '' }) }} />}
-        <details className="composer-advanced"><summary>手动填写素材标识</summary><label className="field"><span>封面素材标识</span><input name="thumbMediaId" disabled={!loaded || busy} value={form.thumbMediaId} onChange={event => update({ thumbMediaId: event.target.value, coverAssetId: '' })} /></label></details>
-      </details>
+        <label className="field"><span>封面素材标识</span><input name="thumbMediaId" disabled={!loaded || busy} value={form.thumbMediaId} onChange={event => update({ thumbMediaId: event.target.value, coverAssetId: '' })} /></label>
+      </section>
       {selectedLayout ? <div className="delivery-preview">
         <div><strong>{publishTitle}</strong><p className="micro-copy">{selectedLayout.articleVersionId === article?.currentVersionId ? `使用当前正文第 ${article.versionCount} 版` : '使用较早的正文版本'} · 推送时上传 {check?.localImageCount ?? 0} 张本地图片</p>
           {article && selectedLayout.articleVersionId !== article.currentVersionId && <p className="inline-alert" role="status">正文已有第 {article.versionCount} 版，本排版稿不会自动更新。请核对下方预览，或<button className="text-button" onClick={() => onNavigate('layouts', { articleId: article.id })}>重新排版</button>。</p>}
           {selectedCover?.url && <img className="delivery-cover" src={selectedCover.url} alt="将要交付的封面" />}</div>
-        <details><summary>查看正文排版</summary><article className="layout-preview-body" dangerouslySetInnerHTML={{ __html: sanitizeHtml(selectedLayout.html).replace(/<h1(\s|>)/gi, '<h2$1').replace(/<\/h1>/gi, '</h2>') }} /></details>
+        <section className="inline-content"><div className="inline-section-heading">查看正文排版</div><article className="layout-preview-body" dangerouslySetInnerHTML={{ __html: sanitizeHtml(selectedLayout.html).replace(/<h1(\s|>)/gi, '<h2$1').replace(/<\/h1>/gi, '</h2>') }} /></section>
       </div> : <EmptyState icon={Send} title="还没有可交付的排版稿" actionLabel="去排版" onAction={() => onNavigate('layouts', article ? { articleId: article.id } : undefined)} />}
       {formError && <p className="inline-alert">{formError}</p>}
         {check && !check.ready && <ul className="delivery-issues" role="status">{check.issues.map(issue => <li key={issue}>{issue}{article && /封面/.test(issue) && <button className="text-button" onClick={() => onNavigate('visuals', { articleId: article.id })}>去配图选封面</button>}{article && /重新排版|排版稿有/.test(issue) && <button className="text-button" onClick={() => onNavigate('layouts', { articleId: article.id })}>去重新排版</button>}</li>)}</ul>}
         {renderIssues.length > 0 && <ul className="delivery-issues" role="status">{renderIssues.map(issue => <li key={`${issue.rule}:${issue.message}`}>{issue.message}{issue.hint && <span className="micro-copy">（{issue.hint}）</span>}</li>)}</ul>}
       <footer className="publish-section-foot"><span className="micro-copy">{checking ? '正在检查交付内容…' : check?.ready ? '内容检查通过' : '请完成上方检查项目。'}</span><span style={{ flex: 1 }} />
         <button className="button secondary large" disabled={!selectedLayout || renderChecking || busy} onClick={() => void runRenderCheck()} title="在真实浏览器环境测量横向溢出与行高叠字（推送前主进程也会自动执行）"><ScanSearch size={16} />{renderChecking ? '渲染检测中…' : '渲染检测'}</button>
-        <details className="delivery-more-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary className="button secondary compact">更多操作</summary><div>
+        <div className="inline-action-group">
           <button className="button ghost compact" disabled={busy || !publishTitle} onClick={() => void copyFields()}>复制发布字段</button>
           <button className="button ghost compact" disabled={busy || !selectedLayout} onClick={() => void copyBody('wechat')}>复制图文（带格式）</button>
           <button className="button ghost compact" disabled={busy || !selectedLayout} onClick={() => void copyBody('placeholders')}>复制正文，手动插图</button>
@@ -288,7 +285,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
           {article && !selectedCover && <button className="button ghost compact" onClick={() => onNavigate('visuals', { articleId: article.id })}>为这篇文章准备封面</button>}
           <button className="button ghost compact" disabled={busy || !selectedCover || !channelReady} onClick={() => void uploadCover()}><UploadCloud size={16} />上传封面</button>
           <button className="button ghost compact" disabled={busy || !loaded || !channelReady || !newsPicImages.length} onClick={() => void pushNewsPic()} title="把文章配图推送为小绿书图片消息草稿（≤20 张，首张为封面，无需排版稿）"><Images size={16} />推送小绿书</button>
-        </div></details>
+        </div>
         <button className="button primary large" disabled={busy || !loaded || !channelReady || !check?.ready || checking || draft.dirty || draft.status !== 'saved' || Boolean(formError)} onClick={() => void push()}>{busy ? <LoaderCircle size={16} className="spin" /> : <CloudUpload size={16} />}{busy ? '正在推送…' : '推送草稿箱'}</button>
       </footer>
     </section>
@@ -305,20 +302,16 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     </section>
     </div>
     <section id="publish-channel" className="publish-channel">
-      <header className="publish-section-head"><div><h3><KeyRound size={16} />公众号连接</h3><p>{channelReady ? `当前目标：${channel?.appId}` : '连接验证成功后才能推送；也可以在排版页导出文件。'}</p></div>
-        <span className={`status-pill ${channelReady ? 'success' : 'muted'}`}>{channelReady ? '验证通过' : channel?.lastTestStatus === 'failure' ? '验证失败' : channel?.hasAppSecret ? '待验证' : '未配置'}</span>
-        <button className="text-button" onClick={() => setChannelOpen(value => !value)}>{channelOpen ? '收起配置' : '修改连接'}</button></header>
-      {channelOpen && <>
+      <header className="publish-section-head"><h3><KeyRound size={16} />公众号连接</h3></header>
         <div className="publish-fields">
           <label className="field"><span>AppID</span><input name="appId" disabled={busy} autoComplete="off" placeholder="wx…" value={appId} onChange={event => setAppId(event.target.value)} /></label>
           <label className="field"><span>AppSecret {channel?.hasAppSecret && <em>同一公众号留空保留密钥</em>}</span><input type="password" name="appSecret" disabled={busy} autoComplete="new-password" value={secret} onChange={event => setSecret(event.target.value)} /></label>
           <label className="publish-enabled"><input type="checkbox" disabled={busy} checked={enabled} onChange={event => setEnabled(event.target.checked)} />启用连接</label>
         </div>
-        <details className="publish-channel-help"><summary>如何获取连接凭证</summary><p className="micro-copy">在公众号后台「设置与开发 → 基本配置」获取凭证，并将当前公网 IP 加入白名单。</p></details>
+        <div className="publish-channel-help"><h4>如何获取连接凭证</h4><p className="micro-copy">在公众号后台「设置与开发 → 基本配置」获取凭证，并将当前公网 IP 加入白名单。</p></div>
         <footer className="publish-section-foot"><span style={{ flex: 1 }} />
           <button className="button secondary" disabled={busy} onClick={() => void test()}><TestTube2 size={16} />测试当前配置</button>
           <button className="button secondary" disabled={busy || !appId.trim()} title={!appId.trim() ? '填写 AppID 后可保存' : undefined} onClick={() => void save()}><Save size={16} />{enabled ? '验证并保存' : '保存并停用'}</button></footer>
-      </>}
     </section>
     </div>
     </div>
@@ -391,8 +384,8 @@ function PublicationRow({ item, url, canRemember, onUrl, onPublished, onRetry, o
           ? <button className="button ghost compact" onClick={() => onOpen(item.publishedUrl ?? '')}>查看文章</button>
           : <span className="break-all">{item.publishedUrl}</span>
       ) : null}
-      <details className="publication-retro" open={hasRetro}>
-        <summary><ClipboardList size={16} />发布复盘{hasRetro ? '' : '（目标 / 结果 / 经验）'}</summary>
+      <section className="publication-retro">
+        <div className="inline-section-heading"><ClipboardList size={16} />发布复盘{hasRetro ? '' : '（目标 / 结果 / 经验）'}</div>
         <label className="field"><span>目标</span><input name="retroGoal" autoComplete="off" value={retro.goal} maxLength={2000} onChange={(event) => setRetro((current) => ({ ...current, goal: event.target.value }))} placeholder="这篇发出去想达成什么？" /></label>
         <label className="field"><span>结果</span><input name="retroResult" autoComplete="off" value={retro.result} maxLength={2000} onChange={(event) => setRetro((current) => ({ ...current, result: event.target.value }))} placeholder="阅读、涨粉或转化，写下真实数字" /></label>
         <label className="field"><span>经验</span><textarea name="retroLesson" rows={2} value={retro.lesson} maxLength={2000} onChange={(event) => setRetro((current) => ({ ...current, lesson: event.target.value }))} placeholder="下次要保留或改掉什么？" /></label>
@@ -411,7 +404,7 @@ function PublicationRow({ item, url, canRemember, onUrl, onPublished, onRetry, o
             </button>
           )}
         </footer>
-      </details>
+      </section>
     </div>
   )
 }

@@ -2,7 +2,7 @@ import { MaterialContextPreview } from '../components/MaterialContextPreview'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, Check, ChevronDown, ChevronUp, FilePenLine, FileUp, LoaderCircle,
-  Lock, LockOpen, MoreHorizontal, Pencil, PenLine, Plus, Save, Sparkles, Trash2, WandSparkles, X
+  Lock, LockOpen, Pencil, PenLine, Plus, Save, Sparkles, Trash2, WandSparkles, X
 } from 'lucide-react'
 import type {
   AccountProfileSummary, Framework, FrameworkResearchStatus, FrameworkSection, FrameworkTemplate, FrameworkVersion, Material, ProviderSummary, SkillRoundTrace, Topic
@@ -196,10 +196,7 @@ export function FrameworksPage({
       actions={<div className="page-intro-actions">
         <button className="button secondary" onClick={() => setTemplateEditor(selectedTemplate ?? 'new')}>编辑模板</button>
         <button className="button secondary" onClick={() => setManualCreating(true)}>手动新建</button>
-        <details className="framework-page-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
-          <summary className="button secondary" aria-label="更多框架操作"><MoreHorizontal size={16} /></summary>
-          <div><button className="button ghost compact" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button><ExportMenu disabled={exporting || !frameworks.length} onExport={(format) => void exportAll(format)} /></div>
-        </details>
+          <div className="inline-action-group"><button className="button ghost compact" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button><ExportMenu disabled={exporting || !frameworks.length} onExport={(format) => void exportAll(format)} /></div>
         <button className="button primary" disabled={stream.active || !models.length} onClick={() => void generate()} title={!models.length ? MISSING_MODEL_MESSAGE : undefined}>
           {stream.active ? <LoaderCircle size={16} className="spin" /> : <Sparkles size={16} />}
           {stream.active ? '正在生成…' : '生成框架'}
@@ -216,7 +213,7 @@ export function FrameworksPage({
         <label className="field"><span>选题（可选）</span><Select value={topicId} onChange={setTopicId} placeholder="不关联选题" options={[{ value: '', label: '不关联选题' }, ...topics.map((topic) => ({ value: topic.id, label: topic.fields['选题主题'] || topic.seedKeyword }))]} ariaLabel="选题" /></label>
       </div>
       <label className="field framework-topic-field"><span>补充主题（未选选题时必填）</span><textarea name="manualTopic" autoComplete="off" rows={2} maxLength={2000} value={manualTopic} onChange={(event) => setManualTopic(event.target.value)} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); void generate() } }} placeholder="例如：为什么创作者应该先写框架，再写正文？（Ctrl+Enter 直接生成）" /></label>
-      {topicId && <details className="editorial-input-summary"><summary>核对选题输入</summary>{Object.entries(topics.find(topic => topic.id === topicId)?.fields ?? {}).map(([name, value]) => <p key={name}><strong>{name}</strong>：{value}</p>)}</details>}
+      {topicId && <section className="editorial-input-summary"><div className="inline-section-heading">核对选题输入</div>{Object.entries(topics.find(topic => topic.id === topicId)?.fields ?? {}).map(([name, value]) => <p key={name}><strong>{name}</strong>：{value}</p>)}</section>}
       <MaterialPicker
         materials={usableMaterials}
         selected={materialIds}
@@ -228,8 +225,8 @@ export function FrameworksPage({
         onNavigate={onNavigate}
       />
       <MaterialContextPreview ids={materialIds} query={topics.find(topic => topic.id === topicId)?.seedKeyword ?? manualTopic} baseText={manualTopic} providerId={decodeModelTarget(modelTarget)?.providerId} model={decodeModelTarget(modelTarget)?.modelId} />
-      <details className="framework-advanced">
-        <summary>模型与生成选项 · {models.find(({ provider, model }) => encodeModelTarget(provider.id, model.modelId) === modelTarget)?.model.displayName ?? '未选择模型'} · {count} 个 · 预研{research ? '开启' : '关闭'}{useSkill ? ' · 多轮对抗开启' : ''}</summary>
+      <section className="framework-advanced">
+        <h3>模型与生成选项</h3>
         <label className="field"><span>连接与模型</span><Select value={modelTarget} onChange={setModelTarget} placeholder="选择模型" options={[{ value: '', label: '选择模型' }, ...models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))]} ariaLabel="连接与模型" /></label>
       <footer>
         <div className="field framework-count"><span className="field-label">数量</span><Segmented ariaLabel="生成数量" value={String(count)} onChange={(value) => setCount(Number(value))} options={[1, 2, 3].map((value) => ({ value: String(value), label: `${value} 个` }))} /></div>
@@ -237,7 +234,7 @@ export function FrameworksPage({
         <label className="field framework-research"><span className="field-label">多轮对抗 Skill</span><span className="check-line"><input type="checkbox" checked={useSkill} onChange={(event) => setUseSkill(event.target.checked)} />初版骨架后自动挑刺并结合素材重构（更深更锋利，多耗 1~2 次调用）</span></label>
         <button className="button ghost compact" onClick={() => setTemplateEditor('new')}><Plus size={16} />新建模板</button>
       </footer>
-      </details>
+      </section>
     </section>
 
     <section className="framework-wall">
@@ -249,10 +246,10 @@ export function FrameworksPage({
         </p>
       )}
       {lastSkillTrace && lastSkillTrace.length > 0 && (
-        <details className="editorial-input-summary">
-          <summary>框架多轮对抗 Skill 轨迹（{lastSkillTrace.length} 步）</summary>
+        <section className="editorial-input-summary">
+          <div className="inline-section-heading">框架多轮对抗 Skill 轨迹（{lastSkillTrace.length} 步）</div>
           {lastSkillTrace.map((step, index) => <p key={index}><strong>{step.phase}</strong>：{step.summary}</p>)}
-        </details>
+        </section>
       )}
       {lastFailed.length > 0 && !stream.active && (
         <p className="inline-alert">
@@ -369,14 +366,21 @@ function FrameworkEditor({ framework, onClose, onSaved, showToast }: { framework
   const [sections, setSections] = useState<FrameworkSection[]>(framework.sections)
   const [saving, setSaving] = useState(false)
   const [versions, setVersions] = useState<FrameworkVersion[] | null>(null)
-  async function loadVersions(): Promise<void> {
-    try { setVersions(await window.moliu.frameworks.versions(framework.id)) } catch (error) { showToast({ type: 'error', message: `读取版本历史失败：${errorMessage(error)}` }) }
-  }
+  useEffect(() => {
+    if (framework.versionCount <= 1) return
+    let active = true
+    void window.moliu.frameworks.versions(framework.id).then(result => {
+      if (active) setVersions(result)
+    }).catch(error => {
+      if (active) showToast({ type: 'error', message: `读取版本历史失败：${errorMessage(error)}` })
+    })
+    return () => { active = false }
+  }, [framework.id, framework.versionCount, showToast])
   async function save(): Promise<void> { setSaving(true); try { await window.moliu.frameworks.save({ id: framework.id, topicId: framework.topicId, accountId: framework.accountId, materialIds: framework.materialIds, templateId: framework.templateId, manualTopic: framework.manualTopic, status: framework.status, sections, providerId: framework.providerId, model: framework.model }); await onSaved(); showToast({ type: 'success', message: '已保存为框架新版本' }) } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) } finally { setSaving(false) } }
   return <ModalBase open onClose={onClose} titleId="framework-editor-title" bare scrollBody className="framework-editor-dialog"><header><div><h2 id="framework-editor-title">打磨内容框架</h2></div><button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button></header>
     {framework.versionCount > 1 && (
-      <details className="framework-version-history" onToggle={(event) => { if ((event.target as HTMLDetailsElement).open && !versions) void loadVersions() }}>
-        <summary>版本历史<span>{framework.versionCount} 个版本</span></summary>
+      <section className="framework-version-history">
+        <div className="inline-section-heading">版本历史<span>{framework.versionCount} 个版本</span></div>
         <div className="framework-version-list">
           {!versions ? <p className="micro-copy">正在读取…</p> : versions.map((version) => (
             <div className="framework-version-row" key={version.id}>
@@ -385,7 +389,7 @@ function FrameworkEditor({ framework, onClose, onSaved, showToast }: { framework
             </div>
           ))}
         </div>
-      </details>
+      </section>
     )}
     <div className="framework-editor-sections">{sections.map((section, index) => <label className="field" key={section.name}><span>{section.name}</span><textarea name="sectionContent" autoComplete="off" rows={4} value={section.content} onChange={(event) => setSections((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, content: event.target.value } : item))} /></label>)}</div><footer><span>{framework.materialIds.length} 条素材引用</span><button className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={saving || sections.some((section) => !section.content.trim())} onClick={() => void save()}>{saving ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}保存新版本</button></footer></ModalBase>
 }

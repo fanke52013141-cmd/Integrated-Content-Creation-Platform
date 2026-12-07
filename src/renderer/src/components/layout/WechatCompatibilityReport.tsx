@@ -32,8 +32,8 @@ export function WechatCompatibilityReport({ layout }: { layout: ArticleLayout })
   }
 
   return (
-    <details className="layout-compatibility">
-      <summary>公众号兼容检查</summary>
+    <section className="layout-compatibility">
+      <div className="inline-section-heading">公众号兼容检查</div>
       <div className="layout-compatibility-report">
         <p>检查当前已生成稿件的正文 HTML 和 375px 渲染。公众号保存重开及手机预览需另行核对。</p>
         <button type="button" className="button secondary compact" disabled={pending} onClick={() => void check()}>
@@ -76,6 +76,6 @@ export function WechatCompatibilityReport({ layout }: { layout: ArticleLayout })
           </dd>
         </dl>
       </div>
-    </details>
+    </section>
   )
 }

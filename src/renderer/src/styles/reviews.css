@@ -25,7 +25,6 @@
 }
 .review-composer > h2 { font-size: 16px; font-weight: 700; color: var(--primary); }
 .review-composer > label:has(.article-picker-search) { position: relative; }
-.review-composer .article-picker-search:not([open]) { position: absolute; top: 0; right: 0; }
 .review-output > header.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .review-role-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .review-role-title { font-size: 13px; margin-bottom: 4px; }
@@ -67,11 +66,6 @@
 .review-problem-meta > .badge:first-child { background: var(--surface-selected); color: var(--text-on-dark); }
 .review-problem-body strong { font-size: 14px; }
 .review-problem-body small { font-size: 13px; line-height: 1.7; }
-.review-more-actions { position: relative; }
-.review-more-actions > summary { min-inline-size: 36px; padding-inline: 8px; cursor: pointer; list-style: none; }
-.review-more-actions > summary::-webkit-details-marker { display: none; }
-.review-more-actions > div { position: absolute; z-index: 8; top: calc(100% + 4px); right: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 170px; max-width: calc(100vw - 48px); padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-solid); box-shadow: var(--shadow-md); }
-.review-more-actions > div .button { justify-content: flex-start; max-inline-size: none; white-space: nowrap; }
 .review-role-dialog { width: min(640px, calc(100vw - 48px)); max-height: calc(100vh - 64px); overflow: auto; padding: 28px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); gap: 24px; }
 .review-role-dialog h2 { margin: 0; font-size: 22px; }
 .review-role-dialog textarea { height: 148px; min-height: 148px; padding: 16px; font-size: 14px; line-height: 1.625; }
@@ -84,11 +78,8 @@
 .role-manage-row .select { flex: 1; min-width: 0; }
 .role-move-controls { display: inline-flex; gap: 4px; }
 .role-extraction-rule { border: 1px solid var(--border-subtle); border-radius: 8px; padding: 9px 14px; background: var(--surface-subtle); }
-.role-extraction-rule > summary { cursor: pointer; color: var(--text-secondary); font-size: 12.5px; display: flex; gap: 8px; align-items: center; list-style: none; }
-.role-extraction-rule > summary::-webkit-details-marker { display: none; }
-.role-extraction-rule > summary::before { content: '＋'; color: var(--primary); }
-.role-extraction-rule[open] > summary::before { content: '－'; }
-.role-extraction-rule > summary span { margin-left: auto; color: var(--text-tertiary); font-size: 11.5px; }
+.role-extraction-rule > .inline-section-heading { color: var(--text-secondary); font-size: 12.5px; display: flex; gap: 8px; align-items: center; list-style: none; }
+.role-extraction-rule > .inline-section-heading span { margin-left: auto; color: var(--text-tertiary); font-size: 11.5px; }
 .role-extraction-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
 @media (max-width: 850px) {
   .reviews-page > .review-studio {

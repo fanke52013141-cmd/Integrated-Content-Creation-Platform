@@ -10,7 +10,7 @@
 .providers-page .provider-select > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .providers-page .provider-select strong { font-size: 13px; }
 .providers-page .provider-select span { color: var(--text-secondary); font-size: 12px; }
-.providers-page .provider-editor { min-width: 0; margin: 0; padding: 24px; border: 1px solid var(--border); border-radius: 8px; box-shadow: none; overflow: visible; }
+.providers-page .provider-editor { --provider-editor-padding: 24px; min-width: 0; margin: 0; padding: var(--provider-editor-padding); border: 1px solid var(--border); border-radius: 8px; box-shadow: none; overflow: visible; }
 .providers-page .provider-editor > .section-heading { margin-bottom: 16px; }
 .provider-presets { padding: 0; margin-bottom: 24px; border: 0; border-radius: 0; background: transparent; }
 .provider-presets .preset-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 0; }
@@ -23,9 +23,10 @@
 .providers-page .model-editor-list { gap: 20px; max-height: none; overflow: visible; padding: 0; margin-top: 20px; }
 .providers-page .model-editor-card { padding: 0; border: 0; border-radius: 0; background: var(--surface); }
 .providers-page .model-primary-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
-.providers-page .model-kind-picker .segmented button { padding: 4px 12px; font-size: 12px; }
-.providers-page .capability-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.providers-page .capability-badges { display: flex; align-items: center; gap: 8px; }
+.providers-page .model-kind-picker { display: flex; flex-wrap: wrap; gap: 8px 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.providers-page .model-kind-picker label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.providers-page .model-kind-picker input { margin: 0; accent-color: var(--primary); }
+.providers-page .capability-row { grid-template-columns: minmax(0, 1fr); }
 .providers-page .cli-access-panel { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
 .providers-page .cli-access-panel > svg { flex: none; margin-top: 2px; color: var(--primary); }
 .providers-page .cli-access-copy { flex: 1; min-width: 0; display: grid; gap: 6px; }
@@ -34,8 +35,15 @@
 .providers-page .cli-access-actions { display: flex; flex-direction: column; gap: 8px; flex: none; }
 .providers-page .model-limit-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
 .providers-page .model-editor-card .field input { height: 40px; }
-.providers-page .model-enabled { font-size: 13px; }
-.providers-page .editor-footer { position: sticky; bottom: 0; flex-wrap: wrap; gap: 16px; padding: 16px 28px; margin: 28px -28px 0; background: var(--surface); border-top: 1px solid var(--border-subtle); z-index: 2; }
+.providers-page .editor-footer {
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px var(--provider-editor-padding);
+  margin: 24px calc(-1 * var(--provider-editor-padding)) calc(-1 * var(--provider-editor-padding));
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0 0 7px 7px;
+  background: var(--surface-solid);
+}
 .providers-page .editor-footer-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .providers-page .search-service-panel { max-width: 800px; padding: 28px; border: 1px solid var(--border); border-radius: 8px; box-shadow: none; }
 .search-service-panel .search-service-fields { gap: 24px; margin: 24px 0; }
@@ -43,11 +51,23 @@
 .provider-log-row { padding: 20px 0; gap: 16px; }
 .provider-log-row p { font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
 @media (max-width: 1023px) { .providers-page .provider-layout { grid-template-columns: minmax(0, 1fr); } .providers-page .provider-list-column { order: 0; } .providers-page .provider-editor { order: 1; } .providers-page .provider-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); } }
-@media (max-width: 760px) { .provider-presets .preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .providers-page .model-primary-fields, .providers-page .model-limit-fields, .providers-page .capability-row { grid-template-columns: minmax(0, 1fr); } .providers-page .provider-editor { padding: 20px; } .providers-page .editor-footer { bottom: 0; margin: 20px -20px -20px; padding: 16px 20px; } }
+@media (max-width: 760px) { .provider-presets .preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .providers-page .model-primary-fields, .providers-page .model-limit-fields, .providers-page .capability-row { grid-template-columns: minmax(0, 1fr); } .providers-page .provider-editor { --provider-editor-padding: 20px; } }
 
 /* 常用模型参数保持参考的双列，其他设置按需展开。 */
 .providers-page .model-limit-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .providers-page .model-advanced-fields { margin-top: 12px; }
-.providers-page .model-advanced-fields > summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
-.providers-page .model-advanced-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 12px 0; }
-@media (max-width: 600px) { .providers-page .model-advanced-grid { grid-template-columns: minmax(0, 1fr); } }
+.providers-page .model-advanced-fields { display: grid; gap: 12px; }
+.providers-page .model-advanced-fields > h4 { margin: 0; font-size: 13px; }
+.providers-page .model-limit-fields input[type="number"] { appearance: textfield; }
+.providers-page .model-limit-fields input::-webkit-inner-spin-button,
+.providers-page .model-limit-fields input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+
+.providers-page .model-editor-topline { justify-content: flex-start; flex-wrap: wrap; }
+.providers-page .model-editor-topline h5 { margin: 0; font-size: 13px; font-weight: 600; }
+.providers-page .model-editor-topline > .icon-button { margin-inline-start: auto; }
+.providers-page .provider-card.selected {
+  background: var(--surface-strong);
+  color: var(--primary-hover);
+  border-color: transparent;
+}
+.providers-page .provider-card.selected .provider-select span { color: var(--text-secondary); }

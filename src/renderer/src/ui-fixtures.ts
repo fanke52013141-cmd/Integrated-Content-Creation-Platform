@@ -41,6 +41,7 @@ export function createUiFixtures(accountId: string): {
     materials: [{ id: 'ui-material', kind: 'text', origin: 'manual_text', title: '演示素材：创作工作区笔记', summary: '把资料、观点和结构分开整理，写作时更容易保持节奏。这是一条用于检查界面的演示素材。', sourceNote: '演示内容', relatedTopicId: topics[0].id, createdAt, updatedAt }],
     summaries(query = {}) {
       const matches = summaryItems.filter(item => (!query.status || item.status === query.status) && (!query.accountId || item.accountId === query.accountId) && (!query.dirtyOnly || item.hasWorkDraft) && (!query.search || `${item.title} ${articles.find(article => article.id === item.id)?.rawMarkdown}`.includes(query.search)))
+      if (query.sort === 'created') matches.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       const offset = query.offset ?? 0
       return { items: matches.slice(offset, offset + (query.limit ?? 30)), total: matches.length }
     },

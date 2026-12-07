@@ -845,7 +845,7 @@ export interface SaveArticleInput { id?: string; frameworkId?: string; accountId
 export interface WorkDraft { articleId: string; baseVersionId: string; content: string; revision: number; updatedAt: string }
 export interface SaveWorkDraftInput { articleId: string; baseVersionId: string; content: string; expectedRevision?: number }
 export type ArticleSummary = Omit<Article, 'versions' | 'references' | 'rawMarkdown'> & { title: string; excerpt: string; hasWorkDraft: boolean; layoutStale: boolean; publicationStatus?: PublicationStatus }
-export interface ArticleListQuery { offset?: number; limit?: number; search?: string; status?: ArticleStatus; accountId?: string; dirtyOnly?: boolean }
+export interface ArticleListQuery { offset?: number; limit?: number; search?: string; status?: ArticleStatus; accountId?: string; dirtyOnly?: boolean; sort?: 'created' }
 export interface ArticleListResult { items: ArticleSummary[]; total: number }
 export interface RestoreArticleVersionInput { articleId: string; versionId: string }
 export interface RenameArticleVersionInput { articleId: string; versionId: string; label: string }
