@@ -10,6 +10,7 @@
  * It is a no-op when the real bridge already exists.
  */
 import { DEFAULT_ACCOUNT_FIELD_NAMES } from '../../shared/contracts'
+import type { CardGroup } from '../../shared/publish-cards'
 import { createUiFixtures } from './ui-fixtures'
 import type {
   AccountField,
@@ -655,6 +656,17 @@ function createMockBridge(): MoliuApi {
       renderCheck: () => Promise.resolve([]),
       checkWechatOutput: () => Promise.reject(new Error('请在桌面应用中检查公众号排版稿')),
       remove: () => void_()
+    },
+    publishCards: {
+      list: async () => [],
+      save: async (group: CardGroup) => ({ ...group, updatedAt: new Date().toISOString() }),
+      previewImport: async () => { throw new Error('请在桌面应用中导入卡片组') },
+      importPackage: async () => { throw new Error('请在桌面应用中导入发布包') },
+      exportEditable: async () => { throw new Error('请在桌面应用中导出卡片组') },
+      generate: async () => { throw new Error('请在桌面应用中连接模型后生成') },
+      fromArticleImages: async () => { throw new Error('请在桌面应用中使用文章配图') },
+      deliver: async () => { throw new Error('请在桌面应用中交付图文') },
+      resolve: async () => { throw new Error('请在桌面应用中更新交付记录') }
     },
     publishing: {
       resolveUnknown: () => Promise.reject(new Error('演示模式没有交付记录')),

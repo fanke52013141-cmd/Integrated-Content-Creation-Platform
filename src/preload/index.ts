@@ -319,6 +319,17 @@ const api: MoliuApi = {
     checkWechatOutput: (layoutId) => ipcRenderer.invoke('layouts:check-wechat-output', layoutId),
     remove: (id: string) => ipcRenderer.invoke('layouts:remove', id)
   },
+  publishCards: {
+    list: () => ipcRenderer.invoke('publish-cards:list'),
+    save: group => ipcRenderer.invoke('publish-cards:save', group),
+    previewImport: content => ipcRenderer.invoke('publish-cards:preview-import', content),
+    importPackage: () => ipcRenderer.invoke('publish-cards:import-package'),
+    exportEditable: group => ipcRenderer.invoke('publish-cards:export-editable', group),
+    generate: input => ipcRenderer.invoke('publish-cards:generate', input),
+    fromArticleImages: (articleId, versionId) => ipcRenderer.invoke('publish-cards:from-article-images', articleId, versionId),
+    deliver: input => ipcRenderer.invoke('publish-cards:deliver', input),
+    resolve: input => ipcRenderer.invoke('publish-cards:resolve', input)
+  },
   publishing: {
     getWechatChannel: () => ipcRenderer.invoke('publishing:wechat:get'),
     saveWechatChannel: (input) => ipcRenderer.invoke('publishing:wechat:save', input),

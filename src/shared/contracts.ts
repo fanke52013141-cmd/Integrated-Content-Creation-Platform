@@ -1084,8 +1084,8 @@ export type PublicationStatus = 'draft' | 'published' | 'failed' | 'unknown'
 export interface PublicationResolution { decision: 'received' | 'not-received' | 'unresolved'; note: string; checkedAt: string; remoteId?: string; kind?: 'manual'; publishTask?: { publishId: string; checkedAt: string } }
 export interface PublicationSnapshot { retryOf?: string; appId: string; html: string; input: PushWechatDraftInput }
 export interface Publication { id: string; articleId: string; articleVersionId: string; layoutId: string; channelId: 'wechat-official'; externalDraftId?: string; status: PublicationStatus; title: string; thumbMediaId: string; publishedUrl?: string; errorMessage?: string; retro?: PublicationRetro; /** 发表态消息 ID（msgid）：数据统计的键；当前链路只到草稿箱，待「发表」能力上线后回填 */ publishMsgid?: string; createdAt: string; updatedAt: string; snapshot?: PublicationSnapshot; resolution?: PublicationResolution; retryOf?: string }
-export interface PushWechatDraftInput { articleId: string; layoutId: string; thumbMediaId?: string; coverAssetId?: string; author?: string; digest?: string; contentSourceUrl?: string; appId?: string }
-export interface PublishFormDraft { articleId: string; layoutId: string; appId: string; coverAssetId: string; thumbMediaId: string; author: string; digest: string; contentSourceUrl: string; importSource?: ContentImportSource }
+export interface PushWechatDraftInput { articleId: string; layoutId: string; thumbMediaId?: string; coverAssetId?: string; author?: string; digest?: string; contentSourceUrl?: string; appId?: string; publishTitle?: string }
+export interface PublishFormDraft { articleId: string; layoutId: string; appId: string; coverAssetId: string; thumbMediaId: string; author: string; digest: string; contentSourceUrl: string; importSource?: ContentImportSource; publishTitle?: string }
 export interface DeliveryCheck { ready: boolean; issues: string[]; localImageCount: number; title: string; articleVersionNumber: number; appId: string }
 export interface UpdatePublicationInput { id: string; status: 'published'; publishedUrl: string }
 /** 发布复盘：人工记录「目标 / 结果 / 经验」，用来喂给账号记忆 */
@@ -1247,6 +1247,7 @@ export interface PickedImportFile {
 }
 
 export interface MoliuApi {
+  publishCards: import('./publish-cards.js').PublishCardsApi
   imports: {
     /** 主进程弹出文件选择框；只返回路径与元信息，不读取内容到 renderer */
     pickFile(input: { kind: ContentImportKind }): Promise<PickedImportFile | null>

@@ -7,7 +7,7 @@ import type { WechatPublishService } from './services/wechat-publish-service.js'
 type RegisterHandler = (channel: string, listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown) => void
 const id = z.string().uuid()
 const channelSchema = z.object({ appId: z.string().trim().min(1).max(100), appSecret: z.string().trim().min(1).max(1000).optional(), enabled: z.boolean() })
-const draftSchema = z.object({ articleId: id, layoutId: id, thumbMediaId: z.string().trim().max(200).optional(), coverAssetId: id.optional(), author: z.string().trim().max(100).optional(), digest: z.string().trim().max(120).optional(), contentSourceUrl: z.string().trim().url().refine(value => /^https?:\/\//i.test(value), '原文链接仅支持 HTTP 或 HTTPS').optional(), appId: z.string().max(100).optional() })
+const draftSchema = z.object({ articleId: id, layoutId: id, publishTitle: z.string().trim().max(32).optional(), thumbMediaId: z.string().trim().max(200).optional(), coverAssetId: id.optional(), author: z.string().trim().max(100).optional(), digest: z.string().trim().max(120).optional(), contentSourceUrl: z.string().trim().url().refine(value => /^https?:\/\//i.test(value), '原文链接仅支持 HTTP 或 HTTPS').optional(), appId: z.string().max(100).optional() })
 
 export function registerPublishingIpc(handle: RegisterHandler, database: AppDatabase, keyStore: KeyStore, service: WechatPublishService): void {
   handle('publishing:wechat:get', () => database.getWechatPublishChannel())
@@ -27,7 +27,7 @@ export function registerPublishingIpc(handle: RegisterHandler, database: AppData
   handle('publishing:refresh-metrics', (_event, publicationId: string) => service.refreshMetrics(id.parse(publicationId)))
   handle('publishing:form:get', (_event, articleId: string) => database.workflow.getForm(id.parse(articleId)))
   handle('publishing:form:save', (_event, raw: unknown) => database.workflow.saveForm(z.object({
-    articleId: id, layoutId: z.string().max(100), appId: z.string().max(100), coverAssetId: z.string().max(100), thumbMediaId: z.string().max(200),
+    articleId: id, layoutId: z.string().max(100), appId: z.string().max(100), publishTitle: z.string().trim().max(32).optional(), coverAssetId: z.string().max(100), thumbMediaId: z.string().max(200),
     author: z.string().max(100), digest: z.string().max(120), contentSourceUrl: z.string().max(2000)
   }).parse(raw)))
   handle('publishing:wechat:push-newspic', (_event, raw: unknown) => service.pushNewsPicDraft(z.object({

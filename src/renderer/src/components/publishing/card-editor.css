@@ -1,0 +1,19 @@
+.publish-card-editor { display: grid; gap: 16px; min-width: 0; }
+.publish-card-editor-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.publish-card-editor-head h3 { margin: 0; }
+.publish-card-editor-head p { margin: 5px 0 0; color: var(--text-secondary); font-size: 13px; }
+.publish-card-editor-grid, .publish-card-page-list { min-width: 0; }
+.publish-card-page-list { display: grid; gap: 16px; padding: 0; margin: 0; list-style: none; }
+.publish-card-page-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(180px, 250px); gap: 12px; align-items: start; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.publish-card-page-number { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 50%; background: var(--surface-graphite); color: var(--text-on-dark); font-size: 12px; font-weight: 700; }
+.publish-card-page-fields { display: grid; grid-template-columns: minmax(110px, .36fr) minmax(0, 1fr); gap: 10px; min-width: 0; }
+.publish-card-page-text, .publish-card-page-actions { grid-column: 1 / -1; }
+.publish-card-page-fields textarea, .publish-card-page-fields input, .publish-card-page-fields select { width: 100%; }
+.publish-card-page-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.publish-card-page-actions > span { flex: 1; }
+.publish-card-preview { aspect-ratio: 3 / 4; min-width: 240px; overflow: hidden; border-radius: 14px; background: #f2eadc; }
+.publish-card-preview iframe { display: block; width: 1080px; height: 1440px; border: 0; transform: scale(.2222); transform-origin: top left; pointer-events: none; }
+.publish-card-empty { padding: 24px; border: 1px dashed var(--border); border-radius: var(--radius-md); text-align: center; }
+.publish-card-empty p { margin: 0 0 12px; color: var(--text-secondary); }
+@media (max-width: 820px) { .publish-card-page-row { grid-template-columns: auto minmax(0, 1fr); } .publish-card-preview { grid-column: 2; max-width: 260px; } }
+@media (max-width: 560px) { .publish-card-editor-head { display: grid; } .publish-card-page-row { grid-template-columns: auto minmax(0, 1fr); } .publish-card-page-fields { grid-template-columns: minmax(0, 1fr); } .publish-card-page-text, .publish-card-page-actions { grid-column: auto; } .publish-card-preview { grid-column: 1 / -1; width: min(250px, 100%); justify-self: center; } }

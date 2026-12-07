@@ -1,0 +1,188 @@
+.card-workspace-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.page:is(.publishing-page, .card-workspace)[hidden] {
+  display: none;
+}
+
+.card-workspace {
+  container-type: inline-size;
+}
+
+.card-workspace-toolbar {
+  padding: 0.25rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.card-workspace-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+  align-items: start;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.card-workspace-editor-column,
+.card-workspace-delivery-column {
+  min-width: 0;
+}
+
+.card-workspace-delivery-column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.xiaohongshu-gallery {
+  min-height: 240px;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.xiaohongshu-gallery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.xiaohongshu-gallery-head h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.xiaohongshu-gallery-head small,
+.xiaohongshu-gallery-grid figcaption {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.xiaohongshu-gallery-head small {
+  margin-inline-start: 0.5rem;
+}
+
+.xiaohongshu-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.xiaohongshu-gallery-grid figure {
+  margin: 0;
+}
+
+.xiaohongshu-gallery-grid .publish-card-preview {
+  container-type: inline-size;
+  min-width: 0;
+  width: 100%;
+  max-width: none;
+  border-radius: 8px;
+  transform: none;
+}
+
+.xiaohongshu-gallery-grid .publish-card-preview iframe {
+  transform: scale(calc(tan(atan2(100cqw, 1080px))));
+}
+
+.xiaohongshu-gallery-grid figcaption {
+  margin-top: 0.375rem;
+}
+
+.xiaohongshu-gallery-empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 160px;
+  text-align: center;
+  color: var(--text-secondary);
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+
+.card-workspace-disclosure {
+  border-top: 1px solid var(--border);
+  padding: 0.75rem 0;
+}
+
+.card-workspace-disclosure > summary,
+.card-workspace-more > summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+.card-workspace-fields {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.card-workspace-fields .card-workspace-tools {
+  display: grid;
+  margin-bottom: 0;
+}
+
+.card-workspace-fields label {
+  display: grid;
+}
+
+.card-workspace-delivery-column .card-delivery-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.card-workspace-delivery-column .card-delivery-panel {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 1rem;
+}
+
+.card-delivery-fields :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+}
+
+.card-workspace-delivery-column .card-delivery-actions > .button {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+@container (max-width: 1010px) {
+  .card-workspace-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.card-workspace-tools {
+  margin-block: 0.75rem;
+}
+
+.card-workspace-tools label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.card-workspace-tools input,
+.card-workspace-tools select,
+.card-workspace-tools textarea {
+  max-width: min(28rem, 65vw);
+  min-width: 0;
+}
+
+.card-workspace-picker select {
+  width: min(15rem, 50vw);
+}

@@ -1128,12 +1128,15 @@ export class ContentImportService {
           const layout = this.database.getArticleLayout(associations.layoutId)
           if (!article || !layout || layout.articleId !== article.id) throw new Error('排版稿不属于当前文章')
           const fields = mapFields(item.fields)
-          if (![fields.author, fields.digest, fields.contentSourceUrl].some(value => value?.trim())) throw new Error('请将至少一个字段映射到作者、摘要或原文链接')
+          const publishTitle = fields.publishTitle?.trim()
+          if (publishTitle && publishTitle.length > 32) throw new Error('发布标题最多 32 字')
+          if (![publishTitle, fields.author, fields.digest, fields.contentSourceUrl].some(value => value?.trim())) throw new Error('请将至少一个字段映射到发布标题、作者、摘要或原文链接')
           const existing = this.database.workflow.getForm(article.id)
           const form: PublishFormDraft = {
             articleId: article.id,
             layoutId: layout.id,
             appId: fields.appId ?? existing?.appId ?? this.database.getWechatPublishChannel().appId,
+            ...(publishTitle || existing?.publishTitle ? { publishTitle: publishTitle || existing?.publishTitle } : {}),
             coverAssetId: fields.coverAssetId ?? existing?.coverAssetId ?? '',
             thumbMediaId: fields.thumbMediaId ?? existing?.thumbMediaId ?? '',
             author: fields.author ?? existing?.author ?? '',

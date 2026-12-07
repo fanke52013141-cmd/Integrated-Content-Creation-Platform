@@ -1,0 +1,27 @@
+.card-delivery-panel { display: grid; gap: 18px; min-width: 0; padding: 22px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.card-delivery-head { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
+.card-delivery-head .eyebrow { color: var(--text-secondary); font-size: 12px; }
+.card-delivery-head h3 { margin: 2px 0 0; font-size: 18px; }
+.card-delivery-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.card-delivery-fields .field { display: grid; gap: 6px; min-width: 0; }
+.card-delivery-fields .field > span { display: flex; align-items: baseline; gap: 6px; }
+.card-delivery-fields em { color: var(--danger); font-size: 12px; font-style: normal; }
+.card-delivery-fields textarea { min-height: 118px; resize: vertical; }
+.card-delivery-body { grid-column: 1 / -1; }
+.card-delivery-pages, .card-delivery-history { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 16px; border-top: 1px solid var(--border); }
+.card-delivery-subhead { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; overflow-wrap: anywhere; }
+.card-delivery-subhead small { color: var(--text-secondary); }
+.card-delivery-page { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 38px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px; }
+.card-delivery-page.selected { border-color: color-mix(in srgb, var(--primary) 42%, var(--border)); background: color-mix(in srgb, var(--primary) 6%, var(--surface)); }
+.card-delivery-page label { display: flex; align-items: center; min-width: 0; gap: 8px; cursor: pointer; }
+.card-delivery-page label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-delivery-page-actions { display: flex; flex-shrink: 0; gap: 4px; }
+.card-delivery-page-actions .icon-button { width: 28px; height: 28px; }
+.card-delivery-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 16px; border-top: 1px solid var(--border); }
+.card-delivery-history-row { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 7px; }
+.card-delivery-history-row > div:first-child { display: grid; gap: 3px; }
+.card-delivery-history-row small { color: var(--text-secondary); }
+.card-delivery-history-row a { color: var(--primary); font-size: 13px; }
+.card-delivery-resolve { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.card-delivery-resolve input { flex: 1 1 230px; min-width: 0; }
+@media (max-width: 640px) { .card-delivery-fields { grid-template-columns: minmax(0, 1fr); } .card-delivery-body { grid-column: auto; } .card-delivery-actions > .button { flex: 1 1 auto; justify-content: center; } }

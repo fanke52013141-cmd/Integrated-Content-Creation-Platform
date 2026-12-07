@@ -23,6 +23,7 @@
     "test:layouts": "npm run build && node scripts/smoke-layouts.mjs",
     "test:account-layouts": "npm run build && node scripts/smoke-account-layouts.mjs",
     "test:publishing": "npm run build && node scripts/smoke-publishing.mjs",
+    "test:publish-cards": "npm run build && node scripts/smoke-publish-cards.mjs",
     "test:workspace": "npm run build && node scripts/smoke-workspace.mjs",
     "test:platforms": "npm run build && node scripts/smoke-platforms.mjs",
     "test:layout-themes": "npm run build && node scripts/smoke-layout-themes.mjs",

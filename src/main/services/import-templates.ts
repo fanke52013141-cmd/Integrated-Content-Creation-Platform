@@ -126,8 +126,9 @@ export function importTemplateDefinition(kind: ContentImportKind): ImportTemplat
     return {
       fileName: '发布信息-标准导入表.csv',
       mediaType: 'text/csv;charset=utf-8',
-      note: '作者、摘要、原文链接和封面素材 ID 可单独导入，AppID 与 AppSecret 请在发布管理中配置。',
+      note: '发布标题、作者、摘要、原文链接和封面素材 ID 可在此填写，AppID 与 AppSecret 请在发布管理中配置。',
       content: FIELD_VALUE_TEMPLATE([
+        ['publishTitle', '本次发表使用的标题'],
         ['author', '作者名称'],
         ['digest', '一句话摘要，说明文章解决的问题'],
         ['contentSourceUrl', 'https://example.com/original'],

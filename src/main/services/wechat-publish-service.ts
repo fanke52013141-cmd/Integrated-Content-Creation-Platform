@@ -8,7 +8,14 @@ import { localAssetNames, localAssetName } from './local-assets.js'
 import { formatViolations, validateWechatLayout } from './layout-validator.js'
 
 interface WechatResponse { media_id?: string; url?: string; errcode?: number; errmsg?: string; access_token?: string; expires_in?: number; list?: Array<Record<string, unknown>>; publish_id?: string; publish_status?: number; article_id?: string; fail_idx?: number; article_detail?: { item?: Array<{ article_url?: string }> } }
-class WechatRejectedError extends Error {}
+export class WechatRejectedError extends Error {}
+/** 请求已经可能到达微信，但客户端未能取得可确认结果。调用方必须让用户核对草稿箱。 */
+export class WechatNewsPicUnknownError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'WechatNewsPicUnknownError'
+  }
+}
 /** 轮询窗口内公众号侧还没出结果：记录已落 unknown（可续查），外层不得覆盖为 failed */
 class PublishPendingError extends Error {}
 const MIME_BY_EXT: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' }
@@ -103,8 +110,10 @@ export class WechatPublishService {
     // HTML 合规校验：preflight 已覆盖业务前置条件，但排版稿本身是否会被微信
     // 过滤格式（<pre>、position 声明、外链图等）此前无人检查。
     // 放在这里而不是推送时硬拦截，是为了让用户在点「推送」之前就看到问题。
+    const title = this.resolveDraftTitle(input, layout?.title)
+    if (!title) issues.push('请填写发布标题')
     if (layout?.platform === 'wechat') {
-      const violations = validateWechatLayout({ html: layout.html, title: layout.title })
+      const violations = validateWechatLayout({ html: layout.html, title })
       const errors = violations.filter((violation) => violation.level === 'error')
       if (errors.length) issues.push(`排版稿有${errors.length} 处格式会被公众号丢弃：${formatViolations(errors)}`)
     }
@@ -130,7 +139,7 @@ export class WechatPublishService {
     if (remoteImages.some(url => !url.startsWith('moliu-asset://') && !/^https?:\/\/mmbiz\.(?:qpic|qlogo)\.cn\//i.test(url))) {
       issues.push('正文含外部图片，请先导入到配图并重新插入，确保公众号可读取')
     }
-    return { ready: !issues.length, issues, localImageCount: names.length, title: layout?.title ?? '', articleVersionNumber: article?.versionCount ?? 0, appId: channel.appId }
+    return { ready: !issues.length, issues, localImageCount: names.length, title, articleVersionNumber: article?.versionCount ?? 0, appId: channel.appId }
   }
 
   async pushDraft(input: PushWechatDraftInput): Promise<Publication> {
@@ -147,7 +156,7 @@ export class WechatPublishService {
       if (!check.ready) throw new Error(check.issues.join('；'))
       const layout = this.database.getArticleLayout(input.layoutId)!
       const snapshot: PublicationSnapshot = { appId: check.appId, html: layout.html, input: { ...input, appId: check.appId } }
-      return await this.deliver(snapshot, layout.title, layout.articleVersionId)
+      return await this.deliver(snapshot, check.title, layout.articleVersionId)
     } finally { this.pushing = false }
   }
 
@@ -187,9 +196,7 @@ export class WechatPublishService {
   async pushNewsPicDraft(input: { title: string; imageAssetIds: string[]; digest?: string }): Promise<{ mediaId: string; count: number }> {
     if (this.pushing || this.configurationBusy) throw new Error('公众号操作进行中，请稍后再推送')
     const imageAssetIds = input.imageAssetIds.slice(0, 20)
-    if (!imageAssetIds.length) throw new Error('请至少选择 1 张图片')
-    const title = input.title.trim()
-    if (!title) throw new Error('小绿书草稿需要标题')
+    this.assertNewsPicInput(input.title, input.digest, imageAssetIds.length)
     this.pushing = true
     try {
       // 先逐张上传为永久素材（顺序即展示顺序，首张即封面），再建图片消息草稿
@@ -201,21 +208,31 @@ export class WechatPublishService {
         if (!payload.media_id) throw new Error('图片上传未返回永久素材标识')
         mediaIds.push(payload.media_id)
       }
-      const push = (accessToken: string): Promise<WechatResponse> => this.request(
-        `/cgi-bin/draft/add?access_token=${encodeURIComponent(accessToken)}`,
-        {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ articles: buildNewsPicDraftArticles({ title, digest: input.digest, mediaIds }) })
-        }
-      )
-      let payload = await push(await this.token())
-      if (payload.errcode === 40001 || payload.errcode === 42001) {
-        this.tokenCache = null
-        payload = await push(await this.token(true))
+      return await this.createNewsPicDraft({ title: input.title, digest: input.digest, mediaIds })
+    } finally {
+      this.pushing = false
+    }
+  }
+
+  /**
+   * 供卡片组使用的图片消息入口。图片数据已经是本次交付快照的一部分，因此不要求
+   * 先注册为文章配图资产。appId 是创建预览时确认的目标公众号，防止切换连接后误投。
+   */
+  async pushNewsPicImages(input: { title: string; digest?: string; appId: string; images: Array<{ fileName: string; data: Buffer }> }): Promise<{ mediaId: string; count: number }> {
+    if (this.pushing || this.configurationBusy) throw new Error('公众号操作进行中，请稍后再推送')
+    const images = input.images.slice(0, 20)
+    this.assertExpectedAppId(input.appId)
+    this.assertNewsPicInput(input.title, input.digest, images.length)
+    this.pushing = true
+    try {
+      const mediaIds: string[] = []
+      for (const image of images) {
+        const payload = await this.uploadImageBuffer(image.fileName, image.data, 'cover')
+        if (!payload.media_id) throw new Error('图片上传未返回永久素材标识')
+        mediaIds.push(payload.media_id)
       }
-      if (payload.errcode) throw new WechatRejectedError(wechatErrorMessage(payload.errcode, payload.errmsg))
-      if (!payload.media_id) throw new Error('公众号未返回草稿标识，请到草稿箱核对结果')
-      return { mediaId: payload.media_id, count: mediaIds.length }
+      this.assertExpectedAppId(input.appId)
+      return await this.createNewsPicDraft({ title: input.title, digest: input.digest, mediaIds })
     } finally {
       this.pushing = false
     }
@@ -442,6 +459,10 @@ export class WechatPublishService {
 
   private async uploadImageFile(fileName: string, kind: 'cover' | 'inline'): Promise<WechatResponse> {
     const buffer = await this.visualAssets.readAssetFile(fileName)
+    return this.uploadImageBuffer(fileName, buffer, kind)
+  }
+
+  private async uploadImageBuffer(fileName: string, buffer: Buffer, kind: 'cover' | 'inline'): Promise<WechatResponse> {
     const mime = MIME_BY_EXT[extname(fileName).toLowerCase()]
     if (!mime) throw new Error('公众号图片需为 PNG 或 JPG，请转换后重新导入')
     const upload = async (token: string): Promise<WechatResponse> => {
@@ -453,6 +474,55 @@ export class WechatPublishService {
     if (payload.errcode === 40001 || payload.errcode === 42001) { this.tokenCache = null; payload = await upload(await this.token(true)) }
     if (payload.errcode) throw new WechatRejectedError(wechatErrorMessage(payload.errcode, payload.errmsg))
     return payload
+  }
+
+  private resolveDraftTitle(input: PushWechatDraftInput, fallback?: string): string {
+    return input.publishTitle?.trim() || fallback?.trim() || ''
+  }
+
+  private assertExpectedAppId(appId: string): void {
+    const channel = this.database.getWechatPublishChannel()
+    if (!channel.enabled || !channel.appId.trim()) throw new Error('公众号连接未启用')
+    if (channel.appId !== appId.trim()) throw new Error('目标公众号已变化，请重新确认交付预览')
+  }
+
+  private assertNewsPicInput(title: string, digest: string | undefined, imageCount: number): void {
+    if (!title.trim()) throw new Error('小绿书草稿需要标题')
+    if (title.trim().length > 32) throw new Error('小绿书标题不能超过 32 字')
+    if (digest?.trim().length && digest.trim().length > 120) throw new Error('小绿书摘要不能超过 120 字')
+    if (!imageCount) throw new Error('请至少选择 1 张图片')
+  }
+
+  private async createNewsPicDraft(input: { title: string; digest?: string; mediaIds: string[] }): Promise<{ mediaId: string; count: number }> {
+    this.assertNewsPicInput(input.title, input.digest, input.mediaIds.length)
+    const push = (accessToken: string): Promise<WechatResponse> => this.request(
+      `/cgi-bin/draft/add?access_token=${encodeURIComponent(accessToken)}`,
+      {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ articles: buildNewsPicDraftArticles(input) })
+      }
+    )
+    let requestSent = false
+    try {
+      const token = await this.token()
+      requestSent = true
+      let payload = await push(token)
+      if (payload.errcode === 40001 || payload.errcode === 42001) {
+        this.tokenCache = null
+        requestSent = false
+        const refreshed = await this.token(true)
+        requestSent = true
+        payload = await push(refreshed)
+      }
+      if (payload.errcode) throw new WechatRejectedError(wechatErrorMessage(payload.errcode, payload.errmsg))
+      if (!payload.media_id) throw new WechatNewsPicUnknownError('小绿书请求已提交但未返回草稿标识，请到公众号后台核对后再重试')
+      return { mediaId: payload.media_id, count: input.mediaIds.length }
+    } catch (error) {
+      if (requestSent && !(error instanceof WechatRejectedError) && !(error instanceof WechatNewsPicUnknownError)) {
+        throw new WechatNewsPicUnknownError(`小绿书请求结果待确认，请到公众号后台核对：${errorMessage(error)}`)
+      }
+      throw error
+    }
   }
 
   /**

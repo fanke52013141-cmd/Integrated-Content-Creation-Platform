@@ -18,6 +18,7 @@ import {
 import type { AppContainer } from './composition-root.js'
 import { coordinateBackupRestore } from './services/restore-coordinator.js'
 import { registerPublishingIpc } from './ipc-publishing.js'
+import { registerPublishCardsIpc } from './ipc-publish-cards.js'
 import { registerImportsIpc } from './ipc-imports.js'
 import { registerSettingsIpc } from './ipc-settings.js'
 import { getBuiltinPromptProtocol } from './gateway/prompt-registry.js'
@@ -1069,6 +1070,7 @@ export function registerIpc(container: AppContainer): void {
   })
   // 发布相关 IPC 由独立模块注册（远端提交已重构为 registerPublishingIpc）
   registerPublishingIpc(handle, database, keyStore, wechatPublishService)
+  registerPublishCardsIpc(handle, container)
   // 应用设置：文本参考单价、各环节默认模型
   registerSettingsIpc(handle, database, modelRoutes)
   // 外部内容导入：文件读取与解析留在主进程，renderer 只拿预览与结果

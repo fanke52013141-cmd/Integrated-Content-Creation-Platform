@@ -11,6 +11,7 @@ import type {
 import { GENERATION_DOMAIN_LABELS } from '../../shared/contracts'
 import { Layout, type RouteId } from './components/Layout'
 import { ALL_ROUTE_IDS } from '../../shared/creation-flow'
+import { resolvePublishView } from '../../shared/publish-cards'
 import { DOMAIN_ROUTE, TaskCenterDialog } from './components/WorkContext'
 import { ActiveWorkProvider, useActiveWork, useOpenWork } from './active-work'
 import { ErrorBoundary } from './components/ErrorBoundary'
@@ -34,7 +35,7 @@ const ArticlesPage = lazy(() => import('./pages/ArticlesPage').then(m => ({ defa
 const ReviewsPage = lazy(() => import('./pages/ReviewsPage').then(m => ({ default: m.ReviewsPage })))
 const VisualsPage = lazy(() => import('./pages/VisualsPage').then(m => ({ default: m.VisualsPage })))
 const LayoutsPage = lazy(() => import('./pages/LayoutsPage').then(m => ({ default: m.LayoutsPage })))
-const PublishingPage = lazy(() => import('./pages/PublishingPage').then(m => ({ default: m.PublishingPage })))
+const PublishingPage = lazy(() => import('./pages/DeliveryWorkspace').then(m => ({ default: m.DeliveryWorkspace })))
 const PromptsPage = lazy(() => import('./pages/PromptsPage').then(m => ({ default: m.PromptsPage })))
 
 const initialBootstrap: AppBootstrap = {
@@ -70,6 +71,7 @@ function AppShell(): React.JSX.Element {
     routerNavigate(`/${next}${search}`)
   }, [routerNavigate])
   const [searchParams] = useSearchParams()
+  const publishView = resolvePublishView(searchParams.get('platform'))
   const { work } = useActiveWork()
   const focusArticleId = searchParams.get('articleId') ?? undefined
   const focusTopicId = searchParams.get('topicId') ?? undefined
@@ -327,7 +329,7 @@ function AppShell(): React.JSX.Element {
           {route === 'reviews' && <ReviewsPage providers={data.providers} onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast} />}
           {route === 'visuals' && <VisualsPage providers={data.providers} onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast} />}
           {route === 'layouts' && <LayoutsPage onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast} />}
-          {route === 'publishing' && <PublishingPage onNavigate={navigate} focusArticleId={focusArticleId} currentAccount={currentAccount} showToast={showToast} />}
+          {route === 'publishing' && <PublishingPage view={publishView} onNavigate={navigate} focusArticleId={focusArticleId} currentAccount={currentAccount} showToast={showToast} />}
           {route === 'prompts' && <PromptsPage showToast={showToast} />}
         </Suspense>
         </ErrorBoundary>

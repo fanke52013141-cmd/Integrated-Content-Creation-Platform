@@ -4,7 +4,7 @@ import { errorMessage } from '../lib'
 
 function initialForm(article: Article | undefined, appId: string, layoutId: string, author: string): PublishFormDraft {
   const paragraph = article?.rawMarkdown.split('\n').map(line => line.replace(/^#+\s*/, '').trim()).find(line => line.length > 10 && !line.startsWith('![')) ?? ''
-  return { articleId: article?.id ?? '', appId, layoutId, author, digest: paragraph.slice(0, 120), coverAssetId: '', thumbMediaId: '', contentSourceUrl: '' }
+  return { articleId: article?.id ?? '', appId, layoutId, publishTitle: '', author, digest: paragraph.slice(0, 120), coverAssetId: '', thumbMediaId: '', contentSourceUrl: '' }
 }
 
 export function usePublishForm(article: Article | undefined, appId: string, layoutId: string, defaultAuthor: string, reloadKey = 0) {
