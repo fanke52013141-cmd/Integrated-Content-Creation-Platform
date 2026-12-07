@@ -69,15 +69,13 @@ try {
       id: article.id, materialIds: [], manualOutline: 'x', status: 'draft', rawMarkdown: markdown, source: 'manual'
     })
 
-    // 1. 正常评审并应用
+    // 1. 正常评审并直接应用为新版本
     const started = await window.moliu.reviews.start({
       articleId: article.id, roleIds: [role.id], fallbackProviderId: provider.id, fallbackModel: model
     })
     for (const opinion of started.task.opinions) for (const problem of opinion.problems) await window.moliu.reviews.updateProblem({ ...problem, adopted: true })
-    const candidate = await window.moliu.reviews.apply(started.task.id, provider.id, model)
-    const originalBeforeAdopt = await window.moliu.articles.get(article.id)
-    if (originalBeforeAdopt.currentVersionId !== article.currentVersionId) throw new Error('Generating a review candidate changed the original')
-    const applied = await window.moliu.articles.adoptCandidate({ articleId: article.id, candidateId: candidate.id, expectedVersionId: originalBeforeAdopt.currentVersionId, expectedCandidateVersionId: candidate.currentVersionId })
+    const applied = await window.moliu.reviews.apply(started.task.id, provider.id, model)
+    if (applied.id !== article.id || applied.currentVersionId === article.currentVersionId) throw new Error('Review apply did not create a new version on the original article')
     const appliedTask = (await window.moliu.reviews.listTasks(article.id)).find((task) => task.id === started.task.id)
 
     // 2. 评审基线绑定版本：文章改版后旧意见不得静默应用，显式确认才可以
@@ -146,7 +144,7 @@ try {
   await page.getByRole('button', { name: '内容评审' }).first().click()
   await page.evaluate((id) => { location.hash = `/reviews?articleId=${encodeURIComponent(id)}` }, data.articleId)
   const failedTask = page.locator(`[data-review-task-id="${data.failedTaskId}"]`)
-  if (!(await failedTask.getByRole('button', { name: '生成备选稿' }).isDisabled())) throw new Error('评审全部失败时不应允许生成备选稿')
+  if (!(await failedTask.getByRole('button', { name: '应用改稿' }).isDisabled())) throw new Error('评审全部失败时不应允许应用改稿')
   await page.getByRole('button', { name: '评审角色', exact: true }).click()
   const roleDialog = page.getByRole('dialog', { name: '新建评审角色' })
   await roleDialog.getByLabel('名称').fill('规则验收角色')

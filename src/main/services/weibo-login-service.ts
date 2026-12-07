@@ -24,6 +24,12 @@ export class WeiboLoginService {
     return Boolean(this.loginWindow && !this.loginWindow.isDestroyed())
   }
 
+  /** 清除持久分区中的微博登录 Cookie，避免过期 SUB 导致重新授权立即假成功循环 */
+  async clearSession(): Promise<void> {
+    const loginSession = session.fromPartition('persist:weibo-login')
+    await loginSession.clearStorageData({ storages: ['cookies'] })
+  }
+
   login(): Promise<WeiboSessionStatus> {
     if (this.pending) return this.pending
     this.pending = new Promise<WeiboSessionStatus>((resolve, reject) => {

@@ -1087,7 +1087,8 @@ export class ContentImportService {
             for (const asset of item.visualAssets) {
               const bytes = asset.data
               const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
-              await this.visualAssets.importFromData({ packId: saved.id, kind: asset.kind, slot: asset.slot, prompt: asset.prompt, fileName: asset.fileName, data })
+              const matchedPicture = studioPictures.filter(p => p.kind === asset.kind)[asset.slot]
+              await this.visualAssets.importFromData({ packId: saved.id, kind: asset.kind, slot: matchedPicture?.slot ?? asset.slot, prompt: asset.prompt, fileName: asset.fileName, data })
             }
           }
         } else if (batch.kind === 'layout') {

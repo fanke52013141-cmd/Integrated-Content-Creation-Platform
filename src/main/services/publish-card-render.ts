@@ -3,6 +3,7 @@ import type { CardPage } from '../../shared/publish-cards.js'
 import {
   PUBLISH_CARD_HEIGHT,
   PUBLISH_CARD_WIDTH,
+  cardStepNumberAt,
   renderPublishCardDocument
 } from '../../shared/publish-card-template.js'
 
@@ -60,7 +61,7 @@ async function waitForCardReady(window: BrowserWindow): Promise<void> {
   await window.webContents.executeJavaScript(script)
 }
 
-async function capturePage(page: CardPage): Promise<Buffer> {
+async function capturePage(page: CardPage, stepNumber: number): Promise<Buffer> {
   const window = new BrowserWindow({
     show: false,
     width: PUBLISH_CARD_WIDTH,
@@ -69,7 +70,7 @@ async function capturePage(page: CardPage): Promise<Buffer> {
   })
   try {
     await window.loadURL('about:blank')
-    const document = renderPublishCardDocument(page)
+    const document = renderPublishCardDocument(page, { stepNumber })
     await window.webContents.executeJavaScript('(() => { document.open(); document.write(' + JSON.stringify(document) + '); document.close() })()')
     await waitForCardReady(window)
     const captured = await Promise.race([
@@ -102,7 +103,7 @@ export async function renderPublishCards(pages: CardPage[]): Promise<RenderedPub
       })
       continue
     }
-    rendered.push({ fileName: sequence + '.png', data: await capturePage(page) })
+    rendered.push({ fileName: sequence + '.png', data: await capturePage(page, cardStepNumberAt(pages, index)) })
   }
   return rendered
 }

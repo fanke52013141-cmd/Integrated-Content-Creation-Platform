@@ -237,6 +237,7 @@ function AppShell(): React.JSX.Element {
         providers={data.providers}
         accounts={data.accounts}
         currentAccount={currentAccount}
+        activeWork={work}
         generationLabel={generationLabel}
         onNavigate={(next, params) => {
           const articleStages: RouteId[] = ['articles', 'reviews', 'visuals', 'layouts', 'publishing']
@@ -330,7 +331,7 @@ function AppShell(): React.JSX.Element {
           {route === 'visuals' && <VisualsPage providers={data.providers} onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast} />}
           {route === 'layouts' && <LayoutsPage onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast} />}
           {route === 'publishing' && <PublishingPage view={publishView} onNavigate={navigate} focusArticleId={focusArticleId} currentAccount={currentAccount} showToast={showToast} />}
-          {route === 'prompts' && <PromptsPage showToast={showToast} />}
+          {route === 'prompts' && <PromptsPage onNavigate={navigate} showToast={showToast} />}
         </Suspense>
         </ErrorBoundary>
       </Layout>

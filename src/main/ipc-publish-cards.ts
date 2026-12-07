@@ -4,6 +4,8 @@ import { readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative } from 'node:path'
 import { z } from 'zod'
 import { createCardGroup, orderedCardPages, type CardDelivery, type CardGroup } from '../shared/publish-cards.js'
+import { serializeAccountXml } from '../shared/domain.js'
+import { filterActiveVisualAssets } from '../shared/visual-studio.js'
 import type { AppContainer } from './composition-root.js'
 import { renderPublishCards } from './services/publish-card-render.js'
 import { exportPublishCardPackage } from './services/publish-card-export.js'
@@ -20,7 +22,7 @@ function imageDataUrl(data: Buffer): string | undefined {
   return mime && `data:${mime};base64,${data.toString('base64')}`
 }
 
-export function registerPublishCardsIpc(handle: Handle, { database, services }: AppContainer): void {
+export function registerPublishCardsIpc(handle: Handle, { database, services, taskRunner }: AppContainer): void {
   const { publishCardStore: store, publishCardGeneration: generation, visualAssets, wechatPublishService: wechat } = services
   const delivering = new Set<string>()
 
@@ -39,6 +41,11 @@ export function registerPublishCardsIpc(handle: Handle, { database, services }: 
   handle('publish-cards:save', (_event, group: CardGroup) => {
     assertEditable(id.parse(group?.id))
     return store.save(group)
+  })
+  handle('publish-cards:remove', (_event, groupId: unknown) => {
+    const target = id.parse(groupId)
+    assertEditable(target)
+    return store.remove(target)
   })
   handle('publish-cards:preview-import', (_event, content: unknown) => store.importJson(z.string().max(exchangeLimit).parse(content)))
   handle('publish-cards:import-package', async () => {
@@ -62,7 +69,7 @@ export function registerPublishCardsIpc(handle: Handle, { database, services }: 
       if (relative(directory, file) !== name) throw new Error('发布包的图片必须与 JSON 同目录')
       const info = await stat(file)
       total += info.size
-      if (!info.isFile() || info.size > 12 * 1024 * 1024 || total > 32_000_000) throw new Error('发布包图片超过导入上限')
+      if (!info.isFile() || info.size > 10 * 1024 * 1024 || total > 32_000_000) throw new Error('发布包图片超过导入上限（单张上限 10MB）')
       const image = imageDataUrl(await readFile(file))
       if (!image) throw new Error(`无法读取图片 ${name}`)
       group.pages.push({ id: randomUUID(), type: 'image', title: '', text: '', image })
@@ -84,7 +91,14 @@ export function registerPublishCardsIpc(handle: Handle, { database, services }: 
     if (input.angle === 'custom' && !input.customAngle) throw new Error('请输入自定义切入点')
     const article = savedArticle(input.articleId, input.versionId)
     const articleTitle = article.rawMarkdown.match(/^#\s+(.+)$/m)?.[1] ?? '文章'
-    const result = await generation.generate({ ...input, articleTitle, markdown: article.rawMarkdown })
+    const account = article.accountId ? database.getAccount(article.accountId) : null
+    const accountXml = account
+      ? serializeAccountXml(account.fields, account.redlines, { memories: account.memories, memoryLimit: 5 })
+      : undefined
+    const result = await taskRunner.run(
+      { domain: 'layouts', lockKey: 'publish-cards:generate', label: '图文卡片', origin: 'ui' },
+      (signal) => generation.generate({ ...input, articleTitle, markdown: article.rawMarkdown, accountXml, signal })
+    )
     return {
       ...createCardGroup(), source: { articleId: article.id, versionId: input.versionId }, title: result.title,
       pages: result.pages.map(page => ({ ...page, id: randomUUID() })),
@@ -94,7 +108,11 @@ export function registerPublishCardsIpc(handle: Handle, { database, services }: 
   handle('publish-cards:from-article-images', async (_event, articleId: string, versionId: string) => {
     const article = savedArticle(articleId, versionId)
     const title = article.rawMarkdown.match(/^#\s+(.+)$/m)?.[1] ?? '文章配图'
-    const imageAssets = database.listVisualPacks(article.id).flatMap(pack => database.listVisualAssets(pack.id))
+    const studioPlans = database.visualStudio.plans(article.id)
+    const imageAssets = filterActiveVisualAssets(
+      database.listVisualPacks(article.id).flatMap(pack => database.listVisualAssets(pack.id)),
+      studioPlans
+    )
     const group = createCardGroup()
     let bytes = 0
     for (const asset of [...imageAssets.filter(item => item.kind === 'cover'), ...imageAssets.filter(item => item.kind !== 'cover')]) {

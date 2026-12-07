@@ -132,7 +132,7 @@ export function createAppContainer(options: AppContainerOptions): AppContainer {
         load: () => database.settings.get('publish-card-groups', z.string().nullable(), null),
         save: content => database.settings.set('publish-card-groups', content)
       }),
-      publishCardGeneration: new PublishCardGenerationService(gateway),
+      publishCardGeneration: new PublishCardGenerationService(gateway, prompts),
       articleLayoutService: new ArticleLayoutService(database),
       layoutPlanService: new LayoutPlanService(database, gateway, prompts),
       wechatPublishService,

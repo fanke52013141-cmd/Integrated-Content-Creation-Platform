@@ -28,7 +28,9 @@ import { WECHAT_LAYOUT_SAMPLE_OPTIONS } from '../../../shared/wechat-layout-samp
 import { contrastRatio, ensureDarkSafeAccent } from '../../../shared/render-measure'
 import { availableModels, decodeModelTarget, encodeModelTarget, useModelTarget } from '../lib/models'
 
-const platformNames: Record<LayoutPlatform, string> = { wechat: '微信公众号', xiaohongshu: '小红书', web: '通用网页' }
+const platformNames: Record<LayoutPlatform, string> = { wechat: '微信公众号', xiaohongshu: '小红书（旧版）', web: '通用网页' }
+/** 排版页专注长文排版（公众号 / 通用网页）；小红书与小绿书统一归口到发布管理图文工作区 */
+const selectablePlatforms: LayoutPlatform[] = ['wechat', 'web']
 
 /** 文章类型的中文名。用于把主题的 suitedFor（英文 id）显示为可读文字 */
 const genreLabels: Record<ArticleGenre, string> = {
@@ -40,7 +42,7 @@ const genreLabels: Record<ArticleGenre, string> = {
 }
 const platformHints: Record<LayoutPlatform, string> = { wechat: '可直接推送草稿箱', xiaohongshu: '纯文本，复制使用', web: '通用网页样式' }
 /** 各平台标题字数上限（0 = 不限） */
-const titleLimits: Record<LayoutPlatform, number> = { wechat: 64, xiaohongshu: 20, web: 0 }
+const titleLimits: Record<LayoutPlatform, number> = { wechat: 32, xiaohongshu: 20, web: 0 }
 
 
 export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
@@ -104,6 +106,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
     return safe.adjusted ? { from: styleConfig.accentColor, to: safe.color, contrast: safe.contrast, original: contrastRatio(styleConfig.accentColor, '#191919') } : null
   }, [darkPreview, styleConfig.accentColor])
   const { article, error: selectionError } = useSelectedArticle(articleId, articles)
+  const articleHasImages = Boolean(article?.rawMarkdown && /!\[[^\]]*\]\([^)]+\)/.test(article.rawMarkdown))
   const articleAnnotations = annotationDraft?.articleId === articleId ? annotationDraft : null
   const annotationsStale = Boolean(articleAnnotations?.items.length && article && articleAnnotations.articleVersionId !== article.currentVersionId)
   const selectedAnnotations = selected?.layoutConfigSnapshot?.plan?.annotations
@@ -141,10 +144,10 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
     setLayouts(nextLayouts)
     setAccounts(nextAccounts)
     setArticleId((current) => {
-      if (focusArticleId) return focusArticleId
       if (current) return current
+      if (focusArticleId) return focusArticleId
       const locked = nextArticles.find((item) => item.status === 'locked')
-      return locked?.id ?? (focusArticleId && nextArticles.some(item => item.id === focusArticleId) ? focusArticleId : nextArticles[0]?.id) ?? ''
+      return locked?.id ?? nextArticles[0]?.id ?? ''
     })
     setSelectedId((current) => nextLayouts.some((item) => item.id === current) ? current : nextLayouts[0]?.id ?? '')
   }
@@ -487,7 +490,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
 
   const remove = async (): Promise<void> => {
     if (!selected) return
-    if (!(await confirm({ title: '删除排版稿？', message: '此操作不可撤销，已推送的公众号草稿不受影响。', danger: true, confirmLabel: '删除' }))) return
+    if (!(await confirm({ title: '删除排版稿？', message: '此操作不可撤销，关联的本地发布记录与复盘会一并删除（公众号后台草稿箱里的内容不受影响）。', danger: true, confirmLabel: '删除' }))) return
     try {
       await window.moliu.layouts.remove(selected.id)
       await refresh()
@@ -522,8 +525,12 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
             <ArticlePicker value={articleId} onChange={selectArticle} />
           </label>
           <div className="field"><span className="field-label">发布平台</span>
-            <Select ariaLabel="平台" value={platform} onChange={(value) => { setShowingSamplePreview(false); setPlatform(value as LayoutPlatform) }} options={(Object.keys(platformNames) as LayoutPlatform[]).map((key) => ({ value: key, label: platformNames[key], hint: platformHints[key] }))} />
-            {platform !== 'wechat' && <small className="micro-copy">{platform === 'xiaohongshu' ? '小红书不走公众号推送，生成后可直接「复制纯文本」或「导出长图 PNG」。' : '通用网页不走公众号推送，生成后可直接「导出单文件 HTML」。'}</small>}
+            <Select ariaLabel="平台" value={platform} onChange={(value) => { setShowingSamplePreview(false); setPlatform(value as LayoutPlatform) }} options={selectablePlatforms.map((key) => ({ value: key, label: platformNames[key], hint: platformHints[key] }))} />
+            <small className="micro-copy">
+              {platform === 'web'
+                ? '通用网页不走公众号推送，生成后可直接「导出单文件 HTML」。'
+                : <>小红书图文与小绿书已统一至<button type="button" className="text-button" onClick={() => onNavigate('publishing', { ...(articleId ? { articleId } : {}), platform: 'xiaohongshu' })}>发布管理 → 小红书</button>。</>}
+            </small>
           </div>
           <label className="field"><span>当前主题<em>{platform === 'xiaohongshu' ? '（纯文本不适用）' : ''}</em></span>
             <Select
@@ -642,7 +649,12 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
           </div>
           {platform !== 'xiaohongshu' && (
             <section className="layout-plan-editor">
-              <div className="inline-section-heading">AI 排版方案<span>配图落位 · 导读互动语 · 模板推荐</span></div>
+              <div className="inline-section-heading">AI 排版辅助（可选）<span>导读互动语 · 段落标注 · 补充插图</span></div>
+              <p className="micro-copy">
+                {articleHasImages
+                  ? '正文已含配图（来自智能配图）；排版页专注版式与合规导出，此项仅用于补充导读/结尾语或段落标注。'
+                  : '可选辅助：按正文结构建议导读、结尾互动语、推荐模板及未插入配图的落位。'}
+              </p>
               <div className="layout-plan-toolbar">
                 <Select
                   value={planModelTarget}
@@ -654,6 +666,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                   <Sparkles size={16} />{planBusy ? '生成中…' : plan ? '重新生成方案' : '生成方案'}
                 </button>
               </div>
+              <label className="check-line"><input type="checkbox" checked={useLayoutSkill} onChange={(event) => setUseLayoutSkill(event.target.checked)} />启用排版多轮自检自修 Skill（渲染合规实测，发现告警自动修正）</label>
               {plan && planMeta && (
                 <div className="layout-plan-card">
                   {!planMeta.extractionMatched && <p className="inline-alert">模型未按约定输出方案区块，以下为空方案；可直接排版（无轻编排），或换模型重试。</p>}
@@ -708,13 +721,54 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                         : <>模板建议：{plan.recommendedReason}</>}
                     </p>
                   )}
+                  {plan.coverAssetFileName && articleId && (
+                    <div className="layout-plan-insertion">
+                      <img src={`moliu-asset://assets/${plan.coverAssetFileName}`} alt="推荐封面" />
+                      <div className="layout-plan-insertion-main">
+                        <strong>AI 推荐封面位</strong>
+                        <small>{plan.coverAssetFileName}</small>
+                      </div>
+                      <button
+                        type="button"
+                        className="button secondary compact"
+                        disabled={busy}
+                        onClick={() => void (async () => {
+                          try {
+                            const packs = await window.moliu.visuals.list(articleId)
+                            const assets = (await Promise.all(packs.map(pack => window.moliu.visuals.listAssets(pack.id)))).flat()
+                            const matched = assets.find(asset => asset.fileName === plan.coverAssetFileName)
+                            if (!matched) { showToast({ type: 'warning', message: '未找到对应的封面资产，请到发布页手动选择' }); return }
+                            const [existing, channel] = await Promise.all([
+                              window.moliu.publishing.getForm(articleId).catch(() => null),
+                              window.moliu.publishing.getWechatChannel().catch(() => null)
+                            ])
+                            await window.moliu.publishing.saveForm({
+                              articleId,
+                              appId: existing?.appId || channel?.appId || '',
+                              layoutId: existing?.layoutId ?? selected?.id ?? '',
+                              publishTitle: existing?.publishTitle,
+                              author: existing?.author ?? '',
+                              digest: existing?.digest ?? '',
+                              coverAssetId: matched.id,
+                              thumbMediaId: '',
+                              contentSourceUrl: existing?.contentSourceUrl ?? ''
+                            })
+                            showToast({ type: 'success', message: '已将推荐封面同步到发布页' })
+                          } catch (error) {
+                            showToast({ type: 'error', message: errorMessage(error) })
+                          }
+                        })()}
+                      >
+                        设为封面
+                      </button>
+                    </div>
+                  )}
                   <label className="field"><span>导读<em>文首引用块</em></span>
                     <textarea rows={2} maxLength={300} value={plan.leadIn ?? ''} placeholder="留空则不加导读" onChange={(event) => setPlan((current) => current ? { ...current, leadIn: event.target.value || undefined } : current)} />
                   </label>
                   <label className="field"><span>结尾互动语<em>文末段落</em></span>
                     <textarea rows={2} maxLength={300} value={plan.closing ?? ''} placeholder="留空则不加互动语" onChange={(event) => setPlan((current) => current ? { ...current, closing: event.target.value || undefined } : current)} />
                   </label>
-                  <label className="check-line"><input type="checkbox" checked={useLayoutSkill} onChange={(event) => setUseLayoutSkill(event.target.checked)} />启用排版多轮自检自修 Skill（渲染合规实测，发现告警自动修正）</label>
                   {planMeta?.skillTrace && planMeta.skillTrace.length > 0 && (
                     <section className="editorial-input-summary">
                       <div className="inline-section-heading">排版自检自修轨迹（{planMeta.skillTrace.length} 步）</div>

@@ -12,7 +12,7 @@ import type {
 const STORE_FILE = 'publish-card-groups.json'
 const MAX_GROUPS = 500
 const MAX_PAGES = 20
-const MAX_IMAGE_BYTES = 12 * 1024 * 1024
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_IMAGE_DATA_URL_LENGTH = Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 256
 const MAX_GROUP_IMAGE_DATA_URL_LENGTH = 48 * 1024 * 1024
 const MAX_TEXT_LENGTH = 4_000
@@ -45,7 +45,7 @@ function validId(value: unknown): value is string {
 function validImage(image: unknown): string | undefined {
   if (image === undefined || image === null || image === '') return undefined
   if (typeof image !== 'string' || image.length > MAX_IMAGE_DATA_URL_LENGTH) return undefined
-  const match = /^data:image\/(png|jpeg|webp);base64,([a-zA-Z0-9+/=]+)$/.exec(image)
+  const match = /^data:image\/(png|jpeg);base64,([a-zA-Z0-9+/=]+)$/.exec(image)
   if (!match || Buffer.byteLength(match[2], 'base64') > MAX_IMAGE_BYTES) return undefined
   return image
 }
@@ -68,7 +68,7 @@ function toPage(raw: unknown, { freshId = false }: { freshId?: boolean } = {}): 
   const title = cleanText(record.title, 160)
   const text = cleanText(record.text, MAX_TEXT_LENGTH)
   const image = validImage(record.image)
-  if (record.image && !image) throw new Error('卡片图片仅支持不超过 12MB 的 PNG、JPG 或 WebP data URL')
+  if (record.image && !image) throw new Error('卡片图片仅支持不超过 10MB 的 PNG 或 JPG data URL')
   return { id: freshId || !validId(record.id) ? randomUUID() : record.id, type, title, text, ...(image ? { image } : {}) }
 }
 
@@ -234,6 +234,16 @@ export class PublishCardStore {
       }
       await this.write(groups)
       return structuredClone(saved)
+    })
+  }
+
+  async remove(id: string): Promise<void> {
+    if (!validId(id)) throw new Error('卡片组标识无效')
+    return this.withLock(async () => {
+      const groups = await this.load()
+      const next = groups.filter(group => group.id !== id)
+      if (next.length === groups.length) return
+      await this.write(next)
     })
   }
 

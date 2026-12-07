@@ -82,6 +82,7 @@ export interface CardDeliveryResolution {
 export interface PublishCardsApi {
   list(): Promise<CardGroup[]>
   save(group: CardGroup): Promise<CardGroup>
+  remove(id: string): Promise<void>
   previewImport(content: string): Promise<CardGroup>
   importPackage(): Promise<CardGroup | null>
   exportEditable(group: CardGroup): Promise<string | null>

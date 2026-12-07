@@ -10,12 +10,14 @@ import {
   FileText,
   FileUp,
   Globe,
+  Lightbulb,
   Lock,
   Pencil,
   Plus,
   RotateCcw,
   Save,
   Search,
+  ShieldAlert,
   PanelsTopLeft,
   Sparkles,
   Trash2
@@ -26,6 +28,7 @@ import {
   type AccountField,
   type AccountProfile,
   type AccountProfileSummary,
+  type AccountRedlineKind,
   type AccountStyleSample,
   type ArticleSummary,
   type GenerateAccountResult,
@@ -529,10 +532,12 @@ function AccountWizard({
   )
 }
 
-type AccountDimension = 'fields' | 'samples' | 'platforms' | 'layout'
+type AccountDimension = 'fields' | 'redlines' | 'memories' | 'samples' | 'platforms' | 'layout'
 
 const dimensionTabs: Array<{ id: AccountDimension; label: string }> = [
   { id: 'fields', label: '定位字段' },
+  { id: 'redlines', label: '创作红线' },
+  { id: 'memories', label: '复盘记忆' },
   { id: 'samples', label: '标杆样文' },
   { id: 'platforms', label: '平台账号' },
   { id: 'layout', label: '公众号版式' },
@@ -689,10 +694,14 @@ function AccountEditor({
             }}
           >
             {tab.id === 'fields' && <ContactRound size={16} />}
+            {tab.id === 'redlines' && <ShieldAlert size={16} />}
+            {tab.id === 'memories' && <Lightbulb size={16} />}
             {tab.id === 'samples' && <FileText size={16} />}
             {tab.id === 'platforms' && <Globe size={16} />}
             {tab.id === 'layout' && <PanelsTopLeft size={16} />}
             {tab.label}
+            {tab.id === 'redlines' && loadedAccount.redlines.length > 0 && <span className="count-badge">{loadedAccount.redlines.length}</span>}
+            {tab.id === 'memories' && loadedAccount.memories.length > 0 && <span className="count-badge">{loadedAccount.memories.length}</span>}
           </button>
         ))}
       </div>
@@ -772,6 +781,12 @@ function AccountEditor({
         </section>
       )}
 
+      {dimension === 'redlines' && (
+        <AccountRedlinesPanel account={loadedAccount} onChanged={() => void reloadDimension()} showToast={showToast} />
+      )}
+      {dimension === 'memories' && (
+        <AccountMemoriesPanel account={loadedAccount} onChanged={() => void reloadDimension()} showToast={showToast} />
+      )}
       {dimension === 'samples' && (
         <AccountStyleSamplesPanel account={loadedAccount} onChanged={() => void reloadDimension()} showToast={showToast} />
       )}
@@ -884,7 +899,221 @@ function AccountPlatformsPanel({ account, onChanged, showToast }: {
   )
 }
 
-/** 记忆面板：账号长期记忆，append-only + 内容去重 */
+const REDLINE_KIND_META: Record<AccountRedlineKind, { label: string; badge: string; placeholder: string }> = {
+  dont: { label: '绝对禁止', badge: 'danger', placeholder: '例：禁用夸张标题党与“震惊”“颠覆”等词；绝不捏造数据出处' },
+  do: { label: '必须坚持', badge: 'success', placeholder: '例：每个核心论点必须配一个具体行业案例或可核验数据' },
+  compliance: { label: '合规红线', badge: 'warning', placeholder: '例：不提供投资收益承诺或医疗诊断结论，涉政策须引用官方原文' }
+}
+
+/** 创作红线面板：全链路自动注入热点筛查、选题、框架、写作、评审与配图规划 */
+function AccountRedlinesPanel({ account, onChanged, showToast }: {
+  account: AccountProfile
+  onChanged(): void
+  showToast(toast: ToastState): void
+}): React.JSX.Element {
+  const { confirm, ConfirmPortal } = useConfirm()
+  const [kind, setKind] = useState<AccountRedlineKind>('dont')
+  const [content, setContent] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function add(): Promise<void> {
+    if (!content.trim()) return
+    setBusy(true)
+    try {
+      await window.moliu.accounts.addRedline({ profileId: account.id, kind, content: content.trim() })
+      setContent('')
+      onChanged()
+      showToast({ type: 'success', message: '创作红线已添加并立即生效' })
+    } catch (error) {
+      showToast({ type: 'error', message: errorMessage(error) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function remove(id: string): Promise<void> {
+    if (!(await confirm({ title: '删除创作红线', message: '删除后，后续 AI 生成将不再注入这条边界约束。', danger: true, confirmLabel: '删除' }))) return
+    try {
+      await window.moliu.accounts.removeRedline(id)
+      onChanged()
+      showToast({ type: 'success', message: '红线已删除' })
+    } catch (error) {
+      showToast({ type: 'error', message: errorMessage(error) })
+    }
+  }
+
+  return (
+    <section className="panel dimension-panel">
+      <div className="section-heading">
+        <div>
+          <h3>创作红线与偏好</h3>
+          <p className="micro-copy">这里设置的规则会自动注入热点筛选、选题、框架、成稿、评审和配图规划，无需锁定即可即时生效。</p>
+        </div>
+        <span className="count-badge">{account.redlines.length}</span>
+      </div>
+      <div className="dimension-add-row">
+        <label className="field">
+          <span>规则类型</span>
+          <Select
+            value={kind}
+            onChange={(value) => setKind(value as AccountRedlineKind)}
+            ariaLabel="规则类型"
+            options={[
+              { value: 'dont', label: '绝对禁止' },
+              { value: 'do', label: '必须坚持' },
+              { value: 'compliance', label: '合规红线' }
+            ]}
+          />
+        </label>
+        <label className="field dimension-add-main">
+          <span>规则内容</span>
+          <input
+            name="redlineContent"
+            autoComplete="off"
+            value={content}
+            maxLength={500}
+            onChange={(event) => setContent(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter' && content.trim()) void add() }}
+            placeholder={REDLINE_KIND_META[kind].placeholder}
+          />
+        </label>
+        <button className="button primary" disabled={busy || !content.trim()} onClick={() => void add()}>
+          <Plus size={16} />添加红线
+        </button>
+      </div>
+      <div className="dimension-list">
+        {account.redlines.length ? account.redlines.map((item) => {
+          const meta = REDLINE_KIND_META[item.kind] ?? REDLINE_KIND_META.dont
+          return (
+            <div key={item.id} className="dimension-item">
+              <span className={`badge ${meta.badge}`}>{meta.label}</span>
+              <span className="dimension-item-main">{item.content}</span>
+              <button className="icon-button danger" title="删除红线" aria-label="删除红线" onClick={() => void remove(item.id)}>
+                <Trash2 size={16} />
+              </button>
+            </div>
+          )
+        }) : <p className="micro-copy">还没有配置创作红线。建议先加 2–3 条最在意的禁忌或风格底线。</p>}
+      </div>
+      {ConfirmPortal}
+    </section>
+  )
+}
+
+/** 复盘记忆面板：沉淀发布复盘与日常创作经验，自动带入后续 AI 上下文 */
+function AccountMemoriesPanel({ account, onChanged, showToast }: {
+  account: AccountProfile
+  onChanged(): void
+  showToast(toast: ToastState): void
+}): React.JSX.Element {
+  const { confirm, ConfirmPortal } = useConfirm()
+  const [insight, setInsight] = useState('')
+  const [action, setAction] = useState('')
+  const [source, setSource] = useState('用户自述')
+  const [busy, setBusy] = useState(false)
+
+  async function add(): Promise<void> {
+    if (!insight.trim()) return
+    setBusy(true)
+    try {
+      const result = await window.moliu.accounts.addMemory({
+        profileId: account.id,
+        insight: insight.trim(),
+        action: action.trim() || undefined,
+        source: source.trim() || '用户自述'
+      })
+      setInsight('')
+      setAction('')
+      onChanged()
+      showToast({ type: result.created ? 'success' : 'info', message: result.created ? '经验已写入账号记忆' : '相同经验已存在，无需重复添加' })
+    } catch (error) {
+      showToast({ type: 'error', message: errorMessage(error) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function remove(id: string): Promise<void> {
+    if (!(await confirm({ title: '删除这条复盘记忆', message: '删除后，后续生成将不再参考这条历史经验。', danger: true, confirmLabel: '删除' }))) return
+    try {
+      await window.moliu.accounts.removeMemory(id)
+      onChanged()
+      showToast({ type: 'success', message: '记忆已删除' })
+    } catch (error) {
+      showToast({ type: 'error', message: errorMessage(error) })
+    }
+  }
+
+  return (
+    <section className="panel dimension-panel">
+      <div className="section-heading">
+        <div>
+          <h3>长期复盘记忆</h3>
+          <p className="micro-copy">发布页点击「记为账号经验」会沉淀到这里；也可手动记录爆款规律、读者反馈与避坑经验，后续 AI 创作自动引用。</p>
+        </div>
+        <span className="count-badge">{account.memories.length}</span>
+      </div>
+      <div className="dimension-add-row dimension-add-column">
+        <label className="field">
+          <span>复盘经验 / 观察结论</span>
+          <textarea
+            name="memoryInsight"
+            rows={2}
+            value={insight}
+            maxLength={1000}
+            onChange={(event) => setInsight(event.target.value)}
+            placeholder="例：标题带具体耗时或数字对比时，打开率比抽象观点高 40%。"
+          />
+        </label>
+        <div className="dimension-add-row" style={{ padding: 0, border: 0, background: 'transparent' }}>
+          <label className="field dimension-add-main">
+            <span>可执行动作（可选）</span>
+            <input
+              name="memoryAction"
+              autoComplete="off"
+              value={action}
+              maxLength={500}
+              onChange={(event) => setAction(event.target.value)}
+              placeholder="例：以后每篇开头前 150 字先交代读者真实痛点与可量化收益"
+            />
+          </label>
+          <label className="field">
+            <span>来源</span>
+            <input
+              name="memorySource"
+              autoComplete="off"
+              value={source}
+              maxLength={100}
+              onChange={(event) => setSource(event.target.value)}
+              placeholder="用户自述 / 发布复盘"
+            />
+          </label>
+          <button className="button primary" disabled={busy || !insight.trim()} onClick={() => void add()}>
+            <Plus size={16} />记入记忆
+          </button>
+        </div>
+      </div>
+      <div className="dimension-list">
+        {account.memories.length ? account.memories.map((memory) => (
+          <div key={memory.id} className="dimension-item">
+            <span className="badge neutral">{memory.source || '复盘'}</span>
+            <span className="dimension-item-main">
+              <strong>{memory.insight}</strong>
+              {memory.action && <small>建议动作：{memory.action}</small>}
+              <span className="dimension-item-date">{memory.memoryDate}</span>
+            </span>
+            <button className="icon-button danger" title="删除记忆" aria-label="删除记忆" onClick={() => void remove(memory.id)}>
+              <Trash2 size={16} />
+            </button>
+          </div>
+        )) : <p className="micro-copy">暂无复盘记忆。跑完第一篇文章后，把读完后的体会记下来，AI 会越写越贴近你的账号。</p>}
+      </div>
+      {ConfirmPortal}
+    </section>
+  )
+}
+
+/** 标杆样文面板：管理注入创作阶段的账号代表作片段 */
 function AccountStyleSamplesPanel({ account, onChanged, showToast }: {
   account: AccountProfile
   onChanged(): void

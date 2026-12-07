@@ -1,4 +1,5 @@
 import type { SkillRoundTrace } from '../../shared/contracts.js'
+import { isCancelledError } from '../gateway/types.js'
 
 /**
  * 轻量可控多轮 Skill 执行引擎（借鉴 Pi 极简理念，零重型框架依赖）。
@@ -72,6 +73,7 @@ export async function runControlledSkillLoop<T>(options: RunSkillLoopOptions<T>)
     try {
       next = await options.refine(current, evaluation, round)
     } catch (error) {
+      if (options.signal?.aborted || isCancelledError(error)) throw error
       trace.push({
         round,
         phase: '自动修正',

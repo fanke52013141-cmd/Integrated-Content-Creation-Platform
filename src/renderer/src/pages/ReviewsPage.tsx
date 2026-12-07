@@ -187,17 +187,23 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
     }
     const stale = isReviewBaselineStale(task, selectedArticle)
     if (!(await confirm({
-      title: stale ? '评审基线已过期' : '生成评审备选稿？',
+      title: stale ? '评审基线已过期' : '应用评审意见并生成新版本？',
       message: stale
-        ? `这次评审针对的是第 ${task.articleVersionNumber} 版，当前正文已改到第 ${selectedArticle?.versionCount ?? '?'} 版。旧意见的位置可能已不适用，确认后将按当前正文生成新候选，原有版本仍保留在历史里。`
-        : '将按采纳的问题生成独立备选稿。请到文章页比较并采纳，原文章暂不改变。',
+        ? `这次评审针对的是第 ${task.articleVersionNumber} 版，当前正文已改到第 ${selectedArticle?.versionCount ?? '?'} 版。旧意见的位置可能已不适用，确认后将按当前正文生成新版本，原有版本仍保留在版本历史中。`
+        : '将按采纳的问题直接生成原文章的新版本；原版本保留在版本历史中，不满意可随时对比或回退。',
       danger: stale,
-      confirmLabel: stale ? '仍要应用' : '生成改稿'
+      confirmLabel: stale ? '仍要应用' : '应用改稿'
     }))) return
     try {
       const article = await stream.run(() => window.moliu.reviews.apply(task.id, target.providerId, target.modelId, stale))
       await Promise.all([refreshTasks(), refreshRunning()])
-      showToast({ type: 'success', message: '改稿备选稿已生成，请到文章页比较并采纳' })
+      const updatedInPlace = Boolean(article && selectedArticle && article.id === selectedArticle.id)
+      showToast({
+        type: updatedInPlace ? 'success' : 'warning',
+        message: updatedInPlace
+          ? '评审改稿已保存为新版本，可在文章页核对或去版本历史回退'
+          : '改稿期间原文章有变化，已安全另存为备选稿，请在文章页对比并采纳'
+      })
       if (article) onNavigate('articles', { articleId: article.id })
     } catch (error) {
       showToast(isCancelError(error) ? { type: 'info', message: '已取消改稿' } : { type: 'error', message: errorMessage(error) })
@@ -330,7 +336,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
           <p className="inline-alert">评审失败角色：{lastFailed.map((item) => `${item.roleName || '未知角色'}（${item.message.slice(0, 60)}）`).join('；')}<button className="text-button" disabled={retrying} onClick={() => void retryFailed(lastFailed)}>{retrying ? '重跑中…' : `只重跑失败的 ${lastFailed.length} 个角色`}</button></p>
         )}
 
-        {selectedArticle?.status === 'locked' && articleTasks.some((task) => task.status === 'completed') && (
+        {selectedArticle && articleTasks.some((task) => task.status === 'completed' || task.status === 'applied') && (
           <NextStepBar text="评审完成，可继续配图" actionLabel="去配图" onAction={() => onNavigate('visuals', { articleId: selectedArticle.id })} />
         )}
 
@@ -374,8 +380,8 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
                   </button>
                 )}
                 {task.status !== 'applied' && (
-                  <button className="button secondary compact" onClick={() => void apply(task)} disabled={stream.active || !task.opinions.length || task.status === 'failed' || task.status === 'running'} title={task.status === 'failed' ? '评审失败，请先重跑失败角色' : task.status === 'running' ? '评审进行中，请等待完成' : undefined}>
-                    <Check size={16} />生成备选稿
+                  <button className="button secondary compact" onClick={() => void apply(task)} disabled={stream.active || needsSavedVersion || !task.opinions.length || task.status === 'failed' || task.status === 'running'} title={needsSavedVersion ? '请先保存文章修改后再应用改稿' : task.status === 'failed' ? '评审失败，请先重跑失败角色' : task.status === 'running' ? '评审进行中，请等待完成' : undefined}>
+                    <Check size={16} />应用改稿
                   </button>
                 )}
               </header>

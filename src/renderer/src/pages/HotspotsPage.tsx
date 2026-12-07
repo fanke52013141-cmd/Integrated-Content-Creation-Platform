@@ -43,7 +43,7 @@ import { ImportDialog } from '../components/ImportDialog'
 import type { ToastState } from '../components/Toast'
 import { useConfirm } from '../components/useConfirm'
 import { useGenerationStream, isCancelError } from '../hooks/useGenerationStream'
-import { useModelTarget } from '../lib/models'
+import { availableModels as listTextModels, useModelTarget } from '../lib/models'
 import { ModalBase } from '../components/ModalBase'
 import { Select } from '../components/Select'
 
@@ -93,14 +93,7 @@ export function HotspotsPage({
     () => accounts.filter((account) => account.status === 'locked'),
     [accounts]
   )
-  const availableModels = useMemo(
-    () => providers
-      .filter((provider) => provider.enabled && provider.hasApiKey)
-      .flatMap((provider) => provider.models
-        .filter((model) => model.enabled)
-        .map((model) => ({ provider, model }))),
-    [providers]
-  )
+  const availableModels = useMemo(() => listTextModels(providers), [providers])
   const initialAccount = lockedAccounts.find((account) => account.id === currentAccountId)
     ?? lockedAccounts[0]
   const stream = useGenerationStream('hotspots')
@@ -167,13 +160,22 @@ export function HotspotsPage({
   }, [filterResult, fitFilter, ignoredAssessmentKeys])
 
   function openTopicsFromFavorites(): void {
-    localStorage.setItem('moliu:topic-favorite-ids', JSON.stringify(activeFavorites.map((item) => item.id)))
-    // 把收藏标题拼成种子关键词，选题页自动预填，省去手抄
-    const seed = activeFavorites
+    const picked = activeFavorites.slice(0, 30)
+    localStorage.setItem('moliu:topic-favorite-ids', JSON.stringify(picked.map((item) => item.id)))
+    // 热点标题按行写入种子关键词（对齐选题页的换行拆池），若当前有 AI 筛选角度则一并带入
+    const angleByKey = new Map(
+      (filterResult?.assessments ?? [])
+        .filter((item) => item.angle && item.angle !== '无' && item.angle !== '待人工补充')
+        .map((item) => [hotItemKey(item.hotItem), item.angle.trim()])
+    )
+    const seed = picked
       .slice(0, 3)
-      .map((item) => item.hotItem.title)
-      .join('；')
-      .slice(0, 200)
+      .map((item) => {
+        const angle = angleByKey.get(hotItemKey(item.hotItem))
+        return angle ? `${item.hotItem.title}（切入角度：${angle}）` : item.hotItem.title
+      })
+      .join('\n')
+      .slice(0, 600)
     if (seed) localStorage.setItem('moliu:topic-seed-keyword', seed)
     onNavigate('topics')
   }
@@ -631,6 +633,9 @@ export function HotspotsPage({
                   </button>
                   <button className="button primary" onClick={() => void adoptAllHigh()}>
                     <Check size={16} />采纳全部高契合
+                  </button>
+                  <button className="button secondary" disabled={!activeFavorites.length} onClick={openTopicsFromFavorites}>
+                    去生成选题
                   </button>
                 </div>
               </div>

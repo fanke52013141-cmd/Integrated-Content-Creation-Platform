@@ -25,9 +25,11 @@ import {
   HOME_STAGE,
   RESOURCE_ROUTES,
   ROUTE_LABELS,
+  WORKBAR_STAGES,
   buildSidebarGroups,
   type RouteId
 } from '../../../shared/creation-flow'
+import type { ActiveWork } from '../active-work'
 
 /**
  * 侧边栏图标表：仅提供视觉，不参与顺序 —— 顺序统一由 shared/creation-flow 决定。
@@ -66,6 +68,8 @@ interface LayoutProps {
   providers: ProviderSummary[]
   accounts: AccountProfileSummary[]
   currentAccount?: AccountProfileSummary
+  /** 当前作品上下文：在成稿后 5 阶段展示顶部轻量进度条 */
+  activeWork?: ActiveWork | null
   /** 全局生成任务提示文案（如「正在生成选题…」），为空时不显示 */
   generationLabel?: string
   children: React.ReactNode
@@ -79,6 +83,7 @@ export function Layout({
   providers,
   accounts,
   currentAccount,
+  activeWork,
   generationLabel,
   children,
   onNavigate,
@@ -303,6 +308,50 @@ export function Layout({
 
       <section className="app-main">
         <div className="global-toast-slot" role="region" aria-label="通知" tabIndex={0} />
+        {(() => {
+          const stageIndex = WORKBAR_STAGES.findIndex((stage) => stage.id === route)
+          if (stageIndex < 0 || !activeWork?.articleId) return null
+          const nextStage = WORKBAR_STAGES[stageIndex + 1]
+          return (
+            <nav className="work-stage-bar" aria-label="当前作品阶段">
+              <span className="work-stage-title" title={activeWork.title}>
+                <strong>{activeWork.title}</strong>
+                <small>V{activeWork.versionCount}</small>
+                {activeWork.dirty && <span className="unsaved-dot">未保存</span>}
+              </span>
+              <ol className="work-stage-steps">
+                {WORKBAR_STAGES.map((stage, index) => {
+                  const isCurrent = stage.id === route
+                  const isPassed = index < stageIndex
+                  return (
+                    <li key={stage.id}>
+                      <button
+                        type="button"
+                        className={`work-stage-step ${isCurrent ? 'active' : isPassed ? 'passed' : ''}`}
+                        aria-current={isCurrent ? 'step' : undefined}
+                        onClick={() => {
+                          if (!isCurrent) onNavigate(stage.id, { articleId: activeWork.articleId })
+                        }}
+                      >
+                        <span className="work-stage-num">{index + 1}</span>
+                        <span>{stage.workBarLabel ?? stage.label}</span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ol>
+              {nextStage && (
+                <button
+                  type="button"
+                  className="button ghost compact work-stage-next"
+                  onClick={() => onNavigate(nextStage.id, { articleId: activeWork.articleId })}
+                >
+                  下一步：{nextStage.workBarLabel ?? nextStage.label} →
+                </button>
+              )}
+            </nav>
+          )
+        })()}
         <main key={route} id="main" className="content" ref={contentRef} tabIndex={-1}>{children}</main>
       </section>
     </div>

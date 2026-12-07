@@ -1,7 +1,7 @@
 import { NumberInput } from '../components/NumberInput'
 import { LocalImageImport } from '../components/LocalImageImport'
-import { useEffect, useState, type ReactNode } from 'react'
-import { CheckCircle2, ClipboardList, CloudUpload, ExternalLink, FileUp, Images, KeyRound, Lightbulb, LoaderCircle, RotateCcw, Save, ScanSearch, Send, Sparkles, TestTube2, UploadCloud } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { CheckCircle2, ClipboardList, CloudUpload, ExternalLink, FileUp, KeyRound, Lightbulb, LoaderCircle, RotateCcw, Save, ScanSearch, Send, Sparkles, TestTube2, UploadCloud } from 'lucide-react'
 import type { AccountProfileSummary, ArticleSummary, ArticleLayout, DeliveryCheck, ProviderSummary, Publication, VisualAsset, WechatPublishChannel } from '../../../shared/contracts'
 import type { RouteId } from '../components/Layout'
 import type { ToastState } from '../components/Toast'
@@ -17,7 +17,8 @@ import { errorMessage, formatDate, isSafeUrl, markdownTitle, sanitizeHtml } from
 import { useReportWork } from '../active-work'
 import { usePublishForm } from '../hooks/usePublishForm'
 import { useWorkDraft } from '../hooks/useWorkDraft'
-import { availableModels } from '../lib/models'
+import { availableModels, decodeModelTarget, useModelTarget } from '../lib/models'
+import { filterActiveVisualAssets } from '../../../shared/visual-studio'
 
 const statusNames: Record<Publication['status'], { label: string; badge: string }> = {
   draft: { label: '草稿箱', badge: 'primary' }, published: { label: '已发布', badge: 'success' },
@@ -50,16 +51,22 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
   const [providers, setProviders] = useState<ProviderSummary[]>([])
   const [generatingDigest, setGeneratingDigest] = useState(false)
   useEffect(() => { void window.moliu.providers.list().then(setProviders).catch(() => undefined) }, [])
+  const textModels = useMemo(() => availableModels(providers), [providers])
+  const [digestModelTarget] = useModelTarget(textModels, 'moliu:revision-model', textModels.length ? 'article.titles-digest' : undefined)
   const generateDigest = async (): Promise<void> => {
     if (!article || generatingDigest) return
-    const firstModel = availableModels(providers)[0]
-    if (!firstModel) { showToast({ type: 'warning', message: '请先在「模型配置」中配置可用文本模型' }); return }
+    const decoded = decodeModelTarget(digestModelTarget)
+    const chosen = decoded
+      ? textModels.find(({ provider, model }) => provider.id === decoded.providerId && model.modelId === decoded.modelId)
+      : undefined
+    const target = chosen ?? textModels[0]
+    if (!target) { showToast({ type: 'warning', message: '请先在「模型配置」中配置可用文本模型' }); return }
     setGeneratingDigest(true)
     try {
       const result = await window.moliu.articles.generateTitles({
         articleId: article.id,
-        providerId: firstModel.provider.id,
-        model: firstModel.model.modelId
+        providerId: target.provider.id,
+        model: target.model.modelId
       })
       if (result.digest) {
         update({ digest: result.digest })
@@ -90,8 +97,6 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
   const selectedLayout = wechatLayouts.find(item => item.id === layoutId)
   const { article, error: selectionError } = useSelectedArticle(selectedLayout?.articleId ?? focusArticleId ?? '', articles)
   const coverAssets = (assets.articleId === article?.id ? assets.items : []).filter(asset => asset.kind === 'cover')
-  /** 小绿书图片池：文章的全部配图（推送时取前 20 张，首张为封面） */
-  const newsPicImages = assets.articleId === article?.id ? assets.items : []
   const authorDefault = articles.find(item => item.id === article?.id)?.accountId === currentAccount?.id ? currentAccount?.name ?? '' : ''
   const { form, loaded, error: formError, update } = usePublishForm(article, channel?.appId ?? '', layoutId, authorDefault, formReloadKey)
   const draft = useWorkDraft(article?.id ?? '', article?.rawMarkdown ?? '', article?.currentVersionId ?? '')
@@ -124,9 +129,13 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     let alive = true
     if (!article) { setAssets({ articleId: '', items: [] }); return }
     const id = article.id
-    void window.moliu.visuals.list(id).then(packs => Promise.all(packs.map(pack => window.moliu.visuals.listAssets(pack.id)))).then(groups => {
-      // 保留全部图片（封面选择只用 cover；小绿书推送用全部）
-      if (alive) setAssets({ articleId: id, items: groups.flat() })
+    void Promise.all([
+      window.moliu.visuals.list(id),
+      window.moliu.visuals.studio.plans(id).catch(() => [])
+    ]).then(async ([packs, studioPlans]) => {
+      const groups = await Promise.all(packs.map(pack => window.moliu.visuals.listAssets(pack.id)))
+      // 过滤配图工作台中未采用的废候选图；保留已采用的图与手动导入图
+      if (alive) setAssets({ articleId: id, items: filterActiveVisualAssets(groups.flat(), studioPlans) })
     }).catch(reason => { if (alive) showToast({ type: 'error', message: `封面读取失败：${errorMessage(reason)}` }) })
     return () => { alive = false }
   }, [article?.id, publications.length])
@@ -176,17 +185,6 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     await refresh()
     showToast({ type: result.status === 'published' ? 'success' : 'warning', message: result.status === 'published' ? `核对完成：已发表${result.publishedUrl ? ` ${result.publishedUrl}` : ''}` : result.errorMessage ?? '发表仍在公众号侧处理，稍后可再核对' })
   })
-  /** 小绿书：文章配图直接推送为图片消息草稿（无正文，≤20 张，首张为封面） */
-  const pushNewsPic = async (): Promise<void> => {
-    if (!article || !channelReady) return
-    const imageAssetIds = newsPicImages.map(asset => asset.id).slice(0, 20)
-    if (!imageAssetIds.length) { showToast({ type: 'error', message: '请先在配图工作台为文章准备图片' }); return }
-    const title = publishTitle.slice(0, 32)
-    await perform(async () => {
-      const result = await window.moliu.publishing.pushNewsPicDraft({ title, imageAssetIds, digest: form.digest?.trim() || undefined })
-      showToast({ type: 'success', message: `小绿书草稿已创建（${result.count} 张图，首张为封面），请到公众号后台核对` })
-    })
-  }
   const markPublished = async (publication: Publication): Promise<void> => {
     const url = urls[publication.id]?.trim(); if (!url) return
     await perform(async () => { await window.moliu.publishing.update({ id: publication.id, status: 'published', publishedUrl: url }); await refresh(); showToast({ type: 'success', message: '发布链接已记录' }) })
@@ -262,7 +260,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
         <label className="field"><span>原文链接（可选）</span><input type="url" name="sourceUrl" disabled={!loaded || busy} value={form.contentSourceUrl} onChange={event => update({ contentSourceUrl: event.target.value })} /></label>
         </div>
       <section className="delivery-extra"><h4>摘要与封面设置</h4>
-        <label className="field"><span>摘要 {article && <button type="button" className="text-button" disabled={busy || generatingDigest || !loaded || Boolean(form.digest.trim())} title={form.digest.trim() ? '已填写摘要，清空后可生成' : '只生成缺失摘要'} onClick={() => void generateDigest()}><Sparkles size={13} />{generatingDigest ? '生成中…' : 'AI 生成'}</button>}</span><input name="digest" disabled={!loaded || busy} value={form.digest} onChange={event => update({ digest: event.target.value })} maxLength={120} /></label>
+        <label className="field"><span>摘要 {article && <button type="button" className="text-button" disabled={busy || generatingDigest || !loaded} title="使用 AI 根据文章正文生成公众号摘要" onClick={() => void generateDigest()}><Sparkles size={13} />{generatingDigest ? '生成中…' : 'AI 生成'}</button>}</span><input name="digest" disabled={!loaded || busy} value={form.digest} onChange={event => update({ digest: event.target.value })} maxLength={120} /></label>
         {article && <LocalImageImport articleId={article.id} kind="cover" onImported={asset => { setAssets(current => ({ articleId: article.id, items: [...current.items, asset] })); update({ coverAssetId: asset.id, thumbMediaId: '' }) }} />}
         <label className="field"><span>封面素材标识</span><input name="thumbMediaId" disabled={!loaded || busy} value={form.thumbMediaId} onChange={event => update({ thumbMediaId: event.target.value, coverAssetId: '' })} /></label>
       </section>
@@ -284,7 +282,6 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
           {selectedCover && <a className="button ghost compact" href={selectedCover.url} download={selectedCover.fileName}>下载封面</a>}
           {article && !selectedCover && <button className="button ghost compact" onClick={() => onNavigate('visuals', { articleId: article.id })}>为这篇文章准备封面</button>}
           <button className="button ghost compact" disabled={busy || !selectedCover || !channelReady} onClick={() => void uploadCover()}><UploadCloud size={16} />上传封面</button>
-          <button className="button ghost compact" disabled={busy || !loaded || !channelReady || !newsPicImages.length} onClick={() => void pushNewsPic()} title="把文章配图推送为小绿书图片消息草稿（≤20 张，首张为封面，无需排版稿）"><Images size={16} />推送小绿书</button>
         </div>
         <button className="button primary large" disabled={busy || !loaded || !channelReady || !check?.ready || checking || draft.dirty || draft.status !== 'saved' || Boolean(formError)} onClick={() => void push()}>{busy ? <LoaderCircle size={16} className="spin" /> : <CloudUpload size={16} />}{busy ? '正在推送…' : '推送草稿箱'}</button>
       </footer>

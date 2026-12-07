@@ -270,6 +270,7 @@ const api: MoliuApi = {
       bindStyle: (accountId, styleId) => ipcRenderer.invoke('visual-studio:bind-style', { accountId, styleId }),
       plans: id => ipcRenderer.invoke('visual-studio:plans', id),
       plan: input => ipcRenderer.invoke('visual-studio:plan', input),
+      manualPlan: id => ipcRenderer.invoke('visual-studio:manual-plan', id),
       savePlan: (input,draftRevision) => ipcRenderer.invoke('visual-studio:save-plan', draftRevision === undefined ? input : {plan:input,draftRevision}),
       getDraft: id => ipcRenderer.invoke('visual-studio:draft:get', id),
       saveDraft: input => ipcRenderer.invoke('visual-studio:draft:save', input),
@@ -322,6 +323,7 @@ const api: MoliuApi = {
   publishCards: {
     list: () => ipcRenderer.invoke('publish-cards:list'),
     save: group => ipcRenderer.invoke('publish-cards:save', group),
+    remove: id => ipcRenderer.invoke('publish-cards:remove', id),
     previewImport: content => ipcRenderer.invoke('publish-cards:preview-import', content),
     importPackage: () => ipcRenderer.invoke('publish-cards:import-package'),
     exportEditable: group => ipcRenderer.invoke('publish-cards:export-editable', group),

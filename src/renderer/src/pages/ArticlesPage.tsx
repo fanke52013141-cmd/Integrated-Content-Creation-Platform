@@ -30,6 +30,7 @@ import { useDraftSelection, useDraftState } from '../hooks/useDraftState'
 import { useWorkDraft } from '../hooks/useWorkDraft'
 import { useReportWork } from '../active-work'
 import { resolveAccountSelection } from '../../../shared/creation-state'
+import { filterActiveVisualAssets } from '../../../shared/visual-studio'
 import { countArticleWords, estimateReadMinutes, runArticleChecks, type ArticleCheckReport } from '../../../shared/article-checker'
 import { diffLines } from '../../../shared/text-diff'
 import { availableModels, decodeModelTarget, encodeModelTarget, useModelTarget } from '../lib/models'
@@ -126,9 +127,13 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     if (!articleId) return
     let alive = true
     void (async () => {
-      const packs = await window.moliu.visuals.list(articleId)
+      const [packs, studioPlans] = await Promise.all([
+        window.moliu.visuals.list(articleId),
+        window.moliu.visuals.studio.plans(articleId).catch(() => [])
+      ])
       const groups = await Promise.all(packs.map((pack) => window.moliu.visuals.listAssets(pack.id)))
-      if (alive) setImageAssets(groups.flat().filter((asset) => asset.kind !== 'cover'))
+      const active = filterActiveVisualAssets(groups.flat(), studioPlans)
+      if (alive) setImageAssets(active.filter((asset) => asset.kind !== 'cover'))
     })().catch(() => undefined)
     return () => { alive = false }
   }, [selected?.id])
@@ -154,6 +159,12 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
   useEffect(() => { listResultsRef.current?.scrollTo({ top: 0 }) }, [loadedListKey])
   useEffect(() => { if (focusArticleId) setSelectedId(focusArticleId) }, [focusArticleId])
   useEffect(() => {
+    if (focusFrameworkId && frameworks.some((f) => f.id === focusFrameworkId)) {
+      setFrameworkId(focusFrameworkId)
+      setComposerOpen(true)
+    }
+  }, [focusFrameworkId, frameworks])
+  useEffect(() => {
     // 未初始化才补默认账号；用户主动选「不使用账号定位」必须保持为空
     const next = resolveAccountSelection({ current: accountId, accounts, currentAccountId, initialized: accountInitialized.current })
     accountInitialized.current = next.initialized
@@ -161,10 +172,13 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
   }, [accountId, accounts, currentAccountId])
   useEffect(() => {
     if (!selectedFramework) { setFrameworkAccountHint(''); return }
-    // 框架带素材时直接沿用（用户改过会覆盖用户选择，因此仅在切换框架时执行一次）
+    // 框架带素材时直接沿用；切到无素材框架时清掉上次自动沿用的素材，避免污染新文章
     if (selectedFramework.materialIds.length) {
       setMaterialIds(new Set(selectedFramework.materialIds))
       setInheritedMaterials(true)
+    } else if (inheritedMaterials) {
+      setMaterialIds(new Set())
+      setInheritedMaterials(false)
     }
     // 框架账号与当前写作账号不同属实质变更，交给用户显式确认而非静默覆盖
     setFrameworkAccountHint(selectedFramework.accountId && selectedFramework.accountId !== accountId ? selectedFramework.accountId : '')
@@ -348,21 +362,21 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
         <button className="button primary" onClick={() => setComposerOpen(true)}><PenLine size={16} />新建草稿</button>
         <button className="button secondary" onClick={() => onNavigate('frameworks')}><WandSparkles size={16} />内容框架</button>
         {selected && <button className="button secondary compact focus-toggle" onClick={() => setFocused(value => !value)}>{focused ? '退出专注写作' : '专注写作'}</button>}
-        {selected && <button className="button secondary" onClick={() => onNavigate('publishing', { articleId: selected.id })}>准备发布</button>}
-        {selected?.status === 'locked' && <>
+        {selected && <>
           <button className="button secondary" onClick={() => onNavigate('reviews', { articleId: selected.id })}><Check size={16} />去评审</button>
           <button className="button secondary" onClick={() => onNavigate('visuals', { articleId: selected.id })}><Image size={16} />去配图</button>
           <button className="button secondary" onClick={() => onNavigate('layouts', { articleId: selected.id })}>去排版</button>
+          <button className="button secondary" onClick={() => onNavigate('publishing', { articleId: selected.id })}>准备发布</button>
         </>}
       </>}
     />
     <ModalBase open={composerOpen} onClose={() => { if (!stream.active) { setComposerOpen(false); setComposeError(undefined) } }} titleId="article-composer-title" className="article-composer-dialog" closeOnOverlay={!stream.active}>
       <header className="article-composer-heading"><div><h2 id="article-composer-title">新建草稿</h2></div><button className="icon-button" aria-label="关闭新建草稿" disabled={stream.active} onClick={() => { setComposerOpen(false); setComposeError(undefined) }}><X size={20} /></button></header>
       <div className="article-composer-body">
-      <div className="article-compose-grid"><label className="field"><span>内容框架</span><Select value={frameworkId} onChange={(value) => { setComposeError(undefined); setFrameworkId(value) }} placeholder="不关联框架" ariaLabel="内容框架" options={[{ value: '', label: '不关联框架' }, ...frameworks.map((framework) => ({ value: framework.id, label: framework.manualTopic || `框架 · ${framework.sections.length} 个章节`, hint: `V${framework.versionCount}` }))]} /></label><label className="field"><span>账号定位</span><Select value={accountId} onChange={setAccountId} placeholder="不使用账号定位" ariaLabel="账号定位" options={[{ value: '', label: '不使用账号定位' }, ...accounts.map((account) => ({ value: account.id, label: account.name, hint: account.status === 'draft' ? '草稿' : undefined }))]} /></label><label className="field"><span>模型</span><Select value={modelTarget} onChange={(value) => { setComposeError(undefined); setModelTarget(value) }} placeholder="选择模型" ariaLabel="模型" options={[{ value: '', label: '选择模型' }, ...models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))]} /></label></div>
+      <div className="article-compose-grid"><label className="field"><span>内容框架</span><Select value={frameworkId} onChange={(value) => { setComposeError(undefined); setFrameworkId(value) }} placeholder="不关联框架" ariaLabel="内容框架" options={[{ value: '', label: '不关联框架' }, ...frameworks.map((framework) => ({ value: framework.id, label: framework.manualTopic || framework.sections[0]?.content?.replace(/\s+/g, ' ').trim().slice(0, 40) || `框架 · ${framework.sections.length} 个章节`, hint: `V${framework.versionCount}` }))]} /></label><label className="field"><span>账号定位</span><Select value={accountId} onChange={setAccountId} placeholder="不使用账号定位" ariaLabel="账号定位" options={[{ value: '', label: '不使用账号定位' }, ...accounts.map((account) => ({ value: account.id, label: account.name, hint: account.status === 'draft' ? '草稿' : undefined }))]} /></label><label className="field"><span>模型</span><Select value={modelTarget} onChange={(value) => { setComposeError(undefined); setModelTarget(value) }} placeholder="选择模型" ariaLabel="模型" options={[{ value: '', label: '选择模型' }, ...models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))]} /></label></div>
       <label className="field article-outline-field"><span>手动框架</span><textarea ref={outlineInputRef} name="manualOutline" aria-invalid={composeError?.field === 'outline' || undefined} autoComplete="off" rows={3} value={manualOutline} maxLength={30000} onChange={(event) => { setComposeError(undefined); setManualOutline(event.target.value) }} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); void generate() } }} placeholder="输入文章结构（Ctrl+Enter 直接生成）" /></label>
       {composeError && <p className="inline-alert" role="alert">{composeError.message}</p>}
-      <section className="editorial-input-summary"><div className="inline-section-heading">核对本次写作基线：{accounts.find(account => account.id === accountId)?.name ?? '通用创作'} · {materialIds.size} 条资料</div><p>主题与框架：{selectedFramework?.manualTopic || '使用所选框架章节或手动框架'}</p>{selectedFramework?.sections.map(section => <p key={section.name}><strong>{section.name}</strong>：{section.content}</p>)}<p>资料：{materials.filter(material => materialIds.has(material.id)).map(material => material.title).join('、') || '尚未提供资料，事实与数字需要人工核对'}</p>{(() => { const stale = [...materialIds].filter(id => !materials.some(material => material.id === id)).length; return stale > 0 ? <p>已失效素材 {stale} 条（素材库中已被删除，不参与本次 AI 上下文）。</p> : null })()}</section>
+      <section className="editorial-input-summary"><div className="inline-section-heading">核对本次写作基线：{accounts.find(account => account.id === accountId)?.name ?? '通用创作'} · {materialIds.size} 条资料</div><p>主题与框架：{selectedFramework?.manualTopic || selectedFramework?.sections[0]?.content?.replace(/\s+/g, ' ').trim().slice(0, 60) || '使用所选框架章节或手动框架'}</p>{selectedFramework?.sections.map(section => <p key={section.name}><strong>{section.name}</strong>：{section.content}</p>)}<p>资料：{materials.filter(material => materialIds.has(material.id)).map(material => material.title).join('、') || '尚未提供资料，事实与数字需要人工核对'}</p>{(() => { const stale = [...materialIds].filter(id => !materials.some(material => material.id === id)).length; return stale > 0 ? <p>已失效素材 {stale} 条（素材库中已被删除，不参与本次 AI 上下文）。</p> : null })()}</section>
       {inheritedMaterials && <p className="inline-alert article-inherited-materials">已沿用所选框架的 {materialIds.size} 条素材，可在下方调整。</p>}
       {frameworkAccountHint && <p className="inline-alert">所选框架使用账号「{accounts.find((account) => account.id === frameworkAccountHint)?.name ?? '已删除'}」定位，当前写作账号不同。<button className="text-button" onClick={() => { setAccountId(frameworkAccountHint); setFrameworkAccountHint('') }}>改用框架账号</button><button className="text-button" onClick={() => setFrameworkAccountHint('')}>保持当前</button></p>}
       <MaterialPicker materials={usableMaterials} selected={materialIds} onToggle={(id, checked) => { setInheritedMaterials(false); setMaterialIds((current) => { const next = new Set(current); checked ? next.add(id) : next.delete(id); return next }) }} onNavigate={onNavigate} maxHeight={158} />
@@ -394,7 +408,7 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     {draftError && <p className="inline-alert" role="alert">{draftError}。请先保留正文副本，再重新加载。</p>}
     <section className="article-workbench page-workspace">
       {compactLibrary ? <ModalBase open={libraryOpen} onClose={() => setLibraryOpen(false)} titleId="article-library-title" className="article-library-dialog"><div className="article-list">{articleLibrary}</div></ModalBase> : <aside className="article-list" aria-label="文章列表">{articleLibrary}</aside>}
-      {selected && selected.id === selectedId ? <ArticleEditor revisionModelControl={<label className="field"><span>改稿模型</span><Select ariaLabel="改稿模型" value={revisionTarget} onChange={setRevisionTarget} options={models.map(({provider,model}) => ({value: encodeModelTarget(provider.id, model.modelId),label:model.displayName,hint:provider.displayName}))} /></label>} revisionTarget={revisionTarget} hasModels={models.length > 0} showToast={showToast} article={selected} draft={draft} dirty={dirty} editorMode={editorMode} imageAssets={imageAssets} onAssetImported={asset => setImageAssets(current => [...current, asset])} instruction={instruction} alignFramework={alignFramework} count={count} revisionMode={revisionMode} onRevisionModeChange={setRevisionMode} onDraftChange={setDraft} loadingDraft={draftStatus === 'loading'} draftStatus={draftStatus} onDiscard={() => { void confirm({ title: '放弃修改', message: '确认放弃当前未保存修改？', danger: true, confirmLabel: '放弃修改' }).then(ok => { if (ok) void discard() }) }} onModeChange={setEditorMode} onInstructionChange={setInstruction} onAlignChange={setAlignFramework} onCountChange={setCount} onSave={() => void saveManual()} onRevise={() => void revise()} onLock={() => void toggleLock()} onRemove={() => void remove()} onRestore={(versionId) => void restore(versionId)} onRenameVersion={(versionId, label) => void renameVersion(versionId, label)} revising={revising} onExport={(format) => void exportAs(format)} /> : articles.length > 0 && <div className="article-empty"><LibraryBig size={40} /><h3>没有匹配的文章</h3></div>}
+      {selected && selected.id === selectedId ? <ArticleEditor revisionModelControl={<label className="field"><span>改稿模型</span><Select ariaLabel="改稿模型" value={revisionTarget} onChange={setRevisionTarget} options={models.map(({provider,model}) => ({value: encodeModelTarget(provider.id, model.modelId),label:model.displayName,hint:provider.displayName}))} /></label>} revisionTarget={revisionTarget} hasModels={models.length > 0} showToast={showToast} article={selected} draft={draft} dirty={dirty} draftConflict={draftConflict} editorMode={editorMode} imageAssets={imageAssets} onAssetImported={asset => setImageAssets(current => [...current, asset])} instruction={instruction} alignFramework={alignFramework} count={count} revisionMode={revisionMode} onRevisionModeChange={setRevisionMode} onDraftChange={setDraft} loadingDraft={draftStatus === 'loading'} draftStatus={draftStatus} onDiscard={() => { void confirm({ title: '放弃修改', message: '确认放弃当前未保存修改？', danger: true, confirmLabel: '放弃修改' }).then(ok => { if (ok) void discard() }) }} onModeChange={setEditorMode} onInstructionChange={setInstruction} onAlignChange={setAlignFramework} onCountChange={setCount} onSave={() => void saveManual()} onRevise={() => void revise()} onLock={() => void toggleLock()} onRemove={() => void remove()} onRestore={(versionId) => void restore(versionId)} onRenameVersion={(versionId, label) => void renameVersion(versionId, label)} onAdopted={async (id) => { await refresh(); setSelectedId(id) }} revising={revising} onExport={(format) => void exportAs(format)} /> : articles.length > 0 && <div className="article-empty"><LibraryBig size={40} /><h3>没有匹配的文章</h3></div>}
     </section>
     <ImportDraftDialog open={importOpen} busy={importing} onClose={() => setImportOpen(false)} onImport={(markdown, label) => void importArticle(markdown, label)} />
     <ImportDialog
@@ -413,7 +427,7 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
   </div>
 }
 
-function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showToast, article, draft, dirty, loadingDraft, draftStatus, editorMode, imageAssets, onAssetImported, instruction, alignFramework, count, revisionMode, onRevisionModeChange, onDraftChange, onDiscard, onModeChange, onInstructionChange, onAlignChange, onCountChange, onSave, onRevise, onLock, onRemove, onRestore, onRenameVersion, onExport, revising }: { revisionModelControl: ReactNode; revisionTarget: string; hasModels: boolean; showToast(toast: ToastState): void; article: Article; draft: string; dirty: boolean; loadingDraft: boolean; draftStatus: 'loading' | 'saving' | 'saved' | 'error'; editorMode: 'visual' | 'source' | 'split' | 'rich'; imageAssets: VisualAsset[]; onAssetImported(asset: VisualAsset): void; instruction: string; alignFramework: boolean; count: number; revisionMode: ReviseArticleInput['revisionMode']; onRevisionModeChange(value: ReviseArticleInput['revisionMode']): void; onDraftChange(value: string): void; onDiscard(): void; onModeChange(value: 'visual' | 'source' | 'split' | 'rich'): void; onInstructionChange(value: string): void; onAlignChange(value: boolean): void; onCountChange(value: number): void; onSave(): void; onRevise(): void; onLock(): void; onRemove(): void; onRestore(versionId: string): void; onRenameVersion(versionId: string, label: string): void; onExport(format: 'markdown' | 'html'): void; revising: boolean }): React.JSX.Element {
+function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showToast, article, draft, dirty, draftConflict, loadingDraft, draftStatus, editorMode, imageAssets, onAssetImported, instruction, alignFramework, count, revisionMode, onRevisionModeChange, onDraftChange, onDiscard, onModeChange, onInstructionChange, onAlignChange, onCountChange, onSave, onRevise, onLock, onRemove, onRestore, onRenameVersion, onAdopted, onExport, revising }: { revisionModelControl: ReactNode; revisionTarget: string; hasModels: boolean; showToast(toast: ToastState): void; article: Article; draft: string; dirty: boolean; draftConflict: boolean; loadingDraft: boolean; draftStatus: 'loading' | 'saving' | 'saved' | 'error'; editorMode: 'visual' | 'source' | 'split' | 'rich'; imageAssets: VisualAsset[]; onAssetImported(asset: VisualAsset): void; instruction: string; alignFramework: boolean; count: number; revisionMode: ReviseArticleInput['revisionMode']; onRevisionModeChange(value: ReviseArticleInput['revisionMode']): void; onDraftChange(value: string): void; onDiscard(): void; onModeChange(value: 'visual' | 'source' | 'split' | 'rich'): void; onInstructionChange(value: string): void; onAlignChange(value: boolean): void; onCountChange(value: number): void; onSave(): void; onRevise(): void; onLock(): void; onRemove(): void; onRestore(versionId: string): void; onRenameVersion(versionId: string, label: string): void; onAdopted(articleId: string): Promise<void>; onExport(format: 'markdown' | 'html'): void; revising: boolean }): React.JSX.Element {
   const editorRef = useRef<HTMLTextAreaElement>(null)
   const richEditorRef = useRef<BasicRichTextEditorHandle>(null)
   const selectionArticleId = useRef<string | null>(null)
@@ -433,12 +447,16 @@ function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showTo
   const [titleResult, setTitleResult] = useState<GenerateTitlesDigestResult | null>(null)
   const [digestDraft, setDigestDraft] = useState('')
   const [checkReport, setCheckReport] = useState<ArticleCheckReport | null>(null)
+  const [candidateCompare, setCandidateCompare] = useState<Article | null>(null)
+  const [adoptingCandidate, setAdoptingCandidate] = useState(false)
+  const parentArticleRef = useMemo(() => article.references.find((ref) => ref.sourceType === 'article' && ref.sourceId !== article.id), [article.references, article.id])
   useEffect(() => {
     setSelectionRange({ start: 0, end: 0 })
     setSelectionDialogOpen(false)
     setSelectionResult(null)
     setTitleResult(null)
     setCheckReport(null)
+    setCandidateCompare(null)
   }, [article.id])
   const wordCount = useMemo(() => countArticleWords(draft), [draft])
   const readMinutes = useMemo(() => estimateReadMinutes(wordCount), [wordCount])
@@ -536,11 +554,15 @@ function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showTo
     const clean = digestDraft.trim().slice(0, 120)
     if (!clean) return
     try {
-      const existing = await window.moliu.publishing.getForm(article.id)
+      const [existing, channel] = await Promise.all([
+        window.moliu.publishing.getForm(article.id),
+        window.moliu.publishing.getWechatChannel().catch(() => null)
+      ])
       await window.moliu.publishing.saveForm({
         articleId: article.id,
         layoutId: existing?.layoutId ?? '',
-        appId: existing?.appId ?? '',
+        appId: existing?.appId || channel?.appId || '',
+        publishTitle: existing?.publishTitle,
         coverAssetId: existing?.coverAssetId ?? '',
         thumbMediaId: existing?.thumbMediaId ?? '',
         author: existing?.author ?? '',
@@ -597,7 +619,7 @@ function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showTo
     onDraftChange(draft.slice(0, start) + before + draft.slice(start, end) + after + draft.slice(end))
     requestAnimationFrame(() => { element?.focus(); element?.setSelectionRange(start + before.length, end + before.length) })
   }
-  return (<div className="article-editor layout-desk two-col"><div className="article-canvas"><header className="article-editor-head"><div><span className="eyebrow">文章 · V{article.versionCount}</span><h2 title={`${articleTitle(article.rawMarkdown)} · 第 ${article.versionCount} 版 · ${article.materialIds.length} 条素材 · 约 ${wordCount} 字 · ${formatDate(article.updatedAt)}`}>{articleTitle(article.rawMarkdown)}</h2><p><SourceBadge source={article.importSource} />{!article.importSource && `${article.model || '手动创建'} · `}{article.materialIds.length} 条素材 · 约 {wordCount} 字{readMinutes > 0 ? ` · 约 ${readMinutes} 分钟阅读` : ''} · {formatDate(article.updatedAt)}</p></div><div><button className="button ghost compact" onClick={() => { setTitleDialogOpen(true) }} title="一键生成多风格候选标题与 120 字公众号摘要">标题工坊</button><button className="button ghost compact" onClick={() => setCheckReport(runArticleChecks(draft))} title="零成本本地检查套话、连接词与段落节奏">即时体检</button><button className="button ghost compact" onClick={onLock}>{article.status === 'locked' ? <LockOpen size={16} /> : <Lock size={16} />}{article.status === 'locked' ? '解锁' : '锁定'}</button><button className="icon-button danger" title="删除" aria-label="删除" onClick={onRemove}><Trash2 size={16} /></button></div></header><div className="article-editor-toolbar"><div><button className={editorMode === 'rich' ? 'active' : ''} disabled={!richTextSupported} title={richTextSupported ? '可视化编辑基础内容' : '当前内容包含表格、嵌套列表、代码块或原始 HTML，请使用源码编辑'} onClick={() => onModeChange('rich')}><PenLine size={16} />可视化编辑</button><button className={editorMode === 'visual' ? 'active' : ''} onClick={() => onModeChange('visual')}><BookOpenText size={16} />预览</button><button className={editorMode === 'source' ? 'active' : ''} onClick={() => onModeChange('source')}><FilePenLine size={16} />源码编辑</button><button className={editorMode === 'split' ? 'active' : ''} onClick={() => onModeChange('split')}>编辑与预览</button></div><div className="article-save-state">{dirty ? <><span className="badge warning" role="status">{draftStatus === 'error' ? '暂存失败' : draftStatus === 'saving' ? '正在本地暂存…' : DRAFT_STAGED_LABEL}</span><button className="text-button" onClick={onDiscard}>放弃本地修改</button></> : <span className="badge neutral" role="status">{loadingDraft ? '正在读取草稿…' : '已保存版本'}</span>}<button className="button primary compact" disabled={!dirty || loadingDraft} onClick={onSave}><Save size={16} />保存</button></div></div><div className="article-supplement-tools">{editorMode !== 'visual' && editorMode !== 'rich' && <div className="markdown-formatting" role="toolbar" aria-label="正文格式">{[['标题', '\n## '], ['加粗', '**', '**'], ['列表', '\n- '], ['引用', '\n> '], ['链接', '[', '](https://)']].map(([label, before, after]) => <button key={label} className="button ghost compact" disabled={loadingDraft} onClick={() => insertFormatting(before, after)}>{label}</button>)}<button className={`button ${selectedLength > 0 ? 'secondary' : 'ghost'} compact`} disabled={loadingDraft || !hasModels || selectedLength === 0} title={selectedLength > 0 ? '只改写当前选中的片段（Ctrl+K）' : '先在正文源码中选中一段文字，再点此局部 AI 改写'} onClick={openSelectionRevise}><Sparkles size={16} />{selectedLength > 0 ? `改写选区（${selectedLength} 字）` : '改写选区'}</button></div>}<div className="inline-action-group">{editorMode !== 'visual' && orderedImageOptions.length > 0 && <Select value="" onChange={(value) => { const asset = imageAssets.find((item) => item.id === value); if (asset) insertImage(asset) }} ariaLabel="插入配图" disabled={!orderedImageOptions.length} emptyText="还没有图片，先去智能配图导入或生成" placeholder={orderedImageOptions.length ? `插入配图（${orderedImageOptions.length} 张）` : '暂无配图'} options={orderedImageOptions} />}{editorMode !== 'visual' && <LocalImageImport articleId={article.id} kind="inline" onImported={asset => { onAssetImported(asset); insertImage(asset) }} />}<div className="article-export-actions"><button className="button ghost compact" title="导出为 Markdown 文件" onClick={() => onExport('markdown')}><Download size={16} />Markdown</button><button className="button ghost compact" title="导出为图片内嵌的单文件 HTML" onClick={() => onExport('html')}><Download size={16} />HTML</button></div></div></div>{checkReport && <section className="article-check-banner" role="status"><div className="article-check-head"><strong><Stethoscope size={16} /> {checkReport.overall}</strong><div className="article-check-metrics">{checkReport.metrics.map((metric) => <span key={metric.key} className="badge neutral">{metric.label} {metric.value}{metric.hint ? ` ${metric.hint}` : ''}</span>)}<button className="icon-button" aria-label="关闭体检结果" onClick={() => setCheckReport(null)}><X size={16} /></button></div></div>{checkReport.findings.length > 0 && <ul className="article-check-list">{checkReport.findings.map((finding, index) => <li key={`${finding.rule}:${index}`}><span className={`badge ${finding.severity === 'high' ? 'danger' : finding.severity === 'medium' ? 'warning' : 'neutral'}`}>{finding.severity === 'high' ? '高' : finding.severity === 'medium' ? '中' : '低'}</span><span><strong>{finding.position}</strong>：{finding.issue} <small>建议：{finding.suggestion}</small></span>{finding.anchor && <button className="text-button" onClick={() => locateAnchor(finding.anchor)}>定位</button>}</li>)}</ul>}</section>}{editorMode === 'rich' ? <BasicRichTextEditor ref={richEditorRef} markdown={draft} disabled={loadingDraft} onChange={onDraftChange} onSave={onSave} /> : editorMode !== 'visual' ? (
+  return (<div className="article-editor layout-desk two-col"><div className="article-canvas"><header className="article-editor-head"><div><span className="eyebrow">文章 · V{article.versionCount}</span><h2 title={`${articleTitle(article.rawMarkdown)} · 第 ${article.versionCount} 版 · ${article.materialIds.length} 条素材 · 约 ${wordCount} 字 · ${formatDate(article.updatedAt)}`}>{articleTitle(article.rawMarkdown)}</h2><p><SourceBadge source={article.importSource} />{!article.importSource && `${article.model || '手动创建'} · `}{article.materialIds.length} 条素材 · 约 {wordCount} 字{readMinutes > 0 ? ` · 约 ${readMinutes} 分钟阅读` : ''} · {formatDate(article.updatedAt)}</p></div><div><button className="button ghost compact" onClick={() => { setTitleDialogOpen(true) }} title="一键生成多风格候选标题与 120 字公众号摘要">标题工坊</button><button className="button ghost compact" onClick={() => setCheckReport(runArticleChecks(draft))} title="零成本本地检查套话、连接词与段落节奏">即时体检</button><button className="button ghost compact" onClick={onLock}>{article.status === 'locked' ? <LockOpen size={16} /> : <Lock size={16} />}{article.status === 'locked' ? '解锁' : '锁定'}</button><button className="icon-button danger" title="删除" aria-label="删除" onClick={onRemove}><Trash2 size={16} /></button></div></header>{parentArticleRef && <p className="inline-alert" role="status">当前是改稿备选稿，确认无误后可直接合并为原文章的新版本。<button className="button secondary compact" disabled={adoptingCandidate || dirty} title={dirty ? '请先保存当前备选稿修改' : undefined} onClick={() => { void window.moliu.articles.get(parentArticleRef.sourceId).then((orig) => { if (!orig) showToast({ type: 'error', message: '原文章已删除，当前备选稿可继续独立编辑' }); else setCandidateCompare(orig) }).catch((err) => showToast({ type: 'error', message: errorMessage(err) })) }}>与原稿对比并采纳</button></p>}<div className="article-editor-toolbar"><div><button className={editorMode === 'rich' ? 'active' : ''} disabled={!richTextSupported} title={richTextSupported ? '可视化编辑基础内容' : '当前内容包含表格、嵌套列表、代码块或原始 HTML，请使用源码编辑'} onClick={() => onModeChange('rich')}><PenLine size={16} />可视化编辑</button><button className={editorMode === 'visual' ? 'active' : ''} onClick={() => onModeChange('visual')}><BookOpenText size={16} />预览</button><button className={editorMode === 'source' ? 'active' : ''} onClick={() => onModeChange('source')}><FilePenLine size={16} />源码编辑</button><button className={editorMode === 'split' ? 'active' : ''} onClick={() => onModeChange('split')}>编辑与预览</button></div><div className="article-save-state">{dirty ? <><span className="badge warning" role="status">{draftStatus === 'error' ? '暂存失败' : draftStatus === 'saving' ? '正在本地暂存…' : DRAFT_STAGED_LABEL}</span><button className="text-button" onClick={onDiscard}>放弃本地修改</button></> : <span className="badge neutral" role="status">{loadingDraft ? '正在读取草稿…' : '已保存版本'}</span>}<button className="button primary compact" disabled={!dirty || loadingDraft || draftConflict} title={draftConflict ? '本地修改基于旧版本，请另存为新文章或放弃本地修改' : undefined} onClick={onSave}><Save size={16} />保存</button></div></div><div className="article-supplement-tools">{editorMode !== 'visual' && editorMode !== 'rich' && <div className="markdown-formatting" role="toolbar" aria-label="正文格式">{[['标题', '\n## '], ['加粗', '**', '**'], ['列表', '\n- '], ['引用', '\n> '], ['链接', '[', '](https://)']].map(([label, before, after]) => <button key={label} className="button ghost compact" disabled={loadingDraft} onClick={() => insertFormatting(before, after)}>{label}</button>)}<button className={`button ${selectedLength > 0 ? 'secondary' : 'ghost'} compact`} disabled={loadingDraft || !hasModels || selectedLength === 0} title={selectedLength > 0 ? '只改写当前选中的片段（Ctrl+K）' : '先在正文源码中选中一段文字，再点此局部 AI 改写'} onClick={openSelectionRevise}><Sparkles size={16} />{selectedLength > 0 ? `改写选区（${selectedLength} 字）` : '改写选区'}</button></div>}<div className="inline-action-group">{editorMode !== 'visual' && orderedImageOptions.length > 0 && <Select value="" onChange={(value) => { const asset = imageAssets.find((item) => item.id === value); if (asset) insertImage(asset) }} ariaLabel="插入配图" disabled={!orderedImageOptions.length} emptyText="还没有图片，先去智能配图导入或生成" placeholder={orderedImageOptions.length ? `插入配图（${orderedImageOptions.length} 张）` : '暂无配图'} options={orderedImageOptions} />}{editorMode !== 'visual' && <LocalImageImport articleId={article.id} kind="inline" onImported={asset => { onAssetImported(asset); insertImage(asset) }} />}<div className="article-export-actions"><button className="button ghost compact" title="导出为 Markdown 文件" onClick={() => onExport('markdown')}><Download size={16} />Markdown</button><button className="button ghost compact" title="导出为图片内嵌的单文件 HTML" onClick={() => onExport('html')}><Download size={16} />HTML</button></div></div></div>{checkReport && <section className="article-check-banner" role="status"><div className="article-check-head"><strong><Stethoscope size={16} /> {checkReport.overall}</strong><div className="article-check-metrics">{checkReport.metrics.map((metric) => <span key={metric.key} className="badge neutral">{metric.label} {metric.value}{metric.hint ? ` ${metric.hint}` : ''}</span>)}<button className="icon-button" aria-label="关闭体检结果" onClick={() => setCheckReport(null)}><X size={16} /></button></div></div>{checkReport.findings.length > 0 && <ul className="article-check-list">{checkReport.findings.map((finding, index) => <li key={`${finding.rule}:${index}`}><span className={`badge ${finding.severity === 'high' ? 'danger' : finding.severity === 'medium' ? 'warning' : 'neutral'}`}>{finding.severity === 'high' ? '高' : finding.severity === 'medium' ? '中' : '低'}</span><span><strong>{finding.position}</strong>：{finding.issue} <small>建议：{finding.suggestion}</small></span>{finding.anchor && <button className="text-button" onClick={() => locateAnchor(finding.anchor)}>定位</button>}</li>)}</ul>}</section>}{editorMode === 'rich' ? <BasicRichTextEditor ref={richEditorRef} markdown={draft} disabled={loadingDraft} onChange={onDraftChange} onSave={onSave} /> : editorMode !== 'visual' ? (
           /* 源码模式左右并排：左边改字，右边同步看到微信里的真实排版（与正式排版同一渲染函数） */
           <div className={`article-split ${editorMode === 'source' ? 'source-only' : ''}`}>
             <textarea ref={editorRef} onSelect={syncSelection} onKeyUp={syncSelection} onMouseUp={syncSelection} disabled={loadingDraft} maxLength={190000} className="article-markdown-editor" name="articleMarkdown" aria-label="正文 Markdown 编辑器" autoComplete="off" value={draft} onChange={(event) => onDraftChange(event.target.value)} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); onSave() } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openSelectionRevise() } }} spellCheck />
@@ -683,6 +705,38 @@ function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showTo
         <footer className="article-composer-footer">
           <button className="button secondary" disabled={titleBusy} onClick={() => setTitleDialogOpen(false)}>关闭</button>
         </footer>
+      </ModalBase>
+      <ModalBase open={Boolean(candidateCompare)} onClose={() => { if (!adoptingCandidate) setCandidateCompare(null) }} titleId="editor-candidate-compare-title" scrollBody className="version-diff-dialog article-diff-dialog">
+        {candidateCompare && (() => {
+          const rows = diffLines(candidateCompare.rawMarkdown, article.rawMarkdown)
+          return <>
+            <h2 id="editor-candidate-compare-title">原文章与备选稿对比</h2>
+            <p className="micro-copy">原文章第 {candidateCompare.versionCount} 版 ↔ 当前备选稿：绿色新增，红色删除。采纳后会在原文章上保存为新版本。</p>
+            <div className="version-comparison"><section><h3>原文章 · 第 {candidateCompare.versionCount} 版</h3><pre>{candidateCompare.rawMarkdown}</pre></section><section><h3>备选稿</h3><pre>{article.rawMarkdown}</pre></section></div>
+            <section className="comparison-changes"><div className="inline-section-heading">逐行差异</div><div className="article-diff">{rows.map((row, index) => <span key={index} className={`article-diff-row ${row.kind}`}><em>{row.kind === 'added' ? '+' : row.kind === 'removed' ? '-' : ' '}</em>{row.text || ' '}</span>)}</div></section>
+            <div className="modal-actions">
+              <button className="button secondary" disabled={adoptingCandidate} onClick={() => setCandidateCompare(null)}>取消</button>
+              <button className="button primary" disabled={adoptingCandidate} onClick={() => void (async () => {
+                setAdoptingCandidate(true)
+                try {
+                  const saved = await window.moliu.articles.adoptCandidate({
+                    articleId: candidateCompare.id,
+                    candidateId: article.id,
+                    expectedVersionId: candidateCompare.currentVersionId,
+                    expectedCandidateVersionId: article.currentVersionId
+                  })
+                  setCandidateCompare(null)
+                  await onAdopted(saved.id)
+                  showToast({ type: 'success', message: '已采纳为原文章新版本' })
+                } catch (error) {
+                  showToast({ type: 'error', message: errorMessage(error) })
+                } finally {
+                  setAdoptingCandidate(false)
+                }
+              })()}>{adoptingCandidate ? '正在采纳…' : '采纳为原文章新版本'}</button>
+            </div>
+          </>
+        })()}
       </ModalBase>
     </div>
   )

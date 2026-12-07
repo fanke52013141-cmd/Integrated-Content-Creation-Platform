@@ -267,8 +267,8 @@ export class WechatPublishService {
       if (!publishId) throw new Error('公众号未返回发表任务标识，请稍后到公众号后台核对结果')
       return await this.pollFreepublish(publication.id, publishId, pollOptions)
     } catch (error) {
-      // 窗口未出结果时记录已由 pollFreepublish 落 unknown（可续查），此处不得覆盖为 failed
-      if (!(error instanceof PublishPendingError)) this.database.updatePublicationOutcome(publication.id, 'failed', publication.thumbMediaId, errorMessage(error))
+      // 窗口未出结果时记录已由 pollFreepublish 落 unknown（可续查），此处不得覆盖为 failed；且保留已有草稿 media_id
+      if (!(error instanceof PublishPendingError)) this.database.updatePublicationOutcome(publication.id, 'failed', publication.thumbMediaId, errorMessage(error), publication.externalDraftId)
       throw error
     } finally {
       this.pushing = false
@@ -307,7 +307,8 @@ export class WechatPublishService {
       } catch (error) {
         // 轮询中的网络/拒绝错误不覆盖记录：保持 unknown 可续查，错误信息带给调用方
         if (attempt === attempts - 1) {
-          this.database.updatePublicationOutcome(publicationId, 'unknown', this.database.getPublication(publicationId)?.thumbMediaId ?? '', `核对发表状态失败，可稍后重试：${errorMessage(error)}`)
+          const current = this.database.getPublication(publicationId)
+          this.database.updatePublicationOutcome(publicationId, 'unknown', current?.thumbMediaId ?? '', `核对发表状态失败，可稍后重试：${errorMessage(error)}`, current?.externalDraftId)
           throw error
         }
         continue
@@ -325,7 +326,8 @@ export class WechatPublishService {
       }
       // 1=推送中 2=原创审核中：窗口内继续等待
     }
-    this.database.updatePublicationOutcome(publicationId, 'unknown', this.database.getPublication(publicationId)?.thumbMediaId ?? '', '发表提交成功但窗口内未出结果（推送/审核中），可稍后点「核对发表结果」')
+    const current = this.database.getPublication(publicationId)
+    this.database.updatePublicationOutcome(publicationId, 'unknown', current?.thumbMediaId ?? '', '发表提交成功但窗口内未出结果（推送/审核中），可稍后点「核对发表结果」', current?.externalDraftId)
     throw new PublishPendingError('发表仍在公众号侧处理（推送或审核中），已登记任务；稍后可用「核对发表结果」续查')
   }
 

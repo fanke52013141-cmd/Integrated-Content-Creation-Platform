@@ -162,21 +162,19 @@ describe('INT-01 全流水线集成 - 账号→选题→框架→成稿→评审
     expect(modelOpinions[0]!.problems.length).toBeGreaterThanOrEqual(1)
     expect(reviewResult.task.opinions.some((opinion) => opinion.roleName === '机器体检')).toBe(true)
 
-    // === 阶段 6：采纳评审意见改稿 ===
-    // 作者明确选择采用意见，生成结果仍需比较采纳。
+    // === 阶段 6：采纳评审意见改稿（直接生成原文章新版本，版本历史保留原版可回退） ===
     for (const opinion of reviewResult.task.opinions) for (const problem of opinion.problems) database.updateReviewProblem({ ...problem, adopted: true })
     const adoptedArticle = await reviewService.apply(
       reviewResult.task.id,
       PROVIDER_ID,
       MODEL_ID
     )
-    expect(adoptedArticle.id).toBeDefined()
+    expect(adoptedArticle.id).toBe(article.id)
     expect(adoptedArticle.rawMarkdown.startsWith('# ')).toBe(true)
-    // 改稿后版本号递增
-    expect(adoptedArticle.id).not.toBe(article.id)
-    expect(database.getArticle(article.id)?.currentVersionId).toBe(article.currentVersionId)
-    // 生成候选还未正式采纳，不提前标记已应用。
-    expect(database.getReviewTask(reviewResult.task.id)?.status).toBe('completed')
+    // 改稿后版本号递增，且评审任务直接标记为 applied
+    expect(adoptedArticle.currentVersionId).not.toBe(article.currentVersionId)
+    expect(adoptedArticle.versionCount).toBe(article.versionCount + 1)
+    expect(database.getReviewTask(reviewResult.task.id)?.status).toBe('applied')
 
     // === 阶段 7：配图方案 ===
     const visualStudio = new VisualStudioService(database, gateway, {} as VisualAssetService, "")

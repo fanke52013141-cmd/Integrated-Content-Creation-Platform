@@ -87,7 +87,7 @@ export function TopicsPage({
   const [favorites, setFavorites] = useState<HotFavorite[]>([])
   const [view, setView] = useState<TopicView>('drafts')
   const [accountIds, setAccountIds] = useState<Set<string>>(() => currentAccountId ? new Set([currentAccountId]) : new Set())
-  const [seedKeyword, setSeedKeyword] = useDraftState('topic-seed', readSeedHandoff())
+  const [seedKeyword, setSeedKeyword] = useDraftState('topic-seed')
   // 初始化器只读不删（StrictMode 下会双调用，就地删除会丢值），清除放到 useEffect
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() => {
     try {
@@ -110,8 +110,13 @@ export function TopicsPage({
   const [importOpen, setImportOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
 
-  // 「收藏」交接标记用完即清；初始化器只负责读
-  useEffect(() => { localStorage.removeItem('moliu:topic-favorite-ids'); localStorage.removeItem('moliu:topic-seed-keyword') }, [])
+  // 热点页跳转交接：新带入的关键词优先覆盖旧草稿，避免上一次残留词静默吃掉刚选的热点
+  useEffect(() => {
+    const handoffSeed = readSeedHandoff()
+    if (handoffSeed) setSeedKeyword(handoffSeed)
+    localStorage.removeItem('moliu:topic-favorite-ids')
+    localStorage.removeItem('moliu:topic-seed-keyword')
+  }, [])
 
   const lockedAccounts = accounts.filter((account) => account.status === 'locked')
   const models = useMemo(() => availableModels(providers), [providers])

@@ -174,10 +174,12 @@ export class VisualAssetService {
       const form = this.database.workflow.getForm(pack.articleId)
       const selectedValid = Boolean(form?.coverAssetId && this.database.getVisualAsset(form.coverAssetId))
       if (!selectedValid) {
+        const channelAppId = this.database.getWechatPublishChannel().appId
         this.database.workflow.saveForm({
           articleId: pack.articleId,
           layoutId: form?.layoutId ?? '',
-          appId: form?.appId ?? '',
+          appId: form?.appId || channelAppId || '',
+          publishTitle: form?.publishTitle,
           coverAssetId: cover.id,
           thumbMediaId: form?.thumbMediaId ?? '',
           author: form?.author ?? '',

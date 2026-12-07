@@ -1,5 +1,6 @@
 import type { CardAngle, CardPage, CardPublishForm } from '../../shared/publish-cards.js'
 import type { ModelGateway } from '../gateway/model-gateway.js'
+import { BUILTIN_PROMPTS, type PromptRegistry } from '../gateway/prompt-registry.js'
 import { GatewayError } from '../gateway/types.js'
 
 export interface GeneratePublishCardsInput {
@@ -9,6 +10,8 @@ export interface GeneratePublishCardsInput {
   markdown: string
   angle: CardAngle
   customAngle?: string
+  /** 可选账号定位 XML（含定位、红线与近期复盘记忆），由调用方按文章所属账号序列化传入 */
+  accountXml?: string
   signal?: AbortSignal
 }
 
@@ -38,13 +41,20 @@ const angleInstructions: Record<CardAngle, string> = {
  * dependency.
  */
 export class PublishCardGenerationService {
-  constructor(private readonly gateway: ModelGateway) {}
+  constructor(
+    private readonly gateway: ModelGateway,
+    private readonly prompts?: PromptRegistry
+  ) {}
 
   async generate(input: GeneratePublishCardsInput): Promise<GeneratePublishCardsResult> {
     const markdown = input.markdown.trim()
     if (!markdown) throw new Error('文章正文为空，无法生成图文卡片')
     if (input.angle === 'custom' && !input.customAngle?.trim()) throw new Error('自定义切入点不能为空')
     const body = markdown.length > 20_000 ? markdown.slice(0, 20_000) + '\n\n（正文后半部分因长度限制未提供）' : markdown
+    const builtin = BUILTIN_PROMPTS.find((item) => item.key === 'publish-cards.generate')
+    const systemPrompt = this.prompts
+      ? this.prompts.render('publish-cards.generate')
+      : [builtin?.template, builtin?.protocol].filter(Boolean).join('\n\n')
     const response = await this.gateway.chat({
       providerId: input.providerId,
       model: input.model,
@@ -55,21 +65,16 @@ export class PublishCardGenerationService {
       messages: [
         {
           role: 'system',
-          content: [
-            '你把一篇中文文章改写为可编辑的小红书图文卡片方案。',
-            '只返回 JSON，不要 markdown、解释或代码围栏。',
-            'JSON 结构：{"title":"卡片组标题","pages":[{"type":"cover|point|steps|screenshot|image","title":"每页标题","text":"每页正文"}],"xiaohongshu":{"title":"不超过20字标题","body":"发布正文","topics":"#话题 #话题","digest":""},"wechatNewspic":{"title":"不超过32字标题","body":"","topics":"","digest":"不超过120字摘要"}}。',
-            'pages 必须有 2 到 10 页。第一张 type 必须是 cover，其余页用 point、steps、screenshot 或 image。每页只能表达一个清晰要点。',
-            '正文只根据原文写作。原文没有依据的事实、日期、数字、工具能力必须省略。不要把所有原文都搬到图片上。'
-          ].join('\n')
+          content: systemPrompt
         },
         {
           role: 'user',
           content: [
+            input.accountXml || '',
             '<文章标题>' + escapeXml(input.articleTitle) + '</文章标题>',
             '<内容方向>' + angleInstructions[input.angle] + (input.angle === 'custom' ? ' 自定义要求：' + escapeXml(input.customAngle!.trim()) : '') + '</内容方向>',
             '<文章正文>\n' + escapeXml(body) + '\n</文章正文>'
-          ].join('\n\n')
+          ].filter(Boolean).join('\n\n')
         }
       ]
     }, { signal: input.signal })
@@ -109,7 +114,7 @@ function parseObject(raw: unknown): Omit<GeneratePublishCardsResult, 'providerId
     if (typeof type !== 'string' || !PAGE_TYPES.has(type as CardPage['type'])) throw new GatewayError('ParseError', '第 ' + (index + 1) + ' 张卡片类型无效')
     if (index === 0 && type !== 'cover') throw new GatewayError('ParseError', '第一张卡片必须是封面')
     const pageTitle = clean(page.title, 160)
-    const text = clean(page.text, 4_000)
+    const text = cleanMultiline(page.text, 4_000)
     if (!pageTitle && !text) throw new GatewayError('ParseError', '第 ' + (index + 1) + ' 张卡片缺少标题和正文')
     return { type: type as CardPage['type'], title: pageTitle, text }
   })
@@ -124,7 +129,7 @@ function parseObject(raw: unknown): Omit<GeneratePublishCardsResult, 'providerId
 function parseForm(raw: unknown, options: { titleLimit: number; digestLimit?: number; requireBody?: boolean }): Omit<CardPublishForm, 'pageIds'> {
   const record = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
   const title = clean(record.title, options.titleLimit)
-  const body = clean(record.body, 4_000)
+  const body = cleanMultiline(record.body, 4_000)
   if (!title) throw new GatewayError('ParseError', '发布标题为空')
   if (options.requireBody && !body) throw new GatewayError('ParseError', '小红书发布正文为空')
   return { title, body, topics: clean(record.topics, 500), digest: clean(record.digest, options.digestLimit ?? 120) }
@@ -132,6 +137,18 @@ function parseForm(raw: unknown, options: { titleLimit: number; digestLimit?: nu
 
 function clean(raw: unknown, limit: number): string {
   return typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, limit) : ''
+}
+
+function cleanMultiline(raw: unknown, limit: number): string {
+  if (typeof raw !== 'string') return ''
+  return raw
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map(line => line.replace(/[ \t]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, limit)
 }
 
 function escapeXml(value: string): string {

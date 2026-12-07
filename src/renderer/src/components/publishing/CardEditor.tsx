@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, ImagePlus, Plus, Trash2 } from 'lucide-react'
 import type { CardPage, CardPageType } from '../../../../shared/publish-cards'
-import { renderPublishCardDocument } from '../../../../shared/publish-card-template'
+import { cardStepNumberAt, renderPublishCardDocument } from '../../../../shared/publish-card-template'
 import './card-editor.css'
 
 export interface CardEditorProps {
@@ -35,11 +35,11 @@ function readImage(file: File): Promise<string> {
   })
 }
 
-export function CardPreview({ page }: { page: CardPage }): React.JSX.Element {
+export function CardPreview({ page, stepNumber }: { page: CardPage; stepNumber?: number }): React.JSX.Element {
   return <article className="publish-card-preview">
     {page.type === 'image' && page.image && !page.title.trim() && !page.text.trim()
       ? <img src={page.image} alt="成品图片" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-      : <iframe title={page.title || pageTypeLabel(page.type)} sandbox="" srcDoc={renderPublishCardDocument(page)} />}
+      : <iframe title={page.title || pageTypeLabel(page.type)} sandbox="" srcDoc={renderPublishCardDocument(page, { stepNumber })} />}
   </article>
 }
 
@@ -99,7 +99,7 @@ export function CardEditor({ pages, onChange, disabled = false }: CardEditorProp
               <button className="icon-button danger" aria-label="删除卡片" title="删除" disabled={disabled} onClick={() => onChange(pages.filter(current => current.id !== page.id))}><Trash2 size={16} /></button>
             </div>
           </div>
-          <CardPreview page={page} />
+          <CardPreview page={page} stepNumber={cardStepNumberAt(pages, index)} />
         </li>)}
       </ol>
     </div> : <div className="publish-card-empty"><p>还没有卡片。可以手动添加，或从外部导入编号图片。</p><button className="button secondary compact" disabled={disabled} onClick={() => onChange([createPage('cover')])}><Plus size={16} />添加封面卡</button></div>}

@@ -2,12 +2,13 @@ import { PageHeader } from '../components/PageHeader'
 import { MaterialDocument } from '../components/MaterialDocument'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowRight,
   ArrowUpRight,
   BookOpenText,
   Check,
   ExternalLink,
   FileText,
-
+  FileUp,
   Image,
   Link2,
   LoaderCircle,
@@ -46,7 +47,7 @@ function sourceSiteOf(material: Material): string {
 }
 
 interface MaterialsPageProps {  searchService: SearchServiceSummary
-  onNavigate(route: RouteId): void
+  onNavigate(route: RouteId, params?: Record<string, string>): void
   showToast(toast: ToastState): void
   /** 上一步来源路由：提供时显示「返回上一步」，否则沿用默认返回行为 */
   returnTo?: string
@@ -82,6 +83,8 @@ export function MaterialsPage({
   const [urlOpen, setUrlOpen] = useState(false)
   const [clipUrl, setClipUrl] = useState('')
   const [clipping, setClipping] = useState(false)
+  const [uploadingFile, setUploadingFile] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [collectionQuery, setCollectionQuery] = useState('')
   const [collectionKind, setCollectionKind] = useState<'all' | Material['kind']>('all')
   const [usage, setUsage] = useState<Record<string, Array<{ id: string; title: string }>>>({})
@@ -256,14 +259,57 @@ export function MaterialsPage({
     }
   }
 
+  async function uploadDocument(file: File): Promise<void> {
+    if (file.size > 20 * 1024 * 1024) {
+      showToast({ type: 'warning', message: '单个文档不能超过 20MB' })
+      return
+    }
+    setUploadingFile(true)
+    try {
+      const data = await file.arrayBuffer()
+      const saved = await window.moliu.materials.addFile({
+        fileName: file.name,
+        data,
+        relatedTopicId: relatedTopicId || undefined
+      })
+      setView('collection')
+      await refresh()
+      showToast({ type: 'success', message: `文档「${saved.title}」已提取全文并入素材库` })
+    } catch (error) {
+      showToast({ type: 'error', message: errorMessage(error) })
+    } finally {
+      setUploadingFile(false)
+    }
+  }
+
   return (
     <div className="page materials-page">
+      <input
+        ref={fileInputRef}
+        type="file"
+        hidden
+        accept=".txt,.md,.markdown,.pdf,.docx"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (file) void uploadDocument(file)
+        }}
+      />
       <PageHeader
         title="素材库"
         leading={returnTo && <PageBackButton label="返回上一步" onClick={() => onNavigate(returnTo as RouteId)} />}
         actions={<>
+          <button className="button secondary" disabled={uploadingFile} onClick={() => fileInputRef.current?.click()} title="上传本地 TXT / Markdown / PDF / Word 文档，自动提取全文并建立检索索引">
+            {uploadingFile ? <LoaderCircle size={16} className="spin" /> : <FileUp size={16} />}
+            {uploadingFile ? '正在解析文档…' : '上传文档'}
+          </button>
           <button className="button secondary" onClick={() => setUrlOpen(true)}><Link2 size={16} />抓取网页正文</button>
           <button className="button primary" onClick={() => setManualOpen(true)}><Upload size={16} />导入文字 / 研究报告</button>
+          {materials.length > 0 && (
+            <button className="button ghost" onClick={() => onNavigate('frameworks')} title="前往内容框架引用这些素材">
+              去内容框架 <ArrowRight size={16} />
+            </button>
+          )}
         </>}
       />
 

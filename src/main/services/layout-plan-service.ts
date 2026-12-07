@@ -6,7 +6,7 @@ import type {
   StreamEvent
 } from '../../shared/contracts.js'
 import { escapeXml, serializeAccountXml } from '../../shared/domain.js'
-import { articleBlocks } from '../../shared/visual-studio.js'
+import { articleBlocks, filterActiveVisualAssets } from '../../shared/visual-studio.js'
 import type { AppDatabase } from '../database.js'
 import type { ModelGateway } from '../gateway/model-gateway.js'
 import type { PromptRegistry } from '../gateway/prompt-registry.js'
@@ -55,7 +55,7 @@ export class LayoutPlanService {
       `<成稿>\n${escapeXml(article.rawMarkdown)}\n</成稿>`,
       `<可标注段落>\n${paragraphs.map((item, index) => `${index + 1}. ${escapeXml(item.text.slice(0, 100))}`).join('\n')}\n</可标注段落>`,
       `<配图资产>\n${assetLines}\n</配图资产>`,
-      account ? `<账号定位>\n${escapeXml(serializeAccountXml(account.fields, account.redlines, { memories: account.memories, memoryLimit: 5 }))}\n</账号定位>` : '',
+      account ? serializeAccountXml(account.fields, account.redlines, { memories: account.memories, memoryLimit: 5 }) : '',
       `<可用模板>\n${themeLines}\n</可用模板>`,
       input.userThemeId ? `<用户已选模板>\n${input.userThemeId}\n</用户已选模板>` : ''
     ].filter(Boolean).join('\n\n')
@@ -83,13 +83,14 @@ export class LayoutPlanService {
       return { plan: { insertions: [] }, extractionMatched: false, warnings: ['模型未按约定输出 <排版方案> 区块，已保留人工模式'], paragraphCount, assetOptions }
     }
     let { plan, warnings } = parseLayoutPlan(raw, { knownAssets: assetOptions, knownThemeIds: themes, paragraphCount })
+    let finalRaw = raw
     let skillTrace: SkillRoundTrace[] | undefined
 
     // 排版多轮自检自修 Skill：确定性渲染 → 微信合规校验 + 方案告警诊断 → 有问题自动修正并复检（最多 2 轮）
     if (input.useSkill) {
       const accountLayout = article.accountId ? this.database.getAccountLayoutDefault(article.accountId, 'wechat') : null
-      const loop = await runControlledSkillLoop<{ plan: LayoutPlan; warnings: string[] }>({
-        initial: { plan, warnings },
+      const loop = await runControlledSkillLoop<{ plan: LayoutPlan; warnings: string[]; raw: string }>({
+        initial: { plan, warnings, raw },
         maxRounds: 2,
         signal,
         initialPhase: '初版编排',
@@ -139,17 +140,18 @@ export class LayoutPlanService {
               ? fixResponse.extracted.join('\n')
               : fixResponse.content
           if (!fixResponse.extractionMatched) throw new Error('修正轮未输出 <排版方案> 区块')
-          return parseLayoutPlan(nextRaw, { knownAssets: assetOptions, knownThemeIds: themes, paragraphCount })
+          return { ...parseLayoutPlan(nextRaw, { knownAssets: assetOptions, knownThemeIds: themes, paragraphCount }), raw: nextRaw }
         }
       })
       plan = loop.value.plan
       warnings = loop.value.warnings
+      finalRaw = loop.value.raw
       skillTrace = loop.trace
     }
 
     onStream?.({ phase: 'complete', index: 0, total: 1 })
     const suggestions = new Map<number, 'lead' | 'key' | 'ok'>()
-    for (const match of raw.matchAll(/^\s*-?\s*标注[：:]\s*(\d+)\s*[｜|]\s*(lead|key|ok)\s*$/gm)) {
+    for (const match of finalRaw.matchAll(/^\s*-?\s*标注[：:]\s*(\d+)\s*[｜|]\s*(lead|key|ok)\s*$/gm)) {
       const paragraph = paragraphs[Number(match[1]) - 1]
       if (paragraph && suggestions.size < 12) suggestions.set(paragraph.startLine, match[2] as 'lead' | 'key' | 'ok')
     }
@@ -160,18 +162,29 @@ export class LayoutPlanService {
     return { plan, extractionMatched: true, warnings, paragraphCount, assetOptions, skillTrace, suggestedAnnotations }
   }
 
-  /** 收集文章可用图片资产：正文图优先，封面单独标注；已在正文 Markdown 里的不再重复推荐 */
+  /** 收集文章可用图片资产：过滤配图工作台未采用候选图，并优先从工作台图片项读图注；已在正文 Markdown 里的不再重复推荐 */
   private collectAssetOptions(articleId: string, rawMarkdown: string): GenerateLayoutPlanResult['assetOptions'] {
     const options: GenerateLayoutPlanResult['assetOptions'] = []
     const seen = new Set<string>()
-    for (const pack of this.database.listVisualPacks(articleId)) {
-      for (const asset of this.database.listVisualAssets(pack.id)) {
-        if (asset.kind === 'release' || seen.has(asset.fileName)) continue
-        if (rawMarkdown.includes(asset.fileName)) continue
-        seen.add(asset.fileName)
-        const alt = asset.kind === 'cover' ? pack.cover.overlayText || pack.cover.prompt : pack.inlineImages[asset.slot]?.alt || asset.prompt
-        options.push({ fileName: asset.fileName, kind: asset.kind, alt: alt.slice(0, 60) })
-      }
+    const packs = this.database.listVisualPacks(articleId)
+    const studioPlans = this.database.visualStudio.plans(articleId)
+    const planById = new Map(studioPlans.map((plan) => [plan.id, plan]))
+    const packById = new Map(packs.map((pack) => [pack.id, pack]))
+    const activeAssets = filterActiveVisualAssets(
+      packs.flatMap((pack) => this.database.listVisualAssets(pack.id)),
+      studioPlans
+    )
+    for (const asset of activeAssets) {
+      if (asset.kind === 'release' || seen.has(asset.fileName)) continue
+      if (rawMarkdown.includes(asset.fileName)) continue
+      seen.add(asset.fileName)
+      const studioPicture = planById.get(asset.packId)?.pictures.find(
+        (picture) => picture.slot === asset.slot && (picture.kind === 'header' ? 'inline' : picture.kind) === asset.kind
+      )
+      const pack = packById.get(asset.packId)
+      const alt = studioPicture?.alt || studioPicture?.subject
+        || (asset.kind === 'cover' ? pack?.cover.overlayText || pack?.cover.prompt || asset.prompt : pack?.inlineImages[asset.slot]?.alt || asset.prompt)
+      options.push({ fileName: asset.fileName, kind: asset.kind, alt: alt.slice(0, 60) })
     }
     return options
   }

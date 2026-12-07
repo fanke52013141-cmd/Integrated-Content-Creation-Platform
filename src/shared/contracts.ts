@@ -18,8 +18,10 @@ export interface PromptDefSummary {
   title: string
   description: string
   activeContent: string
-  /** 系统自动拼接的输出格式协议（只读展示） */
+  /** 系统自动拼接的输出格式协议（默认自动追加，也可复制到上方自定义） */
   protocol?: string
+  /** 协议识别标记：业务文案已包含该标记时不再重复拼接 protocol */
+  protocolMarker?: string
   modelBinding?: PromptModelBinding | null
   activeVersion: number
   versionCount: number

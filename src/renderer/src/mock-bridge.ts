@@ -644,7 +644,7 @@ function createMockBridge(): MoliuApi {
         saveStyle: () => Promise.reject(new Error('请在桌面应用中保存风格')),
         archiveStyle: () => void_(), styleHistory: () => emptyArray(),
         importReference: () => void_(), referenceFromAsset: () => void_(), sampleStyle: () => void_(), analyzeReference: () => void_(),
-        bindStyle: () => void_(), plan: () => void_(), savePlan: () => void_(), prompts: () => void_(),
+        bindStyle: () => void_(), plan: () => void_(), manualPlan: () => void_(), savePlan: () => void_(), prompts: () => void_(),
         generate: () => void_(), select: () => void_(), preview: () => void_(), apply: () => void_(), undo: () => void_(),
         pruneStale: () => Promise.resolve({ removed: 0 })
       },
@@ -709,6 +709,7 @@ function createMockBridge(): MoliuApi {
     publishCards: {
       list: async () => [],
       save: async (group: CardGroup) => ({ ...group, updatedAt: new Date().toISOString() }),
+      remove: async () => undefined,
       previewImport: async () => { throw new Error('请在桌面应用中导入卡片组') },
       importPackage: async () => { throw new Error('请在桌面应用中导入发布包') },
       exportEditable: async () => { throw new Error('请在桌面应用中导出卡片组') },

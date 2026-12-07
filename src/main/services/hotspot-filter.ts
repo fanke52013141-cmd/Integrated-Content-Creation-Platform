@@ -12,6 +12,7 @@ import type { ModelGateway } from '../gateway/model-gateway.js'
 import { callModelWithFallback } from '../gateway/stream-helper.js'
 import type { PromptRegistry } from '../gateway/prompt-registry.js'
 import { GatewayError } from '../gateway/types.js'
+import { modelOutputTokens } from './material-context.js'
 
 const assessmentSchema = z.object({
   index: z.number().int().positive(),
@@ -49,7 +50,7 @@ export class HotspotFilter {
       providerId: input.providerId,
       model: input.model,
       temperature: 0.3,
-      maxTokens: Math.min(16_000, Math.max(2_000, items.length * 180)),
+      maxTokens: modelOutputTokens(this.database, input.providerId, input.model, Math.min(16_000, Math.max(2_000, items.length * 180))),
       jsonMode: true,
       signal,
       messages: [

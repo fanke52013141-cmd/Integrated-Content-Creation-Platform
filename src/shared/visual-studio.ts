@@ -80,6 +80,7 @@ export interface VisualStudioApi {
   bindStyle(accountId: string, styleId: string | null): Promise<void>
   plans(articleId: string): Promise<VisualPlan[]>
   plan(input: PlanVisualsInput): Promise<VisualPlan>
+  manualPlan(articleId: string): Promise<VisualPlan>
   savePlan(input: VisualPlan, draftRevision?: number): Promise<VisualPlan>
   getDraft(planId: string): Promise<VisualPlanDraft | null>
   saveDraft(input: { plan: VisualPlan; expectedRevision: number }): Promise<VisualPlanDraft>
@@ -104,6 +105,23 @@ export function pictureSignature(plan: VisualPlan, picture: PictureBrief): strin
   const style = picture.style ?? plan.style
   return JSON.stringify({ subject: picture.subject, purpose: picture.purpose, ratio: picture.ratio, prompt: picture.prompt,
     style: style?.versionId ?? null, refs: style?.references.map(ref => ref.id) ?? [] })
+}
+
+/**
+ * 过滤掉配图工作台里未被采用或已删除槽位的废弃候选图，避免它们泄漏到文章插图、排版 AI 和发布封面下拉。
+ * 不属于工作台方案的手动配图包（manual pack）原样保留。
+ */
+export function filterActiveVisualAssets(assets: VisualAsset[], plans: VisualPlan[]): VisualAsset[] {
+  const planById = new Map(plans.map((plan) => [plan.id, plan]))
+  return assets.filter((asset) => {
+    const plan = planById.get(asset.packId)
+    if (!plan) return true
+    const picture = plan.pictures.find(
+      (item) => item.slot === asset.slot && (item.kind === 'header' ? 'inline' : item.kind) === asset.kind
+    )
+    if (!picture) return false
+    return !picture.selectedAssetId || picture.selectedAssetId === asset.id
+  })
 }
 
 export function blockSimilarity(left: string, right: string): number {

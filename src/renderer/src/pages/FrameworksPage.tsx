@@ -151,7 +151,7 @@ export function FrameworksPage({
       await stream.run(() => window.moliu.frameworks.retryOne({
         templateId, topicId: topicId || undefined, accountId: accountId || undefined,
         materialIds: [...materialIds], manualTopic: manualTopic.trim() || undefined,
-        providerId: target.providerId, model: target.modelId, research
+        providerId: target.providerId, model: target.modelId, research, useSkill
       }))
       await refresh()
       setLastFailed([])
@@ -161,12 +161,20 @@ export function FrameworksPage({
     }
   }
 
-  async function toggleLocked(framework: Framework): Promise<void> {
+  async function toggleLocked(framework: Framework): Promise<boolean> {
+    if (framework.status !== 'locked' && !framework.sections.some((section) => section.content.trim())) {
+      showToast({ type: 'warning', message: '空白框架需先填写章节内容后再锁定' })
+      return false
+    }
     try {
       await window.moliu.frameworks.setLocked(framework.id, framework.status !== 'locked')
       await refresh()
       showToast({ type: 'success', message: framework.status === 'locked' ? '已恢复为草稿' : '已锁定框架版本' })
-    } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
+      return true
+    } catch (error) {
+      showToast({ type: 'error', message: errorMessage(error) })
+      return false
+    }
   }
   async function remove(framework: Framework): Promise<void> {
     if (!(await confirm({ title: '删除这个内容框架？', message: '其本地版本记录会一并删除。', danger: true, confirmLabel: '确认' }))) return
@@ -179,7 +187,7 @@ export function FrameworksPage({
     const template = selectedTemplate ?? templates.find((item) => item.isDefault) ?? templates[0]
     try {
       const framework = await window.moliu.frameworks.save({
-        materialIds: [], templateId: template?.id, manualTopic: topic.trim(),
+        topicId: topicId || undefined, materialIds: [...materialIds], templateId: template?.id, manualTopic: topic.trim(),
         status: 'draft', accountId: accountId || undefined,
         sections: sectionNames.map((name) => ({ name, content: '' }))
       })
@@ -294,7 +302,7 @@ export function FrameworksPage({
           )
         }
         return (
-          <div className="framework-card-grid"><VirtualList className="framework-cards" items={displayed} estimateSize={() => 320} renderItem={(framework) => <FrameworkCard key={framework.id} framework={framework} onNavigate={onNavigate} onEdit={() => setEditing(framework)} onToggleLock={() => void toggleLocked(framework)} onRemove={() => void remove(framework)} />} /></div>
+          <div className="framework-card-grid"><VirtualList className="framework-cards" items={displayed} estimateSize={() => 320} renderItem={(framework) => <FrameworkCard key={framework.id} framework={framework} onNavigate={onNavigate} onEdit={() => setEditing(framework)} onToggleLock={() => toggleLocked(framework)} onRemove={() => void remove(framework)} />} /></div>
         )
       })()}
     </section>
@@ -314,9 +322,16 @@ export function FrameworksPage({
   </div>
 }
 
-function FrameworkCard({ framework, onNavigate, onEdit, onToggleLock, onRemove }: { framework: Framework; onNavigate(route: RouteId, params?: Record<string, string>): void; onEdit(): void; onToggleLock(): void; onRemove(): void }): React.JSX.Element {
+function FrameworkCard({ framework, onNavigate, onEdit, onToggleLock, onRemove }: { framework: Framework; onNavigate(route: RouteId, params?: Record<string, string>): void; onEdit(): void; onToggleLock(): Promise<boolean>; onRemove(): void }): React.JSX.Element {
   const hasDraftReference = framework.references.some((reference) => reference.sourceStatusSnapshot === 'draft')
-  return <article className="framework-card"><header><div className="framework-card-badges"><span className={`badge ${framework.status === 'locked' ? 'success' : 'neutral'}`}>{framework.status === 'locked' ? <Lock size={16} /> : <FilePenLine size={16} />}{framework.status === 'locked' ? '已锁定' : '草稿'}</span>{hasDraftReference && <span className="badge warning">引用草稿</span>}</div><div><button className="icon-button" title="编辑" aria-label="编辑" onClick={onEdit}><Pencil size={16} /></button><button className="icon-button" title={framework.status === 'locked' ? '解锁' : '锁定'} aria-label={framework.status === 'locked' ? '解锁' : '锁定'} onClick={onToggleLock}>{framework.status === 'locked' ? <LockOpen size={16} /> : <Lock size={16} />}</button><button className="icon-button danger" title="删除" aria-label="删除" onClick={onRemove}><Trash2 size={16} /></button></div></header><div className="framework-card-title"><span>框架 · V{framework.versionCount}</span><h3>{framework.importSource ? framework.manualTopic : (framework.sections[0]?.content || framework.manualTopic || '未命名框架')}</h3></div><div className="framework-section-preview">{framework.sections.slice(1, 4).map((section) => <p key={section.name}><strong>{section.name}</strong>{section.content}</p>)}</div><footer><SourceBadge source={framework.importSource} />{!framework.importSource && <span>{framework.model || '手动'} </span>}<span>{framework.materialIds.length} 条素材</span><span>{formatDate(framework.updatedAt)}</span>{framework.status === 'locked' && <button className="button secondary compact framework-next-step" onClick={() => onNavigate('articles', { frameworkId: framework.id })}>写文章→</button>}</footer></article>
+  const goWrite = (): void => {
+    if (framework.status === 'locked') {
+      onNavigate('articles', { frameworkId: framework.id })
+      return
+    }
+    void onToggleLock().then((ok) => { if (ok) onNavigate('articles', { frameworkId: framework.id }) })
+  }
+  return <article className="framework-card"><header><div className="framework-card-badges"><span className={`badge ${framework.status === 'locked' ? 'success' : 'neutral'}`}>{framework.status === 'locked' ? <Lock size={16} /> : <FilePenLine size={16} />}{framework.status === 'locked' ? '已锁定' : '草稿'}</span>{hasDraftReference && <span className="badge warning">引用草稿</span>}</div><div><button className="icon-button" title="编辑" aria-label="编辑" onClick={onEdit}><Pencil size={16} /></button><button className="icon-button" title={framework.status === 'locked' ? '解锁' : '锁定'} aria-label={framework.status === 'locked' ? '解锁' : '锁定'} onClick={() => void onToggleLock()}>{framework.status === 'locked' ? <LockOpen size={16} /> : <Lock size={16} />}</button><button className="icon-button danger" title="删除" aria-label="删除" onClick={onRemove}><Trash2 size={16} /></button></div></header><div className="framework-card-title"><span>框架 · V{framework.versionCount}</span><h3>{framework.importSource ? framework.manualTopic : (framework.sections[0]?.content || framework.manualTopic || '未命名框架')}</h3></div><div className="framework-section-preview">{framework.sections.slice(1, 4).map((section) => <p key={section.name}><strong>{section.name}</strong>{section.content}</p>)}</div><footer><SourceBadge source={framework.importSource} />{!framework.importSource && <span>{framework.model || '手动'} </span>}<span>{framework.materialIds.length} 条素材</span><span>{formatDate(framework.updatedAt)}</span><button className="button secondary compact framework-next-step" title={framework.status === 'locked' ? undefined : '自动锁定框架并进入文章创作'} onClick={goWrite}>写文章→</button></footer></article>
 }
 
 function ManualFrameworkDialog({ templates, initialTemplateId, onClose, onCreate }: { templates: FrameworkTemplate[]; initialTemplateId: string; onClose(): void; onCreate(topic: string, sectionNames: string[]): Promise<void> }): React.JSX.Element {

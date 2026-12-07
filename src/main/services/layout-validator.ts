@@ -320,10 +320,19 @@ export function validateWechatLayout(input: ValidateLayoutInput): LayoutViolatio
     add('error', 'digest-too-long',
       `摘要 ${digest.length} 字，超出上限 120 字`, '缩短摘要')
   }
-  if (html.length > 20_000) {
+  const visibleTextLength = html
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi, ' ')
+    .length
+  const htmlBytes = Buffer.byteLength(html, 'utf8')
+  if (visibleTextLength > 20_000) {
     add('error', 'content-too-long',
-      `正文 ${html.length} 字符，超出上限 20000 字符`,
+      `正文纯文字 ${visibleTextLength} 字符，超出上限 20000 字符`,
       '拆分文章，或精简正文')
+  } else if (htmlBytes > 1_000_000) {
+    add('error', 'content-too-long',
+      `排版 HTML 体积 ${(htmlBytes / 1024).toFixed(0)} KB，超出公众号 1MB 上限`,
+      '精简正文、减少复杂表格或长代码块')
   }
 
   // ── 结构规范（DOM 级，最后执行；解析失败不应吞掉前面的正则结果）──

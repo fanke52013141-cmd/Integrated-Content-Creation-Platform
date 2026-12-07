@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, FileUp, LoaderCircle, Upload, X } from 'lucide-react'
+import { AlertTriangle, FileUp, FolderOpen, LoaderCircle, Upload, X } from 'lucide-react'
 import type {
   ContentImportAssociations,
   ContentImportKind,
   ContentImportPreview,
-  ContentImportResult
+  ContentImportResult,
+  PickedImportFile
 } from '../../../shared/contracts'
 import { errorMessage } from '../lib'
 import { ModalBase } from './ModalBase'
@@ -22,6 +23,19 @@ const KIND_LABEL: Record<ContentImportKind, string> = {
   layout: '排版稿',
   'publish-form': '交付信息',
   prompt: '提示词'
+}
+
+const KIND_FORMAT_HINT: Record<ContentImportKind, string> = {
+  account: '支持 JSON / Markdown / CSV / TXT',
+  'hot-item': '支持 JSON / CSV / TXT',
+  topic: '支持 JSON / Markdown / CSV / TXT',
+  framework: '支持 JSON / Markdown / CSV / TXT',
+  article: '支持 DOCX / HTML / Markdown / JSON / CSV / TXT',
+  review: '支持 Markdown / JSON / CSV / TXT',
+  'visual-plan': '支持 JSON / CSV',
+  layout: '支持 HTML / JSON',
+  'publish-form': '支持 JSON / CSV',
+  prompt: '支持 JSON'
 }
 
 const VERSIONABLE = new Set<ContentImportKind>(['topic', 'framework', 'article'])
@@ -52,6 +66,7 @@ interface ImportDialogProps {
 
 export function ImportDialog({ open, kind, onClose, onImported, showToast, associations, targetFields }: ImportDialogProps): React.JSX.Element {
   const [content, setContent] = useState('')
+  const [pickedFile, setPickedFile] = useState<PickedImportFile | null>(null)
   const [preview, setPreview] = useState<ContentImportPreview | null>(null)
   const [mapping, setMapping] = useState<Record<string, string>>({})
   const [commitMode, setCommitMode] = useState<'create' | 'new-version'>('create')
@@ -62,6 +77,7 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
   useEffect(() => {
     if (!open) return
     setContent('')
+    setPickedFile(null)
     setPreview(null)
     setMapping({})
     setCommitMode('create')
@@ -75,11 +91,29 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
     setCommitMode('create')
   }
 
+  async function pickLocalFile(): Promise<void> {
+    if (busy) return
+    setBusy(true); setError('')
+    try {
+      const picked = await window.moliu.imports.pickFile({ kind })
+      if (!picked) return
+      setPickedFile(picked)
+      setContent('')
+      const parsed = await window.moliu.imports.preview({ kind, filePath: picked.path })
+      adoptPreview(parsed)
+    } catch (reason) {
+      setPreview(null)
+      setError(errorMessage(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function parsePaste(): Promise<void> {
-    if (!content.trim()) { setError('请先粘贴内容'); return }
+    if (!content.trim()) { setError('请先粘贴内容或选择本地文件'); return }
     setBusy(true); setError(''); setPreview(null)
     try {
-      const parsed = await window.moliu.imports.preview({ kind, content, format: 'json', fileName: '粘贴内容.json' })
+      const parsed = await window.moliu.imports.preview({ kind, content })
       adoptPreview(parsed)
     } catch (reason) {
       setError(errorMessage(reason))
@@ -89,12 +123,12 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
   }
 
   async function commit(): Promise<void> {
-    if (busy || (directImport ? !content.trim() : !preview)) return
+    if (busy || (directImport ? (!content.trim() && !preview) : !preview)) return
     setBusy(true); setError('')
     try {
       // The import service validates the payload and issues the token required to save it.
-      const parsed = directImport
-        ? await window.moliu.imports.preview({ kind, content, format: 'json', fileName: '粘贴内容.json' })
+      const parsed = directImport && !preview
+        ? await window.moliu.imports.preview({ kind, content })
         : preview
       if (!parsed) return
       if (parsed.errors.length || !parsed.items.length) {
@@ -127,7 +161,9 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
     }
   }
 
-  const canImport = directImport ? Boolean(content.trim()) : Boolean(preview && preview.items.length && !preview.errors.length)
+  const canImport = directImport
+    ? Boolean(preview ? (preview.items.length && !preview.errors.length) : content.trim())
+    : Boolean(preview && preview.items.length && !preview.errors.length)
   const closeWhenIdle = (): void => { if (!busy) onClose() }
 
   return (
@@ -140,8 +176,16 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
       </header>
 
       <div className="import-source-panel">
+        <button type="button" className="import-file-picker" disabled={busy} onClick={() => void pickLocalFile()}>
+          <FolderOpen size={20} />
+          <span>
+            <strong>{pickedFile ? `已选择：${pickedFile.name}` : `选择本地${KIND_LABEL[kind]}文件`}</strong>
+            <small>{pickedFile ? `${(pickedFile.size / 1024).toFixed(1)} KB · 点击可更换文件` : `${KIND_FORMAT_HINT[kind]}（最大 15MB）`}</small>
+          </span>
+        </button>
+
         <label className="field">
-          <span className="modal-section-title">粘贴 JSON</span>
+          <span className="modal-section-title">或直接粘贴内容（自动识别格式）</span>
           <textarea
             name="importContent"
             data-autofocus
@@ -150,8 +194,8 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
             disabled={busy}
             spellCheck={false}
             value={content}
-            onChange={(event) => { setContent(event.target.value); setPreview(null); setError('') }}
-            placeholder={`粘贴${KIND_LABEL[kind]}内容…`}
+            onChange={(event) => { setContent(event.target.value); setPickedFile(null); setPreview(null); setError('') }}
+            placeholder={`粘贴${KIND_LABEL[kind]}内容（${KIND_FORMAT_HINT[kind]}）…`}
           />
         </label>
       </div>

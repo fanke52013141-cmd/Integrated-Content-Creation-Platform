@@ -100,7 +100,11 @@ export class VisualStudioService {
     const account = article.accountId ? this.database.getAccount(article.accountId) : null
     const result = z.object({ reasoning: z.string().max(3000), pictures: z.array(briefSchema).max(10) }).parse(await this.json(input,
       new PromptRegistry(this.database).render('visual-studio.plan'),
-      { ...input, article: { title: blocks[0]?.text, blocks: blocks.map((block, index) => ({ index, content: block.text })) }, account: account?.fields }, signal))
+      {
+        ...input,
+        article: { title: blocks[0]?.text, blocks: blocks.map((block, index) => ({ index, content: block.text })) },
+        account: account ? { fields: account.fields, redlines: account.redlines } : undefined
+      }, signal))
     if (result.pictures.filter(p => p.kind === 'cover').length !== Number(input.cover) || result.pictures.filter(p => p.kind === 'header').length !== Number(input.header)) throw new Error('模型未按开关返回封面／顶部图，请重试')
     const inline = result.pictures.filter(p => p.kind === 'inline')
     if (inline.length > input.maxInline || (input.count !== 'auto' && inline.length !== input.count)) throw new Error('模型返回的正文图数量与要求不符，请重试')
@@ -112,6 +116,33 @@ export class VisualStudioService {
       const pack = this.database.saveVisualPack({ articleId: article.id, articleVersionId: article.currentVersionId, articleStatusSnapshot: article.status, providerId: input.providerId, model: input.model, cover: { visual: '', prompt: '', overlayText: '' }, inlineImages: [], releaseImages: [], rawXml: '<visual-studio/>' })
       const style = article.accountId ? this.store.defaultStyle(article.accountId) ?? undefined : undefined
       return this.store.create({ id: pack.id, articleId: article.id, articleVersionId: article.currentVersionId, sourceMarkdown: article.rawMarkdown, revision: 1, nextSlot: slot, title: blocks[0]?.text.replace(/^#+\s*/, '') ?? '配图方案', reasoning: result.reasoning, pictures, style: style?.archived ? undefined : style, promptsStale: true, createdAt: new Date().toISOString() })
+    })
+  }
+  /** 免模型手动新建空白配图方案：预置 1 张封面占位，用户可直接导入本地图片或手写提示词 */
+  createManualPlan(articleId: string): VisualPlan {
+    this.database.workflow.assertSaved(articleId)
+    const article = this.database.getArticle(articleId)
+    if (!article) throw new Error('文章不存在')
+    const blocks = articleBlocks(article.rawMarkdown)
+    const title = blocks[0]?.text.replace(/^#+\s*/, '') || '手动配图方案'
+    const pictures: PictureBrief[] = [{
+      id: randomUUID(),
+      kind: 'cover',
+      slot: 0,
+      subject: title,
+      purpose: '公众号文章封面',
+      ratio: '21:9',
+      alt: title,
+      caption: '',
+      priority: 'required',
+      anchor: { block: '', occurrence: 0, placement: 'top' },
+      prompt: '',
+      promptLocked: false
+    }]
+    return this.database.atomic(() => {
+      const pack = this.database.saveVisualPack({ kind: 'manual', articleId: article.id, articleVersionId: article.currentVersionId, articleStatusSnapshot: article.status, cover: { visual: '', prompt: '', overlayText: '' }, inlineImages: [], releaseImages: [], rawXml: '<visual-studio/>' })
+      const style = article.accountId ? this.store.defaultStyle(article.accountId) ?? undefined : undefined
+      return this.store.create({ id: pack.id, articleId: article.id, articleVersionId: article.currentVersionId, sourceMarkdown: article.rawMarkdown, revision: 1, nextSlot: 1, title, reasoning: '手动创建的配图方案：可增删图片项、手写提示词或直接导入本地图片。', pictures, style: style?.archived ? undefined : style, promptsStale: false, createdAt: new Date().toISOString() })
     })
   }
   savePlan(input: VisualPlan, draftRevision?: number): VisualPlan {
@@ -299,7 +330,18 @@ export class VisualStudioService {
       const updated = this.database.saveArticle({ ...article, rawMarkdown: preview.markdown, status: 'draft', source: 'manual', instruction: '应用配图方案', expectedVersionId: input.baseVersionId })
       if (preview.coverAssetId || this.database.workflow.getForm(article.id)) {
         const form = this.database.workflow.getForm(article.id)
-        this.database.workflow.saveForm({ articleId: article.id, layoutId: '', appId: form?.appId ?? '', coverAssetId: preview.coverAssetId ?? form?.coverAssetId ?? '', thumbMediaId: preview.coverAssetId ? '' : form?.thumbMediaId ?? '', author: form?.author ?? '', digest: form?.digest ?? '', contentSourceUrl: form?.contentSourceUrl ?? '' })
+        const channelAppId = this.database.getWechatPublishChannel().appId
+        this.database.workflow.saveForm({
+          articleId: article.id,
+          layoutId: '',
+          appId: form?.appId || channelAppId || '',
+          publishTitle: form?.publishTitle,
+          coverAssetId: preview.coverAssetId ?? form?.coverAssetId ?? '',
+          thumbMediaId: preview.coverAssetId ? '' : form?.thumbMediaId ?? '',
+          author: form?.author ?? '',
+          digest: form?.digest ?? '',
+          contentSourceUrl: form?.contentSourceUrl ?? ''
+        })
       }
       this.store.applied(plan.id, article.id, old?.beforeMarkdown ?? article.rawMarkdown, updated.currentVersionId, previousForm)
       return updated

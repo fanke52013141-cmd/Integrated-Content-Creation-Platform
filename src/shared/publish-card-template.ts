@@ -29,15 +29,28 @@ function typeLabel(type: CardPage['type']): string {
   })[type]
 }
 
+export interface RenderPublishCardOptions {
+  stepNumber?: number
+}
+
+export function cardStepNumberAt(pages: readonly CardPage[], index: number): number {
+  let step = 0
+  for (let i = 0; i <= index && i < pages.length; i += 1) {
+    if (pages[i].type === 'steps') step += 1
+  }
+  return Math.max(1, step)
+}
+
 /**
  * 编辑器预览和主进程出图共用的卡片模板。调用方仍需负责校验及限制图片字节数。
  */
-export function renderPublishCardDocument(page: CardPage): string {
+export function renderPublishCardDocument(page: CardPage, options?: RenderPublishCardOptions): string {
   const imageUrl = page.image && SAFE_IMAGE_DATA_URL.test(page.image) ? page.image : undefined
   const title = page.title.trim() || (page.type === 'cover' ? '把一件事讲清楚' : typeLabel(page.type))
   const body = page.text.trim()
   const imageBlock = imageUrl ? '<figure><img src="' + imageUrl + '" alt="卡片配图"></figure>' : ''
-  const stepPrefix = page.type === 'steps' ? '<span class="step-mark">01</span>' : ''
+  const stepLabel = String(Math.max(1, Math.floor(options?.stepNumber ?? 1))).padStart(2, '0')
+  const stepPrefix = page.type === 'steps' ? '<span class="step-mark">' + stepLabel + '</span>' : ''
   const hasImage = imageUrl ? 'has-image' : ''
   const headingSize = page.type === 'cover' ? 76 : 60
   return [

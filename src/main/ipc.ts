@@ -21,7 +21,7 @@ import { registerPublishingIpc } from './ipc-publishing.js'
 import { registerPublishCardsIpc } from './ipc-publish-cards.js'
 import { registerImportsIpc } from './ipc-imports.js'
 import { registerSettingsIpc } from './ipc-settings.js'
-import { getBuiltinPromptProtocol } from './gateway/prompt-registry.js'
+import { getBuiltinPromptProtocol, getBuiltinPromptProtocolMarker } from './gateway/prompt-registry.js'
 import { resolveExternalUrl, validateAccountFields, validateTopicSchema } from '../shared/domain.js'
 import type {
   AddAccountMemoryInput,
@@ -326,7 +326,7 @@ export function registerIpc(container: AppContainer): void {
     return database.getUsageLedger(days)
   })
 
-  registerVisualStudioIpc(database, visualAssets, visualStudio, visualStudioQueue)
+  registerVisualStudioIpc(database, visualAssets, visualStudio, visualStudioQueue, taskRunner)
 
   // ===== 生成任务：互斥、取消与历史台账 =====
   handle('generation:cancel', (_event, domain: string) => ({ cancelled: taskRunner.cancel({ domain: domain as GenerationDomain }) }))
@@ -414,7 +414,11 @@ export function registerIpc(container: AppContainer): void {
   )
 
   // ===== 提示词管理 =====
-  handle('prompts:list', () => database.listPromptDefs().map((item) => ({ ...item, protocol: getBuiltinPromptProtocol(item.key) })))
+  handle('prompts:list', () => database.listPromptDefs().map((item) => ({
+    ...item,
+    protocol: getBuiltinPromptProtocol(item.key),
+    protocolMarker: getBuiltinPromptProtocolMarker(item.key)
+  })))
   handle('prompts:list-versions', (_event, key: string) => {
     const trimmed = typeof key === 'string' ? key.trim() : ''
     if (!trimmed) throw new Error('缺少提示词 key')
@@ -698,8 +702,9 @@ export function registerIpc(container: AppContainer): void {
     return { configured: true, updatedAt: meta?.updatedAt }
   })
   handle('hotspots:weibo:login', () => weiboLoginService.login())
-  handle('hotspots:weibo:clear', () => {
+  handle('hotspots:weibo:clear', async () => {
     keyStore.clearWeiboCookie()
+    await weiboLoginService.clearSession().catch(() => undefined)
   })
   handle('hotspots:filter', (event, raw: FilterHotspotsInput) => {
     const input = z.object({

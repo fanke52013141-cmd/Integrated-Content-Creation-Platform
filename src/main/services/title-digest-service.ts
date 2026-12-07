@@ -84,10 +84,12 @@ export class TitleDigestService {
       }
       if (digest) {
         const existing = this.database.workflow.getForm(article.id)
+        const channelAppId = this.database.getWechatPublishChannel().appId
         this.database.workflow.saveForm({
           articleId: article.id,
           layoutId: existing?.layoutId ?? '',
-          appId: existing?.appId ?? '',
+          appId: existing?.appId || channelAppId || '',
+          publishTitle: existing?.publishTitle,
           coverAssetId: existing?.coverAssetId ?? '',
           thumbMediaId: existing?.thumbMediaId ?? '',
           author: existing?.author ?? '',

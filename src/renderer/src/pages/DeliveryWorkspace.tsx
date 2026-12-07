@@ -1,12 +1,13 @@
-import { useEffect, useState, type ComponentProps } from 'react'
+import { useEffect, useMemo, useState, type ComponentProps } from 'react'
 import type { ArticleSummary, ProviderSummary, WechatPublishChannel } from '../../../shared/contracts'
 import { createCardGroup, orderedCardPages, PUBLISH_VIEWS, type CardAngle, type CardGroup, type CardPage, type CardPlatform, type CardPublishForm, type PublishView } from '../../../shared/publish-cards'
+import { cardStepNumberAt } from '../../../shared/publish-card-template'
 import { PageHeader } from '../components/PageHeader'
 import { CardEditor, CardPreview } from '../components/publishing/CardEditor'
 import { CardDeliveryPanel } from '../components/publishing/CardDeliveryPanel'
 import { useConfirm } from '../components/useConfirm'
 import { errorMessage } from '../lib'
-import { availableModels } from '../lib/models'
+import { availableModels, decodeModelTarget, encodeModelTarget, useModelTarget } from '../lib/models'
 import { PublishingPage } from './PublishingPage'
 import './delivery-workspace.css'
 
@@ -38,7 +39,6 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
   const [articles, setArticles] = useState<ArticleSummary[]>([])
   const [articleId, setArticleId] = useState(focusArticleId ?? '')
   const [providers, setProviders] = useState<ProviderSummary[]>([])
-  const [modelIndex, setModelIndex] = useState(0)
   const [channel, setChannel] = useState<WechatPublishChannel>()
   const [angle, setAngle] = useState<CardAngle>('tutorial')
   const [customAngle, setCustomAngle] = useState('')
@@ -49,7 +49,16 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
   const [busy, setBusy] = useState(false)
   const api = window.moliu.publishCards
   const { confirm, ConfirmPortal } = useConfirm()
-  const models = availableModels(providers)
+  const models = useMemo(() => availableModels(providers), [providers])
+  const [modelTarget, setModelTarget] = useModelTarget(models, 'moliu:stage-model:publish-cards', 'publish-cards.generate')
+  const selectedModel = (() => {
+    const decoded = decodeModelTarget(modelTarget)
+    if (decoded) {
+      const matched = models.find(({ provider, model }) => provider.id === decoded.providerId && model.modelId === decoded.modelId)
+      if (matched) return matched
+    }
+    return models[0]
+  })()
   const sourceArticle = articles.find(item => item.id === group.source?.articleId)
   const sourceStale = Boolean(group.source && sourceArticle && group.source.versionId !== sourceArticle.currentVersionId)
 
@@ -70,8 +79,14 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
   }, [focusArticleId, showToast])
 
   useEffect(() => {
-    if (platform === 'wechat-newspic') void window.moliu.publishing.getWechatChannel().then(setChannel).catch(() => undefined)
-  }, [platform])
+    if (focusArticleId) setArticleId(focusArticleId)
+  }, [focusArticleId])
+
+  useEffect(() => {
+    if (!hidden && platform === 'wechat-newspic') {
+      void window.moliu.publishing.getWechatChannel().then(setChannel).catch(() => undefined)
+    }
+  }, [platform, hidden])
 
   function accept(saved: CardGroup): void {
     setGroup(saved)
@@ -103,7 +118,7 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
 
   async function generate(fillOnly: boolean): Promise<void> {
     const article = fillOnly ? sourceArticle : articles.find(item => item.id === articleId)
-    const model = models[modelIndex]
+    const model = selectedModel
     if (!article || !model) {
       showToast({ type: 'warning', message: '请选择已保存的文章并配置可用文本模型' })
       return
@@ -178,7 +193,7 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
   function addImages(files: File[]): void {
     void run(async () => {
       if (files.length + group.pages.length > 20) throw new Error('卡片组最多可包含 20 张图片')
-      if (files.some(file => !['image/png', 'image/jpeg'].includes(file.type) || file.size > 12 * 1024 * 1024)) throw new Error('请选择 12MB 以内的 PNG 或 JPEG 图片')
+      if (files.some(file => !['image/png', 'image/jpeg'].includes(file.type) || file.size > 10 * 1024 * 1024)) throw new Error('请选择 10MB 以内的 PNG 或 JPEG 图片')
       const pages = await Promise.all(files.map(async file => {
         const image = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader()
@@ -224,6 +239,17 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
           ...group, id: crypto.randomUUID(), updatedAt: '', title: group.title ? `${group.title}（副本）`.slice(0, 120) : '', deliveries: []
         }))}>复制卡片组</button>
         <button className="button ghost" disabled={busy || !group.pages.length} onClick={() => void run(async () => { await api.exportEditable(await persist()) })}>导出可编辑数据</button>
+        <button className="button ghost" disabled={busy || !group.updatedAt} onClick={() => void (async () => {
+          if (!await confirm({ title: '删除卡片组', message: `确认删除「${group.title || '未命名卡片组'}」及其交付记录？此操作不可撤销。`, confirmLabel: '确认删除', danger: true })) return
+          await run(async () => {
+            await api.remove(group.id)
+            const remaining = groups.filter(item => item.id !== group.id)
+            setGroups(remaining)
+            setGroup(remaining[0] ?? createCardGroup())
+            setDirty(false)
+            showToast({ type: 'success', message: '卡片组已删除' })
+          })
+        })()}>删除卡片组</button>
       </div>
       {dirty && <span role="status">有未保存修改</span>}
       {platform === 'wechat-newspic' && <span>{canPush ? `目标公众号 ${channel.appId}` : '验证公众号连接后即可推送草稿'}</span>}
@@ -257,9 +283,12 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
         <option value="update">更新速读</option><option value="tutorial">工具实操</option><option value="comparison">工具对比</option><option value="custom">自定义</option>
       </select></label>
       {angle === 'custom' && <input aria-label="自定义切入点" value={customAngle} onChange={event => setCustomAngle(event.target.value)} disabled={busy} maxLength={500} />}
-      <label>生成模型 <select value={modelIndex} disabled={busy} onChange={event => setModelIndex(Number(event.target.value))}>
-        {!models.length && <option value="0">暂无可用模型</option>}
-        {models.map(({ provider, model }, index) => <option key={`${provider.id}:${model.modelId}`} value={index}>{model.displayName}</option>)}
+      <label>生成模型 <select value={modelTarget} disabled={busy} onChange={event => setModelTarget(event.target.value)}>
+        {!models.length && <option value="">暂无可用模型</option>}
+        {models.map(({ provider, model }) => {
+          const value = encodeModelTarget(provider.id, model.modelId)
+          return <option key={value} value={value}>{model.displayName}</option>
+        })}
       </select></label>
       <button className="button secondary" disabled={busy || !article || !models.length} onClick={() => void generate(false)}>生成卡片组</button>
       <button className="button secondary" disabled={busy || !article} onClick={() => {
@@ -279,7 +308,7 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
       {previewPages.length ? <ol className="xiaohongshu-gallery-grid">
         {previewPages.map((page, index) => <li key={page.id}>
           <figure>
-            <CardPreview page={page} />
+            <CardPreview page={page} stepNumber={cardStepNumberAt(previewPages, index)} />
             <figcaption>{index === 0 ? '首图' : `第 ${index + 1} 张`}</figcaption>
           </figure>
         </li>)}
