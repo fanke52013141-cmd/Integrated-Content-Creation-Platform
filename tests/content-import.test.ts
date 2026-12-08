@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -86,6 +86,22 @@ describe('ContentImportService commit', () => {
     const database = new AppDatabase(join(dir, 'moliu.db'))
     return run(database).finally(() => { database.close(); rmSync(dir, { recursive: true, force: true }) })
   }
+
+  it('assigns each imported topic to both selected accounts', async () => {
+    await withDatabase(async database => {
+      const service = new ContentImportService(database)
+      const accountIds: string[] = []
+      for (const name of ['编辑账号一', '编辑账号二']) {
+        const preview = await service.preview({ kind: 'account', content: JSON.stringify({ 账号名称: name }) })
+        accountIds.push((await service.commit({ token: preview.token })).created[0].id)
+      }
+      const preview = await service.preview({ kind: 'topic', content: '- 选题一\n- 选题二\n- 选题三' })
+      const result = await service.commit({ token: preview.token, associations: { accountIds } })
+      expect(result.created).toHaveLength(3)
+      const topics = database.listTopics()
+      for (const id of accountIds) expect(topics.filter(topic => topic.accountIds.includes(id))).toHaveLength(3)
+    })
+  })
 
   it('imports topics as drafts and records the source', async () => {
     await withDatabase(async (database) => {
@@ -286,10 +302,142 @@ describe('ContentImportService commit', () => {
       expect(rejected.failed).toHaveLength(1)
       expect(database.workflow.getForm(article.id)?.author).toBe('张三')
       const mapped = await service.preview({ kind: 'publish-form', content: JSON.stringify({ writer: '李四' }) })
-      const mappedResult = await service.commit({ token: mapped.token, associations: { articleId: article.id, layoutId: layout.id }, mapping: { writer: 'author' } })
+      const mappedResult = await service.commit({ token: mapped.token, associations: { articleId: article.id, layoutId: layout.id }, mapping: { writer: 'author' }, replacePublishFields: { author: '张三' } })
       expect(mappedResult.failed).toEqual([])
       expect(database.workflow.getForm(article.id)?.author).toBe('李四')
       expect(database.workflow.getForm(article.id)?.digest).toBe('摘要')
+      const conflict = await service.preview({ kind: 'publish-form', content: JSON.stringify({ author: '外部作者', digest: '外部摘要' }) })
+      await service.commit({ token: conflict.token, associations: { articleId: article.id, layoutId: layout.id }, replacePublishFields: { author: '过期的确认', digest: '摘要' } })
+      expect(database.workflow.getForm(article.id)).toMatchObject({ author: '李四', digest: '外部摘要' })
+    })
+  })
+
+  it('retries only two failed records after eight of ten have committed', async () => {
+    await withDatabase(async database => {
+      const service = new ContentImportService(database)
+      const preview = await service.preview({ kind: 'article', content: JSON.stringify(
+        Array.from({ length: 10 }, (_, index) => ({ title: `稿件 ${index}`, body: `正文 ${index}` }))
+      ) })
+      const original = database.recordArtifactImport.bind(database)
+      const failure = vi.spyOn(database, 'recordArtifactImport').mockImplementation(input => {
+        if (input.source?.title === '稿件 2' || input.source?.title === '稿件 7') throw new Error('模拟来源写入失败')
+        return original(input)
+      })
+      const first = await service.commit({ token: preview.token })
+      expect(first.created).toHaveLength(8)
+      expect(first.retryIndexes).toEqual([2, 7])
+      expect(database.listArticles()).toHaveLength(8)
+      failure.mockRestore()
+      const retry = await service.commit({ token: preview.token })
+      expect(retry.created).toHaveLength(2)
+      expect(retry.failed).toEqual([])
+      expect(new Set(database.listArticles().map(article => article.rawMarkdown)).size).toBe(10)
+      expect(database.listArticles()).toHaveLength(10)
+    })
+  })
+
+  it.each(['article', 'layout', 'finish'] as const)('rolls back an interrupted handoff after %s write', async point => {
+    await withDatabase(async database => {
+      const service = new ContentImportService(database)
+      const draft = { body: '', material: '{"digest":"摘要"}', layout: '<title>交付</title><p>正文</p>', articleId: '', articleVersionId: '', layoutId: '' }
+      service.savePending('publish-form', draft)
+      const arrange = async (instance: ContentImportService) => ({
+        stage: 'publish-form' as const, draft, body: '# 交付\n\n正文',
+        layoutToken: (await instance.preview({ kind: 'layout', format: 'html', content: draft.layout })).token,
+        materialToken: (await instance.preview({ kind: 'publish-form', content: draft.material })).token
+      })
+      const input = await arrange(service)
+      const saveArticle = database.saveArticle.bind(database)
+      const saveLayout = database.saveArticleLayout.bind(database)
+      const recordImport = database.recordArtifactImport.bind(database)
+      if (point === 'article') {
+        vi.spyOn(database, 'saveArticle').mockImplementationOnce(value => {
+          saveArticle(value)
+          throw new Error('模拟正文写入后中断')
+        })
+      } else if (point === 'layout') {
+        vi.spyOn(database, 'saveArticleLayout').mockImplementationOnce(value => {
+          saveLayout(value)
+          throw new Error('模拟排版写入后中断')
+        })
+      } else {
+        vi.spyOn(database, 'recordArtifactImport').mockImplementation(value => {
+          recordImport(value)
+          if (value.artifactType === 'publish-form') throw new Error('模拟交付字段写入后中断')
+        })
+      }
+      expect(() => service.completePending(input)).toThrow('中断')
+      vi.restoreAllMocks()
+      expect(database.listArticles()).toHaveLength(0)
+      expect(database.listArticleLayouts()).toHaveLength(0)
+      const restarted = new ContentImportService(database)
+      expect(restarted.getPending('publish-form')).toEqual(draft)
+      const result = restarted.completePending(await arrange(restarted))
+      expect(database.listArticles()).toHaveLength(1)
+      expect(database.listArticleLayouts()).toHaveLength(1)
+      expect(database.workflow.getForm(result.articleId)?.digest).toBe('摘要')
+      expect(restarted.getPending('publish-form')).toBeNull()
+    })
+  })
+
+  it.each(['json', 'csv'] as const)('rejects 501 %s articles without writing any', async (format) => {
+    await withDatabase(async (database) => {
+      const service = new ContentImportService(database)
+      const content = format === 'json'
+        ? JSON.stringify(Array.from({ length: 501 }, (_, i) => ({ title: `稿件 ${i}`, body: '正文' })))
+        : ['标题,正文', ...Array.from({ length: 501 }, (_, i) => `稿件 ${i},正文`)].join('\n')
+      const preview = await service.preview({ kind: 'article', format, content })
+      expect(preview.items).toHaveLength(0)
+      expect(preview.errors.join()).toContain('共有 501 条，单次最多导入 500 条')
+      await expect(service.commit({ token: preview.token })).rejects.toThrow('501')
+      expect(database.listArticles()).toHaveLength(0)
+    })
+  })
+
+  it('reports the skipped article and imports only the two valid records', async () => {
+    await withDatabase(async (database) => {
+      const service = new ContentImportService(database)
+      const preview = await service.preview({ kind: 'article', format: 'json',
+        content: JSON.stringify([{ body: '# 稿一' }, { title: '空稿' }, { body: '# 稿三' }]) })
+      expect(preview.warnings).toEqual(['第 2 条缺少有效正文，已跳过'])
+      expect((await service.commit({ token: preview.token })).created).toHaveLength(2)
+      await expect(service.commit({ token: preview.token })).rejects.toThrow('预览已过期')
+      expect(database.listArticles()).toHaveLength(2)
+    })
+  })
+
+  it('imports into the selected article version and rejects a stale base', async () => {
+    await withDatabase(async (database) => {
+      const article = database.saveArticle({ materialIds: [], manualOutline: '原始提纲', status: 'locked', rawMarkdown: '# 原稿', source: 'manual' })
+      const service = new ContentImportService(database)
+      const input = { kind: 'article', format: 'markdown', content: '# 修订稿\n\n正文' } as const
+      const associations = { articleId: article.id, articleVersionId: article.currentVersionId }
+      const first = await service.preview(input)
+      const second = await service.preview(input)
+      expect((await service.commit({ token: first.token, associations })).created[0].id).toBe(article.id)
+      expect((await service.commit({ token: second.token, associations })).failed[0].message).toContain('文章已有新版本')
+      expect(database.getArticle(article.id)).toMatchObject({ versionCount: 2, manualOutline: '原始提纲', status: 'locked' })
+      expect(database.listArticles()).toHaveLength(1)
+    })
+  })
+
+  it('binds imported review comments to the historical version chosen by the editor', async () => {
+    await withDatabase(async (database) => {
+      const original = database.saveArticle({ materialIds: [], manualOutline: '', status: 'draft', rawMarkdown: '# 初稿', source: 'manual' })
+      const current = database.saveArticle({ ...original, rawMarkdown: '# 修订', source: 'manual' })
+      const service = new ContentImportService(database)
+      const preview = await service.preview({ kind: 'review', content: JSON.stringify({ problems: [{ issue: '补来源', position: '第三段' }] }) })
+      expect((await service.commit({ token: preview.token, associations: { articleId: current.id, articleVersionId: original.currentVersionId } })).created).toHaveLength(1)
+      expect(database.listReviewTasks(current.id)[0]).toMatchObject({ articleVersionId: original.currentVersionId, articleVersionNumber: 1 })
+      expect(database.getArticle(current.id)?.versionCount).toBe(2)
+    })
+  })
+
+  it('rejects HTML as an article import format', async () => {
+    await withDatabase(async (database) => {
+      const service = new ContentImportService(database)
+      await expect(service.preview({ kind: 'article', format: 'html', content: '<p>外部正文</p>' }))
+        .rejects.toThrow('成品 HTML 请在文章排版中使用')
     })
   })
 

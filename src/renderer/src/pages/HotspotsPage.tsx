@@ -481,6 +481,19 @@ export function HotspotsPage({
     setIgnoredAssessmentKeys((current) => new Set([...current, hotItemKey(item)]))
   }
 
+  const manualEntryDialogs = <>
+    <ManualHotDialog open={manualHotOpen} onClose={() => setManualHotOpen(false)} onSave={saveManualHot} />
+    <ImportDialog
+      open={hotImportOpen}
+      kind="hot-item"
+      targetFields={['标题', '链接', '来源', '热度', '摘要']}
+      associations={{ accountId: currentAccountId }}
+      onClose={() => setHotImportOpen(false)}
+      onImported={() => { void window.moliu.hotspots.listFavorites(true).then(setFavorites) }}
+      showToast={showToast}
+    />
+  </>
+
   if (bootError) {
     return (
       <section className="hotspot-boot-error">
@@ -490,6 +503,10 @@ export function HotspotsPage({
         <button className="button primary" onClick={() => window.location.reload()}>
           <RefreshCw size={16} />重新启动
         </button>
+        <button className="button secondary" onClick={() => setManualHotOpen(true)}>手动添加</button>
+        <button className="button secondary" onClick={() => setHotImportOpen(true)}>导入热点</button>
+        <button className="button secondary" onClick={() => onNavigate('topics')}>去选题</button>
+        {manualEntryDialogs}
       </section>
     )
   }
@@ -1003,16 +1020,7 @@ export function HotspotsPage({
         </ModalBase>
       )}
       {ConfirmPortal}
-      <ManualHotDialog open={manualHotOpen} onClose={() => setManualHotOpen(false)} onSave={saveManualHot} />
-      <ImportDialog
-        open={hotImportOpen}
-        kind="hot-item"
-        targetFields={['标题', '链接', '来源', '热度', '摘要']}
-        associations={{ accountId: currentAccountId }}
-        onClose={() => setHotImportOpen(false)}
-        onImported={() => { void window.moliu.hotspots.listFavorites(true).then(setFavorites) }}
-        showToast={showToast}
-      />
+      {manualEntryDialogs}
     </div>
   )
 }

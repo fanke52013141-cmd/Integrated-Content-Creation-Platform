@@ -6,6 +6,7 @@ import type { ArticleSummary, ProviderSummary, ReviewFailure, ReviewRole, Review
 import type { RouteId } from '../components/Layout'
 import type { ToastState } from '../components/Toast'
 import { ImportDialog } from '../components/ImportDialog'
+import { PendingImport } from '../components/PendingImport'
 import { ManualReviewProblemDialog } from '../components/ManualReviewProblemDialog'
 import { ModalBase } from '../components/ModalBase'
 import { useSelectedArticle } from '../hooks/useSelectedArticle'
@@ -269,6 +270,10 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
     <PageHeader
       title="内容评审"
       actions={<div className="page-intro-actions">
+        <PendingImport stage="review" onCompleted={({ articleId }) => {
+          setArticleId(articleId)
+          void refresh().then(() => refreshTasks(articleId)).catch(error => showToast({ type: 'error', message: errorMessage(error) }))
+        }} />
         <button className="button secondary" onClick={() => setRoleDialogOpen(true)}><UsersRound size={16} aria-hidden="true" />评审角色</button>
         <button className="button secondary" disabled={!selectedArticle} onClick={() => void openManualProblem()} title={selectedArticle ? undefined : '先选择一篇文章'}><Plus size={16} />手动加问题</button>
         <details className="review-more-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
@@ -438,6 +443,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
     <ImportDialog
       open={importOpen}
       kind="review"
+      reviewVersions={selectedArticle?.versions}
       targetFields={['位置', '严重度', '问题', '建议']}
       associations={{ articleId: selectedArticle?.id }}
       onClose={() => setImportOpen(false)}

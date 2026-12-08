@@ -94,6 +94,7 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
   useEffect(() => { document.documentElement.dataset.writingFocus = focused ? 'true' : 'false'; return () => { delete document.documentElement.dataset.writingFocus } }, [focused])
   const [importOpen, setImportOpen] = useState(Boolean(importMode))
   const [fileImportOpen, setFileImportOpen] = useState(false)
+  const [revisionImport, setRevisionImport] = useState<{ articleId: string; articleVersionId: string; label: string }>()
   const [importing, setImporting] = useState(false)
   const [retrying, setRetrying] = useState(false)
   // 页内跳转（如 文章→文章?import=1）不会重建组件：importMode 变化时同步打开导入面板
@@ -344,13 +345,13 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
       title="文章创作"
       actions={<>
         {compactLibrary && <button className="button secondary" aria-haspopup="dialog" aria-expanded={libraryOpen} onClick={() => setLibraryOpen(true)}><LibraryBig size={16} />切换文章 · {total}</button>}
-        {/* 两个导入入口合并为一个菜单（原「导入现成稿」「导入 DOCX/HTML」并排语义重复） */}
-        <details className="article-more-actions" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary className="button secondary" aria-haspopup="menu"><FileUp size={16} />导入 ▾</summary><div onClick={(event) => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.parentElement?.removeAttribute('open') }}><button className="button ghost" title="粘贴 Markdown 或导入 .md/.txt 文件，直接成为一篇文章" onClick={() => setImportOpen(true)}>导入现成稿</button><button className="button ghost" title="上传 Word（DOCX）或 HTML 文件，转换为可编辑草稿" onClick={() => setFileImportOpen(true)}>导入 DOCX/HTML</button></div></details>
+        {/* 两个导入入口合并为一个菜单（原「导入现成稿」「导入文章文件」并排语义重复） */}
+        <details className="article-more-actions" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary className="button secondary" aria-haspopup="menu"><FileUp size={16} />导入 ▾</summary><div onClick={(event) => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.parentElement?.removeAttribute('open') }}><button className="button ghost" title="粘贴 Markdown 或从空白稿开始写" onClick={() => setImportOpen(true)}>导入现成稿</button><button className="button ghost" title="从 DOCX、Markdown、TXT、CSV 或 JSON 文件创建文章草稿" onClick={() => setFileImportOpen(true)}>导入文章文件</button>{selected && <button className="button ghost" disabled={dirty} title={dirty ? "请先保存正文再导入修订稿" : undefined} onClick={() => { setRevisionImport({ articleId: selected.id, articleVersionId: selected.currentVersionId, label: `${articleTitle(selected.rawMarkdown)} · 第 ${selected.versionCount} 版` }); setFileImportOpen(true) }}>导入为本文新版本</button>}</div></details>
         <button className="button primary" onClick={() => setComposerOpen(true)}><PenLine size={16} />新建草稿</button>
         {!compactLibrary && <button className="button secondary" onClick={() => onNavigate('frameworks')}><WandSparkles size={16} />内容框架</button>}
         {selected && !compactLibrary && <button className="button secondary compact focus-toggle" onClick={() => setFocused(value => !value)}>{focused ? '退出专注写作' : '专注写作'}</button>}
         {selected && <button className="button secondary" onClick={() => onNavigate('publishing', { articleId: selected.id })}>准备发布</button>}
-        {compactLibrary && <details className="article-more-actions" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary className="button secondary">更多操作</summary><div onClick={(event) => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.parentElement?.removeAttribute('open') }}><button className="button ghost" onClick={() => setFileImportOpen(true)}><FileUp size={16} />导入 DOCX/HTML</button><button className="button ghost" onClick={() => onNavigate('frameworks')}><WandSparkles size={16} />内容框架</button>{selected && <button className="button ghost" onClick={() => setFocused(value => !value)}>{focused ? '退出专注写作' : '专注写作'}</button>}</div></details>}
+        {compactLibrary && <details className="article-more-actions" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary className="button secondary">更多操作</summary><div onClick={(event) => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.parentElement?.removeAttribute('open') }}><button className="button ghost" onClick={() => setFileImportOpen(true)}><FileUp size={16} />导入文章文件</button><button className="button ghost" onClick={() => onNavigate('frameworks')}><WandSparkles size={16} />内容框架</button>{selected && <button className="button ghost" onClick={() => setFocused(value => !value)}>{focused ? '退出专注写作' : '专注写作'}</button>}</div></details>}
         {selected?.status === 'locked' && <>
           <button className="button secondary" onClick={() => onNavigate('reviews', { articleId: selected.id })}><Check size={16} />去评审</button>
           <button className="button secondary" onClick={() => onNavigate('visuals', { articleId: selected.id })}><Image size={16} />去配图</button>
@@ -402,8 +403,9 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     <ImportDialog
       open={fileImportOpen}
       kind="article"
-      associations={{ accountId: accountId || undefined }}
-      onClose={() => setFileImportOpen(false)}
+      associations={revisionImport ? { articleId: revisionImport.articleId, articleVersionId: revisionImport.articleVersionId } : { accountId: accountId || undefined }}
+      articleTargetLabel={revisionImport?.label}
+      onClose={() => { setFileImportOpen(false); setRevisionImport(undefined) }}
       onImported={(result) => {
         void refresh().then(() => {
           if (result.created[0]) setSelectedId(result.created[0].id)

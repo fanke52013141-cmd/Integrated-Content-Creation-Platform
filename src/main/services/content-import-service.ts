@@ -4,8 +4,11 @@ import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:
 import { importTemplateDefinition } from './import-templates.js'
 import type { VisualAssetService } from './visual-asset-service.js'
 import mammoth from 'mammoth'
+import { z } from 'zod'
 import type {
   ContentImportCommitInput,
+  CompletePendingImport,
+  CompletedPendingImport,
   ContentImportFormat,
   ContentImportKind,
   ContentImportPreview,
@@ -16,6 +19,7 @@ import type {
   HotItem,
   LocalFileResult,
   PickedImportFile,
+  PendingImportStage,
   PublishFormDraft,
   ReviewSeverity,
   VisualPack
@@ -28,6 +32,16 @@ const MAX_FILE_BYTES = 15 * 1024 * 1024
 const MAX_CONTENT_CHARS = 1_000_000
 const MAX_ITEMS = 500
 const PREVIEW_TTL_MS = 15 * 60 * 1000
+export const pendingImportDraftSchema = z.object({
+  id: z.string().max(64).optional(),
+  name: z.string().max(120).optional(),
+  body: z.string().max(1_000_000),
+  material: z.string().max(1_000_000),
+  layout: z.string().max(1_000_000),
+  articleId: z.string(),
+  articleVersionId: z.string(),
+  layoutId: z.string()
+})
 
 export interface ParsedImportVisualAsset {
   kind: 'cover' | 'inline' | 'release'
@@ -65,6 +79,7 @@ export interface ParsedImportBatch {
 interface CachedPreview {
   batch: ParsedImportBatch
   expiresAt: number
+  retryIndexes?: number[]
 }
 
 const KIND_FORMATS: Record<ContentImportKind, ContentImportFormat[]> = {
@@ -72,7 +87,7 @@ const KIND_FORMATS: Record<ContentImportKind, ContentImportFormat[]> = {
   'hot-item': ['json', 'csv', 'text'],
   topic: ['csv', 'markdown', 'json', 'text'],
   framework: ['csv', 'markdown', 'json', 'text'],
-  article: ['csv', 'markdown', 'json', 'docx', 'html', 'text'],
+  article: ['csv', 'markdown', 'json', 'docx', 'text'],
   review: ['markdown', 'json', 'csv', 'text'],
   'visual-plan': ['csv', 'json'],
   layout: ['html', 'json'],
@@ -245,11 +260,11 @@ export function parseTopicJson(content: string): ParsedImportItem[] {
   return items
 }
 
-function csvRecords(content: string): Array<Record<string, string>> {
+function csvRecords(content: string, limit = MAX_ITEMS): Array<Record<string, string>> {
   const rows = parseCsv(content)
   if (!rows.length) return []
   const header = rows[0].map((cell) => cell.trim())
-  return rows.slice(1).slice(0, MAX_ITEMS).map((cells) => Object.fromEntries(header.map((name, index) => [name, cells[index]?.trim() ?? '']).filter(([name]) => Boolean(name))))
+  return rows.slice(1, limit + 1).map((cells) => Object.fromEntries(header.map((name, index) => [name, cells[index]?.trim() ?? '']).filter(([name]) => Boolean(name))))
 }
 
 function fieldValueCsv(content: string): Record<string, string> {
@@ -350,15 +365,23 @@ export function parseFrameworkMarkdown(content: string): ParsedImportItem[] {
     : []
 }
 
-export function parseArticleJson(content: string): ParsedImportItem[] {
+export function parseArticleJson(content: string, warnings: string[] = []): ParsedImportItem[] {
   const parsed = JSON.parse(content) as unknown
   const roots = Array.isArray(parsed) ? parsed : [parsed]
   const items: ParsedImportItem[] = []
-  for (const root of roots.slice(0, MAX_ITEMS)) {
-    if (!root || typeof root !== 'object') continue
+  if (roots.length > MAX_ITEMS) throw new Error(`共有 ${roots.length} 条，单次最多导入 ${MAX_ITEMS} 条`)
+  for (const [index, root] of roots.entries()) {
+    if (!root || typeof root !== 'object' || Array.isArray(root)) {
+      warnings.push(`第 ${index + 1} 条不是文章对象，已跳过`)
+      continue
+    }
     const record = root as Record<string, unknown>
-    const markdown = normalizeText(String(record.markdown ?? record.rawMarkdown ?? record.content ?? record.body ?? ''))
-    if (!markdown) continue
+    const body = record.markdown ?? record.rawMarkdown ?? record.content ?? record.body
+    const markdown = typeof body === 'string' ? normalizeText(body) : ''
+    if (!markdown) {
+      warnings.push(`第 ${index + 1} 条缺少有效正文，已跳过`)
+      continue
+    }
     const title = String(record.title ?? '').trim()
     items.push({
       title: itemTitle(title || markdown.match(/^#\s+(.+)$/m)?.[1] || '未命名文章', '未命名文章'),
@@ -369,12 +392,17 @@ export function parseArticleJson(content: string): ParsedImportItem[] {
   return items
 }
 
-export function parseArticleCsv(content: string): ParsedImportItem[] {
+export function parseArticleCsv(content: string, warnings: string[] = []): ParsedImportItem[] {
   const items: ParsedImportItem[] = []
-  for (const row of csvRecords(content)) {
+  const records = csvRecords(content, Infinity)
+  if (records.length > MAX_ITEMS) throw new Error(`共有 ${records.length} 条，单次最多导入 ${MAX_ITEMS} 条`)
+  for (const [index, row] of records.entries()) {
     const title = (row['标题'] || row['文章标题'] || '').trim()
     const markdown = normalizeText(row['正文'] || row['文章内容'] || row['Markdown'] || row['markdown'] || row['内容'] || '')
-    if (!markdown) continue
+    if (!markdown) {
+      warnings.push(`第 ${index + 1} 条数据缺少有效正文，已跳过`)
+      continue
+    }
     items.push({
       title: itemTitle(title || markdown.match(/^#\s+(.+)$/m)?.[1] || '未命名文章', '未命名文章'),
       rawMarkdown: markdown.startsWith('#') || !title ? markdown : `# ${title}\n\n${markdown}`,
@@ -716,6 +744,7 @@ export function detectPasteFormat(kind: ContentImportKind, content: string): Con
 async function parseBatch(kind: ContentImportKind, format: ContentImportFormat, content: string, source: ContentImportSource, baseDir?: string): Promise<ParsedImportBatch> {
   try {
     let items: ParsedImportItem[] = []
+    const warnings: string[] = []
     if (kind === 'account') {
       items = parseAccountContent(content, format)
     } else if (kind === 'hot-item') {
@@ -729,8 +758,8 @@ async function parseBatch(kind: ContentImportKind, format: ContentImportFormat, 
       else if (format === 'csv') items = parseFrameworkCsv(content)
       else items = parseFrameworkMarkdown(content)
     } else if (kind === 'article') {
-      if (format === 'json') items = parseArticleJson(content)
-      else if (format === 'csv') items = parseArticleCsv(content)
+      if (format === 'json') items = parseArticleJson(content, warnings)
+      else if (format === 'csv') items = parseArticleCsv(content, warnings)
       else items = parseArticleMarkdown(content)
     } else if (kind === 'review') {
       items = parseReviewContent(content, format)
@@ -746,7 +775,7 @@ async function parseBatch(kind: ContentImportKind, format: ContentImportFormat, 
     const errors: string[] = []
     if (!items.length) errors.push(`没有解析到可导入的${KIND_LABEL[kind]}内容`)
     if (items.length > MAX_ITEMS) errors.push(`单次最多导入 ${MAX_ITEMS} 条，请拆分后再试`)
-    return { kind, source, items: items.slice(0, MAX_ITEMS), errors, warnings: [] }
+    return { kind, source, items: items.slice(0, MAX_ITEMS), errors, warnings }
   } catch (error) {
     return {
       kind,
@@ -764,6 +793,23 @@ export class ContentImportService {
   private pickedFiles = new Set<string>()
 
   constructor(private readonly database: AppDatabase, private readonly visualAssets?: VisualAssetService) {}
+
+  getPending(stage: PendingImportStage): z.infer<typeof pendingImportDraftSchema> | null {
+    return this.listPending(stage)[0] ?? null
+  }
+
+  listPending(stage: PendingImportStage): Array<z.infer<typeof pendingImportDraftSchema>> {
+    const stored = this.database.settings.get(`pending-import:${stage}`, z.union([
+      pendingImportDraftSchema.array(), pendingImportDraftSchema, z.null()
+    ]), null)
+    return Array.isArray(stored) ? stored : stored ? [stored] : []
+  }
+
+  savePending(stage: PendingImportStage, draft: z.infer<typeof pendingImportDraftSchema> | null): void {
+    const entries = this.listPending(stage).filter(item => item.id !== draft?.id)
+    if (draft && entries.length >= 50) throw new Error('本环节最多暂存 50 份材料，请先办理已有待办')
+    this.database.settings.set(`pending-import:${stage}`, draft ? [draft, ...entries] : entries)
+  }
 
   async downloadTemplate(kind: ContentImportKind): Promise<LocalFileResult> {
     const template = importTemplateDefinition(kind)
@@ -819,7 +865,7 @@ export class ContentImportService {
       const info = await stat(filePath)
       if (info.size > MAX_FILE_BYTES) throw new Error('文件超过 15MB 上限，请拆分后再导入')
       fileBuffer = await readFile(input.filePath)
-      format = input.format ?? formatForFile(input.filePath)
+      format = input.kind === 'article' ? formatForFile(filePath) : input.format ?? formatForFile(filePath)
       fileName = basename(input.filePath)
       if (format !== 'docx') content = fileBuffer.toString('utf8')
       else content = ''
@@ -829,6 +875,9 @@ export class ContentImportService {
       fileName = fileName ?? (input.content ? '粘贴内容' : undefined)
     }
     let docxWarning = ''
+    if (input.kind === 'article' && !KIND_FORMATS.article.includes(format)) {
+      throw new Error('文章导入支持 DOCX、Markdown、TXT、CSV 和 JSON。成品 HTML 请在文章排版中使用。')
+    }
     if (format === 'docx') {
       if (!fileBuffer) throw new Error('DOCX 只支持从文件导入')
       const result = await docxToMarkdown(fileBuffer)
@@ -888,12 +937,61 @@ export class ContentImportService {
   }
 
   async commit(input: ContentImportCommitInput): Promise<ContentImportResult> {
+    const operation = this.commitSteps(input)
+    let step = operation.next()
+    while (!step.done) {
+      try { await step.value }
+      catch (error) { step = operation.throw(error); continue }
+      step = operation.next()
+    }
+    return step.value
+  }
+
+  completePending(input: CompletePendingImport, onRollback?: () => void): CompletedPendingImport {
+    const { stage, draft, layoutToken, materialToken } = input
+    const allowed = (token: string | undefined, kind: ContentImportKind) => {
+      if (!token) return
+      const batch = this.previews.get(token)?.batch
+      if (!batch || batch.kind !== kind || batch.items.length !== 1 || batch.items[0].visualAssets?.length) {
+        throw new Error('材料预览无效，请重新解析')
+      }
+    }
+    allowed(layoutToken, 'layout')
+    allowed(materialToken, stage)
+    if (!draft.articleId && !input.body.trim()) throw new Error('请补充正文')
+    if (!layoutToken && !materialToken && !draft.layoutId) throw new Error('请先填写本环节的材料')
+    const complete = () => this.database.atomic(() => {
+      const article = draft.articleId ? this.database.getArticle(draft.articleId) : this.database.saveArticle({
+        rawMarkdown: input.body, materialIds: [], manualOutline: '', status: 'draft', source: 'manual'
+      })
+      if (!article || (draft.articleId && article.currentVersionId !== draft.articleVersionId)) throw new Error('所选正文已变化，请重新选择并核对版本')
+      let layoutId = draft.layoutId
+      const apply = (token: string): string => {
+        const step = this.commitSteps({ token, associations: { articleId: article.id, articleVersionId: article.currentVersionId, layoutId: layoutId || undefined },
+          replacePublishFields: input.replacePublishFields }).next()
+        if (!step.done) throw new Error('请先单独导入图片文件')
+        if (step.value.failed.length || step.value.created.length !== 1) throw new Error(step.value.failed[0]?.message || '导入未完成')
+        return step.value.created[0].id
+      }
+      if (layoutToken) layoutId = apply(layoutToken)
+      const materialId = materialToken ? apply(materialToken) : layoutId
+      this.database.settings.set(`pending-import:${stage}`, this.listPending(stage).filter(item => item.id !== draft.id))
+      return { articleId: article.id, layoutId, materialId }
+    })
+    try { return complete() }
+    catch (error) { onRollback?.(); throw error }
+  }
+
+  private *commitSteps(input: ContentImportCommitInput): Generator<Promise<unknown>, ContentImportResult> {
     this.cleanup()
     const cached = this.previews.get(input.token)
     if (!cached) throw new Error('导入预览已过期，请重新选择文件')
     const { batch } = cached
+    if (batch.errors.length) throw new Error(batch.errors.join('；'))
     const associations = input.associations ?? {}
     if (associations.accountId && !this.database.getAccount(associations.accountId)) throw new Error('关联的账号不存在')
+    const topicAccountIds = [...new Set(associations.accountIds ?? (associations.accountId ? [associations.accountId] : []))]
+    if (batch.kind === 'topic' && topicAccountIds.some(id => !this.database.getAccount(id))) throw new Error('部分目标账号已不存在，请重新选择')
     if (associations.topicId && !this.database.getTopic(associations.topicId)) throw new Error('关联的选题不存在')
     if (associations.frameworkId && !this.database.getFramework(associations.frameworkId)) throw new Error('关联的框架不存在')
     if (associations.articleId && !this.database.getArticle(associations.articleId)) throw new Error('关联的文章不存在')
@@ -903,261 +1001,295 @@ export class ContentImportService {
       if (!fields || !mapping) return fields ?? {}
       const next: Record<string, string> = {}
       for (const [source, value] of Object.entries(fields)) {
-        const target = mapping[source]
+        const target: string | undefined = mapping[source]
         if (target === '' || target === '不导入') continue
-        next[(target ?? source).trim() || source] = value
+        const field = (target ?? source).trim() || source
+        if (Object.hasOwn(next, field) && next[field] !== value) throw new Error(`多个源字段映射到「${field}」，请调整映射`)
+        next[field] = value
       }
       return next
     }
     const existingId = (item: ParsedImportItem): string | undefined => input.mode === 'new-version' ? item.existing?.artifactId : undefined
     const created: ContentImportResult['created'] = []
     const failed: ContentImportResult['failed'] = []
+    if (batch.kind === 'article' && associations.articleId && (batch.items.length !== 1 || !associations.articleVersionId)) {
+      throw new Error('更新本文需要选择一篇修订稿，并确认目标版本')
+    }
+    this.previews.delete(input.token)
+    const service = this
     for (const [index, item] of batch.items.entries()) {
+      if (cached.retryIndexes && !cached.retryIndexes.includes(index)) continue
       try {
-        const contentHash = createHash('sha256').update(item.rawMarkdown ?? JSON.stringify(item.fields ?? item.sections ?? item.hotItem ?? item.reviewProblems ?? item.visualPlan ?? {})).digest('hex')
-        if (batch.kind === 'account') {
-          const fields = { ...mapFields(item.fields) }
-          if (!fields['账号名称']) fields['账号名称'] = item.title
-          const baseFields = createAccountFields(fields)
-          const known = new Set(baseFields.map((field) => field.name))
-          for (const [name, value] of Object.entries(fields)) {
-            if (!known.has(name)) baseFields.push({ id: crypto.randomUUID(), name, value, isDefault: false, source: 'user' })
-          }
-          const saved = this.database.saveAccount({
-            id: existingId(item),
-            fields: baseFields,
-            wizardAnswers: [],
-            status: 'draft',
-            source: 'manual'
-          })
-          this.database.recordArtifactImport({
-            artifactType: 'account', artifactId: saved.id, versionId: saved.currentVersionId,
-            tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
-            contentHash, source: { title: item.title }
-          })
-          created.push({ id: saved.id, title: saved.name, versionId: saved.currentVersionId })
-        } else if (batch.kind === 'hot-item') {
-          if (!item.hotItem) throw new Error('没有可导入的热点')
-          const result = this.database.addHotFavorite({
-            hotItem: item.hotItem,
-            accountId: associations.accountId,
-            tags: ['待选题']
-          })
-          this.database.recordArtifactImport({
-            artifactType: 'hot-favorite', artifactId: result.favorite.id,
-            tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
-            contentHash, source: { title: item.title }
-          })
-          created.push({ id: result.favorite.id, title: item.hotItem.title })
-        } else if (batch.kind === 'topic') {
-          const fields = { ...mapFields(item.fields) }
-          if (!fields['选题主题']) fields['选题主题'] = item.title
-          const saved = this.database.saveTopic({
-            id: existingId(item),
-            seedKeyword: (fields['选题主题'] || item.title).slice(0, 300),
-            accountIds: associations.accountId ? [associations.accountId] : [],
-            relatedHotIds: [],
-            status: 'draft',
-            source: 'manual',
-            fields
-          })
-          this.database.recordArtifactImport({
-            artifactType: 'topic', artifactId: saved.id, versionId: saved.currentVersionId,
-            tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
-            contentHash, source: { title: item.title }
-          })
-          created.push({ id: saved.id, title: item.title, versionId: saved.currentVersionId })
-        } else if (batch.kind === 'framework') {
-          const sections = item.sections ?? []
-          if (!sections.length) throw new Error('没有可导入的章节')
-          const saved = this.database.saveFramework({
-            id: existingId(item),
-            topicId: associations.topicId,
-            accountId: associations.accountId,
-            materialIds: [],
-            manualTopic: item.title,
-            status: 'draft',
-            sections
-          })
-          this.database.recordArtifactImport({
-            artifactType: 'framework', artifactId: saved.id, versionId: saved.currentVersionId,
-            tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
-            contentHash, source: { title: item.title }
-          })
-          created.push({ id: saved.id, title: item.title, versionId: saved.currentVersionId })
-        } else if (batch.kind === 'article') {
-          if (!item.rawMarkdown) throw new Error('没有可导入的正文')
-          const saved = this.database.saveArticle({
-            id: existingId(item),
-            frameworkId: associations.frameworkId,
-            accountId: associations.accountId,
-            materialIds: [],
-            manualOutline: '',
-            status: 'draft',
-            rawMarkdown: item.rawMarkdown,
-            source: 'manual'
-          })
-          this.database.recordArtifactImport({
-            artifactType: 'article', artifactId: saved.id, versionId: saved.currentVersionId,
-            tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
-            contentHash, source: { title: item.title }
-          })
-          created.push({ id: saved.id, title: item.title, versionId: saved.currentVersionId })
-        } else if (batch.kind === 'review') {
-          if (!associations.articleId) throw new Error('导入评审前请先选择一篇文章')
-          const article = this.database.getArticle(associations.articleId)
-          if (!article) throw new Error('目标文章不存在')
-          const problems = item.reviewProblems ?? []
-          if (!problems.length) throw new Error('没有可导入的评审问题')
-          const task = this.database.createReviewTask({
-            articleId: article.id,
-            articleVersionId: article.currentVersionId,
-            articleVersionNumber: article.versionCount,
-            roleIds: []
-          })
-          this.database.addReviewOpinion({
-            taskId: task.id,
-            roleName: '外部评审',
-            dimensions: [],
-            overallSuggestion: '',
-            rawXml: '',
-            extractionMatched: true,
-            problems: problems.map((problem) => ({
-              position: problem.position,
-              severity: problem.severity,
-              issue: problem.issue,
-              suggestion: problem.suggestion,
-              adopted: false,
-              isManual: true
-            }))
-          })
-          this.database.finishReviewTask(task.id, 'completed', [])
-          this.database.recordArtifactImport({
-            artifactType: 'review-task', artifactId: task.id,
-            tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
-            contentHash, source: { title: item.title }
-          })
-          created.push({ id: task.id, title: item.title })
-        } else if (batch.kind === 'visual-plan') {
-          if (!associations.articleId) throw new Error('导入配图方案前请先选择一篇文章')
-          if (!item.visualPlan) throw new Error('没有可导入的配图方案')
-          const visualPlan = item.visualPlan
-          const article = this.database.getArticle(associations.articleId)
-          if (!article) throw new Error('目标文章不存在')
-          const studioPictures: PictureBrief[] = []
-          this.database.workflow.assertSaved(article.id)
-          const blocks = articleBlocks(article.rawMarkdown)
-          const source = item.visualPlan
-          const add = (kind: PictureBrief['kind'], visual: { prompt: string; ratio?: string; location?: string; purpose?: string; alt?: string; visual?: string; overlayText?: string }): void => {
-            if (typeof visual.prompt !== 'string' || visual.prompt.length > 6000) throw new Error('每张图需要有效提示词，最多6000字')
-            const ratio = visual.ratio || (kind === 'cover' ? '21:9' : '16:9')
-            if (!['21:9','16:9','4:3','3:4','1:1'].includes(ratio)) throw new Error(`当前工作台不支持比例 ${ratio}，请修改图片比例`)
-            const location = visual.location?.trim() || ''
-            const matches = blocks.filter(block => block.text === location && !/```|~~~/.test(block.text))
-            const block = matches.length === 1 ? matches[0] : undefined
-            const subject = (visual.visual || visual.purpose || location || (kind === 'cover' ? '外部封面' : '外部配图')).slice(0,2000)
-            studioPictures.push({id:randomUUID(),kind,slot:studioPictures.length,subject,purpose:(visual.purpose||'外部导入，待人工确认').slice(0,1500),ratio,alt:(visual.alt||'').slice(0,500),caption:(visual.overlayText||'').slice(0,500),priority:kind==='cover'?'required':'optional',prompt:visual.prompt,promptLocked:Boolean(visual.prompt.trim()),promptStale:!visual.prompt.trim(),anchor:kind==='cover'?{block:'',occurrence:0,placement:'top'}:{versionId:article.currentVersionId,block:block?.text||`未确认外部位置：${location || subject}`,occurrence:block?.occurrence||0,placement:'after'}})
-          }
-          if (source.cover.prompt?.trim()) add('cover',source.cover)
-          source.inlineImages.forEach(image=>add('inline',image))
-          source.releaseImages.forEach(image=>add('release',image))
-          if (!studioPictures.length || studioPictures.length > 12) throw new Error('工作台方案需包含1至12张图片')
-          const saved = this.database.atomic(() => {
-            const pack = this.database.saveVisualPack({
-              kind: 'manual',
+        const write = function* (this: ContentImportService): Generator<Promise<unknown>, void> {
+          const contentHash = createHash('sha256').update(item.rawMarkdown ?? JSON.stringify(item.fields ?? item.sections ?? item.hotItem ?? item.reviewProblems ?? item.visualPlan ?? {})).digest('hex')
+          if (batch.kind === 'account') {
+            const fields = { ...mapFields(item.fields) }
+            if (!fields['账号名称']) fields['账号名称'] = item.title
+            const baseFields = createAccountFields(fields)
+            const known = new Set(baseFields.map((field) => field.name))
+            for (const [name, value] of Object.entries(fields)) {
+              if (!known.has(name)) baseFields.push({ id: crypto.randomUUID(), name, value, isDefault: false, source: 'user' })
+            }
+            const saved = this.database.saveAccount({
+              id: existingId(item),
+              fields: baseFields,
+              wizardAnswers: [],
+              status: 'draft',
+              source: 'manual'
+            })
+            this.database.recordArtifactImport({
+              artifactType: 'account', artifactId: saved.id, versionId: saved.currentVersionId,
+              tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
+              contentHash, source: { title: item.title }
+            })
+            created.push({ id: saved.id, title: saved.name, versionId: saved.currentVersionId })
+          } else if (batch.kind === 'hot-item') {
+            if (!item.hotItem) throw new Error('没有可导入的热点')
+            const result = this.database.addHotFavorite({
+              hotItem: item.hotItem,
+              accountId: associations.accountId,
+              tags: ['待选题']
+            })
+            this.database.recordArtifactImport({
+              artifactType: 'hot-favorite', artifactId: result.favorite.id,
+              tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
+              contentHash, source: { title: item.title }
+            })
+            created.push({ id: result.favorite.id, title: item.hotItem.title })
+          } else if (batch.kind === 'topic') {
+            const fields = { ...mapFields(item.fields) }
+            if (!fields['选题主题']) fields['选题主题'] = item.title
+            const saved = this.database.saveTopic({
+              id: existingId(item),
+              seedKeyword: (fields['选题主题'] || item.title).slice(0, 300),
+              accountIds: topicAccountIds,
+              relatedHotIds: [],
+              status: 'draft',
+              source: 'manual',
+              fields
+            })
+            this.database.recordArtifactImport({
+              artifactType: 'topic', artifactId: saved.id, versionId: saved.currentVersionId,
+              tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
+              contentHash, source: { title: item.title }
+            })
+            created.push({ id: saved.id, title: item.title, versionId: saved.currentVersionId })
+          } else if (batch.kind === 'framework') {
+            const sections = item.sections ?? []
+            if (!sections.length) throw new Error('没有可导入的章节')
+            const saved = this.database.saveFramework({
+              id: existingId(item),
+              topicId: associations.topicId,
+              accountId: associations.accountId,
+              materialIds: [],
+              manualTopic: item.title,
+              status: 'draft',
+              sections
+            })
+            this.database.recordArtifactImport({
+              artifactType: 'framework', artifactId: saved.id, versionId: saved.currentVersionId,
+              tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
+              contentHash, source: { title: item.title }
+            })
+            created.push({ id: saved.id, title: item.title, versionId: saved.currentVersionId })
+          } else if (batch.kind === 'article') {
+            const rawMarkdown = cached.retryIndexes && Object.hasOwn(input.correctedArticleBodies ?? {}, index)
+              ? input.correctedArticleBodies?.[index]?.trim() : item.rawMarkdown
+            if (!rawMarkdown) throw new Error('没有可导入的正文')
+            const id = associations.articleId ?? existingId(item)
+            const original = id ? this.database.getArticle(id) : null
+            if (id) this.database.workflow.assertSaved(id)
+            const saved = this.database.saveArticle({
+              id,
+              expectedVersionId: associations.articleVersionId ?? (id ? item.existing?.versionId : undefined),
+              frameworkId: original ? original.frameworkId : associations.frameworkId,
+              accountId: original ? original.accountId : associations.accountId,
+              materialIds: original?.materialIds ?? [],
+              manualOutline: original?.manualOutline ?? '',
+              status: original?.status ?? 'draft',
+              rawMarkdown,
+              source: 'manual'
+            })
+            this.database.recordArtifactImport({
+              artifactType: 'article', artifactId: saved.id, versionId: saved.currentVersionId,
+              tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
+              contentHash, source: { title: item.title }
+            })
+            created.push({ id: saved.id, title: item.title, versionId: saved.currentVersionId })
+          } else if (batch.kind === 'review') {
+            if (!associations.articleId) throw new Error('导入评审前请先选择一篇文章')
+            const article = this.database.getArticle(associations.articleId)
+            if (!article) throw new Error('目标文章不存在')
+            const versionId = associations.articleVersionId ?? article.currentVersionId
+            const version = article.versions.find(item => item.id === versionId)
+            if (!version) throw new Error('送审版本不属于所选文章')
+            const problems = item.reviewProblems ?? []
+            if (!problems.length) throw new Error('没有可导入的评审问题')
+            const task = this.database.createReviewTask({
+              articleId: article.id,
+              articleVersionId: version.id,
+              articleVersionNumber: version.versionNumber,
+              roleIds: []
+            })
+            this.database.addReviewOpinion({
+              taskId: task.id,
+              roleName: '外部评审',
+              dimensions: [],
+              overallSuggestion: '',
+              rawXml: '',
+              extractionMatched: true,
+              problems: problems.map((problem) => ({
+                position: problem.position,
+                severity: problem.severity,
+                issue: problem.issue,
+                suggestion: problem.suggestion,
+                adopted: false,
+                isManual: true
+              }))
+            })
+            this.database.finishReviewTask(task.id, 'completed', [])
+            this.database.recordArtifactImport({
+              artifactType: 'review-task', artifactId: task.id,
+              tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
+              contentHash, source: { title: item.title }
+            })
+            created.push({ id: task.id, title: item.title })
+          } else if (batch.kind === 'visual-plan') {
+            if (!associations.articleId) throw new Error('导入配图方案前请先选择一篇文章')
+            if (!item.visualPlan) throw new Error('没有可导入的配图方案')
+            const visualPlan = item.visualPlan
+            const article = this.database.getArticle(associations.articleId)
+            if (!article) throw new Error('目标文章不存在')
+            const studioPictures: PictureBrief[] = []
+            this.database.workflow.assertSaved(article.id)
+            const blocks = articleBlocks(article.rawMarkdown)
+            const source = item.visualPlan
+            const add = (kind: PictureBrief['kind'], visual: { prompt: string; ratio?: string; location?: string; purpose?: string; alt?: string; visual?: string; overlayText?: string }): void => {
+              if (typeof visual.prompt !== 'string' || visual.prompt.length > 6000) throw new Error('每张图需要有效提示词，最多6000字')
+              const ratio = visual.ratio || (kind === 'cover' ? '21:9' : '16:9')
+              if (!['21:9','16:9','4:3','3:4','1:1'].includes(ratio)) throw new Error(`当前工作台不支持比例 ${ratio}，请修改图片比例`)
+              const location = visual.location?.trim() || ''
+              const matches = blocks.filter(block => block.text === location && !/```|~~~/.test(block.text))
+              const block = matches.length === 1 ? matches[0] : undefined
+              const subject = (visual.visual || visual.purpose || location || (kind === 'cover' ? '外部封面' : '外部配图')).slice(0,2000)
+              studioPictures.push({id:randomUUID(),kind,slot:studioPictures.length,subject,purpose:(visual.purpose||'外部导入，待人工确认').slice(0,1500),ratio,alt:(visual.alt||'').slice(0,500),caption:(visual.overlayText||'').slice(0,500),priority:kind==='cover'?'required':'optional',prompt:visual.prompt,promptLocked:Boolean(visual.prompt.trim()),promptStale:!visual.prompt.trim(),anchor:kind==='cover'?{block:'',occurrence:0,placement:'top'}:{versionId:article.currentVersionId,block:block?.text||`未确认外部位置：${location || subject}`,occurrence:block?.occurrence||0,placement:'after'}})
+            }
+            if (source.cover.prompt?.trim()) add('cover',source.cover)
+            source.inlineImages.forEach(image=>add('inline',image))
+            source.releaseImages.forEach(image=>add('release',image))
+            if (!studioPictures.length || studioPictures.length > 12) throw new Error('工作台方案需包含1至12张图片')
+            const saved = this.database.atomic(() => {
+              const pack = this.database.saveVisualPack({
+                kind: 'manual',
+                articleId: article.id,
+                articleVersionId: article.currentVersionId,
+                articleStatusSnapshot: article.status,
+                cover: visualPlan.cover,
+                inlineImages: visualPlan.inlineImages,
+                releaseImages: visualPlan.releaseImages,
+                rawXml: '<visual-studio/>'
+              })
+              this.database.visualStudio.create({id:pack.id,articleId:article.id,articleVersionId:article.currentVersionId,sourceMarkdown:article.rawMarkdown,revision:1,nextSlot:studioPictures.length,title:article.rawMarkdown.match(/^#\s+(.+)$/m)?.[1] || item.title,reasoning:'外部导入方案。提示词已保留；未精确匹配的正文插图位置需要人工确认后才能应用。',pictures:studioPictures,promptsStale:studioPictures.some(p=>p.promptStale),createdAt:new Date().toISOString()})
+              return pack
+            })
+            this.database.recordArtifactImport({
+              artifactType: 'visual-pack', artifactId: saved.id, versionId: saved.articleVersionId,
+              tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
+              contentHash, source: { title: item.title }
+            })
+            created.push({ id: saved.id, title: item.title, versionId: saved.articleVersionId })
+            if (item.visualAssets?.length) {
+              if (!this.visualAssets) throw new Error('当前环境未启用图片资产服务，无法导入实际图片')
+              for (const asset of item.visualAssets) {
+                const bytes = asset.data
+                const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+                yield this.visualAssets.importFromData({ packId: saved.id, kind: asset.kind, slot: asset.slot, prompt: asset.prompt, fileName: asset.fileName, data })
+              }
+            }
+          } else if (batch.kind === 'layout') {
+            if (!associations.articleId) throw new Error('导入排版稿前请先选择一篇文章')
+            if (!item.layout) throw new Error('没有可导入的排版稿')
+            const article = this.database.getArticle(associations.articleId)
+            if (!article) throw new Error('目标文章不存在')
+            if (associations.articleVersionId && article.currentVersionId !== associations.articleVersionId) throw new Error('正文已变化，请重新确认排版归属')
+            const saved = this.database.saveArticleLayout({
               articleId: article.id,
               articleVersionId: article.currentVersionId,
               articleStatusSnapshot: article.status,
-              cover: visualPlan.cover,
-              inlineImages: visualPlan.inlineImages,
-              releaseImages: visualPlan.releaseImages,
-              rawXml: '<visual-studio/>'
+              platform: 'wechat',
+              title: item.layout.title,
+              html: item.layout.html,
+              plainText: item.layout.plainText,
+              themeId: undefined
             })
-            this.database.visualStudio.create({id:pack.id,articleId:article.id,articleVersionId:article.currentVersionId,sourceMarkdown:article.rawMarkdown,revision:1,nextSlot:studioPictures.length,title:article.rawMarkdown.match(/^#\s+(.+)$/m)?.[1] || item.title,reasoning:'外部导入方案。提示词已保留；未精确匹配的正文插图位置需要人工确认后才能应用。',pictures:studioPictures,promptsStale:studioPictures.some(p=>p.promptStale),createdAt:new Date().toISOString()})
-            return pack
-          })
-          this.database.recordArtifactImport({
-            artifactType: 'visual-pack', artifactId: saved.id, versionId: saved.articleVersionId,
-            tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
-            contentHash, source: { title: item.title }
-          })
-          created.push({ id: saved.id, title: item.title, versionId: saved.articleVersionId })
-          if (item.visualAssets?.length) {
-            if (!this.visualAssets) throw new Error('当前环境未启用图片资产服务，无法导入实际图片')
-            for (const asset of item.visualAssets) {
-              const bytes = asset.data
-              const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
-              await this.visualAssets.importFromData({ packId: saved.id, kind: asset.kind, slot: asset.slot, prompt: asset.prompt, fileName: asset.fileName, data })
+            this.database.recordArtifactImport({
+              artifactType: 'layout', artifactId: saved.id, versionId: article.currentVersionId,
+              tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
+              contentHash, source: { title: item.title }
+            })
+            created.push({ id: saved.id, title: item.title, versionId: article.currentVersionId })
+          } else if (batch.kind === 'prompt') {
+            if (!item.prompt) throw new Error('没有可导入的提示词')
+            const defs = this.database.listPromptDefs()
+            if (!defs.some((def) => def.key === item.prompt?.key)) throw new Error(`提示词 ${item.prompt.key} 不存在，请先在页面中创建对应定义`)
+            const version = this.database.updatePrompt(item.prompt.key, item.prompt.content, item.prompt.note, item.prompt.modelBinding)
+            this.database.recordArtifactImport({
+              artifactType: 'prompt', artifactId: item.prompt.key,
+              tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
+              contentHash, source: { title: item.title }
+            })
+            created.push({ id: item.prompt.key, title: `${item.prompt.key} · v${version}` })
+          } else {
+            if (!associations.articleId || !associations.layoutId) throw new Error('导入交付信息前请先选择文章和排版稿')
+            const article = this.database.getArticle(associations.articleId)
+            const layout = this.database.getArticleLayout(associations.layoutId)
+            if (!article || !layout || layout.articleId !== article.id) throw new Error('排版稿不属于当前文章')
+            if (associations.articleVersionId && (article.currentVersionId !== associations.articleVersionId || layout.articleVersionId !== associations.articleVersionId)) {
+              throw new Error('正文或排版稿已变化，请重新确认交付归属')
             }
+            const fields = mapFields(item.fields)
+            const existing = this.database.workflow.getForm(article.id)
+            for (const key of ['publishTitle', 'author', 'digest', 'contentSourceUrl', 'appId', 'coverAssetId', 'thumbMediaId'] as const) {
+              const current = existing?.[key]
+              if (current && fields[key] !== undefined && fields[key] !== current && input.replacePublishFields?.[key] !== current) fields[key] = current
+            }
+            const publishTitle = fields.publishTitle?.trim()
+            if (publishTitle && publishTitle.length > 32) throw new Error('发布标题最多 32 字')
+            if (![publishTitle, fields.author, fields.digest, fields.contentSourceUrl].some(value => value?.trim())) throw new Error('请将至少一个字段映射到发布标题、作者、摘要或原文链接')
+            const form: PublishFormDraft = {
+              articleId: article.id,
+              layoutId: layout.id,
+              appId: fields.appId ?? existing?.appId ?? this.database.getWechatPublishChannel().appId,
+              ...(publishTitle || existing?.publishTitle ? { publishTitle: publishTitle || existing?.publishTitle } : {}),
+              coverAssetId: fields.coverAssetId ?? existing?.coverAssetId ?? '',
+              thumbMediaId: fields.thumbMediaId ?? existing?.thumbMediaId ?? '',
+              author: fields.author ?? existing?.author ?? '',
+              digest: fields.digest ?? existing?.digest ?? '',
+              contentSourceUrl: fields.contentSourceUrl ?? existing?.contentSourceUrl ?? '',
+              importSource: batch.source
+            }
+            this.database.workflow.saveForm(form)
+            this.database.recordArtifactImport({
+              artifactType: 'publish-form', artifactId: article.id,
+              tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
+              contentHash, source: { title: item.title }
+            })
+            created.push({ id: article.id, title: layout.title })
           }
-        } else if (batch.kind === 'layout') {
-          if (!associations.articleId) throw new Error('导入排版稿前请先选择一篇文章')
-          if (!item.layout) throw new Error('没有可导入的排版稿')
-          const article = this.database.getArticle(associations.articleId)
-          if (!article) throw new Error('目标文章不存在')
-          const saved = this.database.saveArticleLayout({
-            articleId: article.id,
-            articleVersionId: article.currentVersionId,
-            articleStatusSnapshot: article.status,
-            platform: 'wechat',
-            title: item.layout.title,
-            html: item.layout.html,
-            plainText: item.layout.plainText,
-            themeId: undefined
-          })
-          this.database.recordArtifactImport({
-            artifactType: 'layout', artifactId: saved.id, versionId: article.currentVersionId,
-            tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
-            contentHash, source: { title: item.title }
-          })
-          created.push({ id: saved.id, title: item.title, versionId: article.currentVersionId })
-        } else if (batch.kind === 'prompt') {
-          if (!item.prompt) throw new Error('没有可导入的提示词')
-          const defs = this.database.listPromptDefs()
-          if (!defs.some((def) => def.key === item.prompt?.key)) throw new Error(`提示词 ${item.prompt.key} 不存在，请先在页面中创建对应定义`)
-          const version = this.database.updatePrompt(item.prompt.key, item.prompt.content, item.prompt.note, item.prompt.modelBinding)
-          this.database.recordArtifactImport({
-            artifactType: 'prompt', artifactId: item.prompt.key,
-            tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
-            contentHash, source: { title: item.title }
-          })
-          created.push({ id: item.prompt.key, title: `${item.prompt.key} · v${version}` })
+        }.call(service)
+        if (item.visualAssets?.length) {
+          let step = write.next()
+          while (!step.done) { yield step.value; step = write.next() }
         } else {
-          if (!associations.articleId || !associations.layoutId) throw new Error('导入交付信息前请先选择文章和排版稿')
-          const article = this.database.getArticle(associations.articleId)
-          const layout = this.database.getArticleLayout(associations.layoutId)
-          if (!article || !layout || layout.articleId !== article.id) throw new Error('排版稿不属于当前文章')
-          const fields = mapFields(item.fields)
-          const publishTitle = fields.publishTitle?.trim()
-          if (publishTitle && publishTitle.length > 32) throw new Error('发布标题最多 32 字')
-          if (![publishTitle, fields.author, fields.digest, fields.contentSourceUrl].some(value => value?.trim())) throw new Error('请将至少一个字段映射到发布标题、作者、摘要或原文链接')
-          const existing = this.database.workflow.getForm(article.id)
-          const form: PublishFormDraft = {
-            articleId: article.id,
-            layoutId: layout.id,
-            appId: fields.appId ?? existing?.appId ?? this.database.getWechatPublishChannel().appId,
-            ...(publishTitle || existing?.publishTitle ? { publishTitle: publishTitle || existing?.publishTitle } : {}),
-            coverAssetId: fields.coverAssetId ?? existing?.coverAssetId ?? '',
-            thumbMediaId: fields.thumbMediaId ?? existing?.thumbMediaId ?? '',
-            author: fields.author ?? existing?.author ?? '',
-            digest: fields.digest ?? existing?.digest ?? '',
-            contentSourceUrl: fields.contentSourceUrl ?? existing?.contentSourceUrl ?? '',
-            importSource: batch.source
-          }
-          this.database.workflow.saveForm(form)
-          this.database.recordArtifactImport({
-            artifactType: 'publish-form', artifactId: article.id,
-            tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
-            contentHash, source: { title: item.title }
-          })
-          created.push({ id: article.id, title: layout.title })
+          this.database.atomic(() => { write.next() })
         }
       } catch (error) {
         failed.push({ index, message: error instanceof Error ? error.message : '导入失败' })
       }
     }
-    this.previews.delete(input.token)
-    return { created, failed, source: batch.source }
+    const retryIndexes = failed.map(item => item.index).filter(index => !batch.items[index].visualAssets?.length)
+    if (retryIndexes.length) this.previews.set(input.token, { ...cached, retryIndexes, expiresAt: Date.now() + PREVIEW_TTL_MS })
+    return { created, failed, source: batch.source, ...(retryIndexes.length ? { retryIndexes } : {}) }
   }
 
   async export(input: { kind: ContentImportKind; format: 'json' | 'markdown'; ids?: string[] }): Promise<LocalFileResult> {

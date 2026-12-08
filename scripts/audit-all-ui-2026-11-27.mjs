@@ -9,7 +9,7 @@ await mkdir(OUT, { recursive: true })
 const root = await mkdtemp(join(tmpdir(), 'moliu-all-ui-audit-'))
 const routes = ['home', 'accounts', 'providers', 'platforms', 'hotspots', 'topics', 'frameworks', 'articles', 'materials', 'visuals', 'reviews', 'layouts', 'publishing', 'prompts', 'data']
 const nav = { home: '创作台', accounts: '账号定位', providers: 'AI 服务', platforms: '平台授权', hotspots: '热点洞察', topics: '选题生成', frameworks: '内容框架', articles: '文章创作', materials: '素材库', visuals: '智能配图', reviews: '内容评审', layouts: '文章排版', publishing: '发布管理', prompts: '提示词', data: '数据与备份' }
-const actions = ['导入', '导入方案', '导入 HTML', '导入 DOCX/HTML', '导入现成稿', '新建账号', '开始定位', '场景式配置', '空白配置', '调用日志', '手动新建', '编辑模板', '配置选题字段', '手动添加', '平台设置', '智能筛选', '添加文字素材', '创建配图风格', '新建草稿', '开始写作', '评审角色', '新建连接', '立即备份', '新建提示词', '任务中心', '下载标准模板']
+const actions = ['导入', '导入方案', '导入 HTML', '导入文章文件', '导入现成稿', '新建账号', '开始定位', '场景式配置', '空白配置', '调用日志', '手动新建', '编辑模板', '配置选题字段', '手动添加', '平台设置', '智能筛选', '添加文字素材', '创建配图风格', '新建草稿', '开始写作', '评审角色', '新建连接', '立即备份', '新建提示词', '任务中心', '下载标准模板']
 const records = []
 const app = await electron.launch({ executablePath: resolve('node_modules/electron/dist/electron.exe'), args: ['.'], env: { ...process.env, MOLIU_USER_DATA_DIR: root } })
 const page = await app.firstWindow()
@@ -122,7 +122,7 @@ async function auditDialog(route, label, width) {
     if (label === '下载标准模板') return
     const hasModal = await page.locator('.modal-overlay').count()
     if (!hasModal && label === '导入') {
-      const sub = page.getByRole('button', { name: /导入 DOCX\/HTML|导入现成稿/ }).first()
+      const sub = page.getByRole('button', { name: /导入文章文件|导入现成稿/ }).first()
       if (await sub.count()) { await sub.click({ timeout: 1000 }).catch(() => {}); await page.waitForTimeout(350) }
     }
     await record('dialog', route, name)

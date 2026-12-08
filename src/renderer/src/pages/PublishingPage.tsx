@@ -7,6 +7,7 @@ import type { RouteId } from '../components/Layout'
 import type { ToastState } from '../components/Toast'
 import { useSelectedArticle } from '../hooks/useSelectedArticle'
 import { ImportDialog } from '../components/ImportDialog'
+import { PendingImport } from '../components/PendingImport'
 import { Select } from '../components/Select'
 import { Segmented } from '../components/Segmented'
 import { SourceBadge } from '../components/SourceBadge'
@@ -235,7 +236,15 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     <PageHeader
       title="发布管理"
       tabs={platformTabs}
-      actions={article && selectedLayout ? <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入交付信息</button> : undefined}
+      actions={<>
+        <PendingImport stage="publish-form" onCompleted={({ layoutId }) => {
+          void refresh().then(() => {
+            setLayoutId(layoutId)
+            setFormReloadKey(current => current + 1)
+          }).catch(error => showToast({ type: 'error', message: errorMessage(error) }))
+        }} />
+        {article && selectedLayout && <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入交付信息</button>}
+      </>}
     />
     {selectionError && <p className="inline-alert" role="alert">{selectionError}</p>}
     <SavedVersionGate article={article} onSaved={refresh} onNavigate={onNavigate} />

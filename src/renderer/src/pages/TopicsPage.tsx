@@ -552,7 +552,8 @@ export function TopicsPage({
         open={importOpen}
         kind="topic"
         targetFields={schema.map((field) => field.name)}
-        associations={{ accountId: [...accountIds][0] }}
+        associations={{ accountIds: [...accountIds] }}
+        targetAccountNames={accounts.filter(account => accountIds.has(account.id)).map(account => account.name)}
         onClose={() => setImportOpen(false)}
         onImported={() => { void refresh(); setView('drafts') }}
         showToast={showToast}

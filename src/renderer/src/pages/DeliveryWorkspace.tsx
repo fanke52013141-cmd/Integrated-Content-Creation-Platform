@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentProps } from 'react'
 import type { ArticleSummary, ProviderSummary, WechatPublishChannel } from '../../../shared/contracts'
 import { createCardGroup, orderedCardPages, PUBLISH_VIEWS, type CardAngle, type CardGroup, type CardPage, type CardPlatform, type CardPublishForm, type PublishView } from '../../../shared/publish-cards'
 import { PageHeader } from '../components/PageHeader'
+import { ArticlePicker } from '../components/ArticlePicker'
 import { CardEditor, CardPreview } from '../components/publishing/CardEditor'
 import { CardDeliveryPanel } from '../components/publishing/CardDeliveryPanel'
 import { useConfirm } from '../components/useConfirm'
@@ -35,7 +36,8 @@ export function DeliveryWorkspace({ view, ...props }: Props & { view: PublishVie
 function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTabs }: Props & { platform: CardPlatform }): React.JSX.Element {
   const [group, setGroup] = useState<CardGroup>(() => createCardGroup())
   const [groups, setGroups] = useState<CardGroup[]>([])
-  const [articles, setArticles] = useState<ArticleSummary[]>([])
+  const [article, setArticle] = useState<ArticleSummary | null>(null)
+  const [sourceArticle, setSourceArticle] = useState<ArticleSummary | null>(null)
   const [articleId, setArticleId] = useState(focusArticleId ?? '')
   const [providers, setProviders] = useState<ProviderSummary[]>([])
   const [modelIndex, setModelIndex] = useState(0)
@@ -51,7 +53,6 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
   const api = window.moliu.publishCards
   const { confirm, ConfirmPortal } = useConfirm()
   const models = availableModels(providers)
-  const sourceArticle = articles.find(item => item.id === group.source?.articleId)
   const sourceStale = Boolean(group.source && sourceArticle && group.source.versionId !== sourceArticle.currentVersionId)
 
   useEffect(() => {
@@ -64,11 +65,27 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
     }).catch(error => {
       if (active) showToast({ type: 'error', message: errorMessage(error) })
     })
-    void window.moliu.articles.listSummaries({ limit: 100 }).then(result => { if (active) setArticles(result.items) }).catch(() => undefined)
     void window.moliu.providers.list().then(items => { if (active) setProviders(items) }).catch(() => undefined)
     void window.moliu.publishing.getWechatChannel().then(value => { if (active) setChannel(value) }).catch(() => undefined)
     return () => { active = false }
   }, [focusArticleId, showToast])
+
+  useEffect(() => { if (focusArticleId) setArticleId(focusArticleId) }, [focusArticleId])
+  useEffect(() => {
+    let active = true
+    setArticle(null)
+    if (articleId) void window.moliu.articles.getSummary(articleId).then(value => { if (active) setArticle(value) })
+      .catch(error => { if (active) showToast({ type: 'error', message: errorMessage(error) }) })
+    return () => { active = false }
+  }, [articleId, showToast])
+  useEffect(() => {
+    let active = true
+    setSourceArticle(null)
+    const id = group.source?.articleId
+    if (id) void window.moliu.articles.getSummary(id).then(value => { if (active) setSourceArticle(value) })
+      .catch(error => { if (active) showToast({ type: 'error', message: errorMessage(error) }) })
+    return () => { active = false }
+  }, [group.source?.articleId, showToast])
 
   useEffect(() => {
     if (platform === 'wechat-newspic') void window.moliu.publishing.getWechatChannel().then(setChannel).catch(() => undefined)
@@ -103,9 +120,9 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
   }
 
   async function generate(fillOnly: boolean): Promise<void> {
-    const article = fillOnly ? sourceArticle : articles.find(item => item.id === articleId)
+    const selectedArticle = fillOnly ? sourceArticle : article
     const model = models[modelIndex]
-    if (!article || !model) {
+    if (!selectedArticle || !model) {
       showToast({ type: 'warning', message: '请选择已保存的文章并配置可用文本模型' })
       return
     }
@@ -114,7 +131,7 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
       return
     }
     const make = () => api.generate({
-      articleId: article.id, versionId: article.currentVersionId, providerId: model.provider.id, model: model.model.modelId, angle, customAngle
+      articleId: selectedArticle.id, versionId: selectedArticle.currentVersionId, providerId: model.provider.id, model: model.model.modelId, angle, customAngle
     })
     if (!fillOnly) {
       await replace(make)
@@ -193,7 +210,6 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
     })
   }
 
-  const article = articles.find(item => item.id === articleId)
   const canPush = platform === 'wechat-newspic' && channel?.enabled && channel.hasAppSecret && channel.lastTestStatus === 'success'
   const isXiaohongshu = platform === 'xiaohongshu'
   const previewPages = isXiaohongshu ? orderedCardPages(group, platform) : []
@@ -249,9 +265,7 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
     <details className="card-workspace-disclosure" open={Boolean(focusArticleId) || undefined}>
       <summary>使用文章生成或选图</summary>
       <div className="card-workspace-tools">
-      <label>来源文章 <select value={articleId} disabled={busy} onChange={event => setArticleId(event.target.value)}>
-        <option value="">任选文章</option>{articles.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-      </select></label>
+      <div><span>来源文章</span><ArticlePicker value={articleId} disabled={busy} onChange={setArticleId} compact /></div>
       <label>切入点 <select value={angle} disabled={busy} onChange={event => setAngle(event.target.value as CardAngle)}>
         <option value="update">更新速读</option><option value="tutorial">工具实操</option><option value="comparison">工具对比</option><option value="custom">自定义</option>
       </select></label>

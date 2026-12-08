@@ -4,6 +4,7 @@ import type { ArticleSummary, ProviderSummary } from '../../../shared/contracts'
 import type { RouteId } from '../components/Layout'
 import type { ToastState } from '../components/Toast'
 import { ImportDialog } from '../components/ImportDialog'
+import { PendingImport } from '../components/PendingImport'
 import { PageHeader } from '../components/PageHeader'
 import { SavedVersionGate } from '../components/SavedVersionGate'
 import { VisualStudio } from '../components/VisualStudio'
@@ -50,9 +51,16 @@ export function VisualsPage({ providers, onNavigate, focusArticleId, showToast }
     <div className="page visuals-page">
       <PageHeader
         title="智能配图"
-        actions={articleId && <>
-          <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入方案</button>
-          <button className="button secondary" onClick={() => onNavigate('layouts', { articleId })}><LayoutTemplate size={16} />去排版</button>
+        actions={<>
+          <PendingImport stage="visual-plan" onCompleted={({ articleId, materialId }) => {
+            setArticleId(articleId)
+            setImportedPlanId(materialId)
+            void refresh().catch(error => showToast({ type: 'error', message: errorMessage(error) }))
+          }} />
+          {articleId && <>
+            <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入方案</button>
+            <button className="button secondary" onClick={() => onNavigate('layouts', { articleId })}><LayoutTemplate size={16} />去排版</button>
+          </>}
         </>}
       />
       {selectionError && <p className="inline-alert" role="alert">{selectionError}</p>}

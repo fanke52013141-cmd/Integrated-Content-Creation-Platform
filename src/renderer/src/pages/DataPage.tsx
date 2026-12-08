@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Database, DatabaseBackup, Download, FolderArchive, RotateCcw } from 'lucide-react'
 import { PageHeader } from '../components/PageHeader'
+import { DiagnosticsPanel } from '../components/DiagnosticsPanel'
 import { useConfirm } from '../components/useConfirm'
 import type { ToastState } from '../components/Toast'
 import { errorMessage } from '../lib'
@@ -83,6 +84,7 @@ export function DataPage({ showToast }: { showToast(toast: ToastState): void }):
         {bundles.length ? <div className="data-backup-list">{bundles.map(bundle => <article key={bundle} className="data-backup-row"><span className="data-file-icon"><DatabaseBackup size={20} /></span><div><strong>{bundle.split(/[\\/]/).pop()}</strong><small>本地备份{inspection?.bundle === bundle && <span role="status"> · {inspection.message}</span>}</small></div><button className="button ghost compact" disabled={busy} onClick={() => void inspect(bundle)}>检查</button><button className="button secondary compact" disabled={busy} onClick={() => void restore(bundle)}><RotateCcw size={16} />恢复</button></article>)}</div> : <div className="data-empty"><Database size={24} /><h3>还没有本地备份</h3><p>备份包含文章、图片和配置的完整副本，点击右上角“立即备份”创建。</p></div>}
       </section>
       <aside className="data-sidebar">
+        <DiagnosticsPanel />
         <section className="panel data-storage"><h3>本地存储路径</h3><code>{path || '正在读取…'}</code></section>
         <section className="panel data-transfer"><h3>备份迁移</h3><small>导出文件不包含模型访问密钥。</small><button className="button secondary" disabled={busy} onClick={() => void portable(false)}><Download size={16} />导出到外部目录</button><button className="button secondary" disabled={busy} onClick={() => void portable(true)}><FolderArchive size={16} />选择外部备份并核对</button></section>
       </aside>

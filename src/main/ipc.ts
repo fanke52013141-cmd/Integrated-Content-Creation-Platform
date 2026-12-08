@@ -1,6 +1,8 @@
 import { registerVisualStudioIpc } from './ipc-visual-studio.js'
 import { buildMaterialContext, contextBudget } from './services/material-context.js'
-import { clipboard, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, clipboard, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { exportDiagnostics, readDiagnostics, recordDiagnostic } from './diagnostics.js'
 import { z } from 'zod'
 import { toFriendlyIpcError } from './ipc-errors.js'
 import { PROVIDER_PRESETS } from './gateway/presets.js'
@@ -200,6 +202,14 @@ const favoriteTagsSchema = z.array(z.string().trim().min(1).max(10)).max(10)
 export function registerIpc(container: AppContainer): void {
   // 全部服务实例由组合根创建（Req 6.1）；IPC 层只注册通道，不再自行创建服务
   const { database, keyStore, gateway, modelRoutes, operationGate, taskRunner, dataPath } = container
+  const diagnosticOperation = z.uuid().optional()
+  ipcMain.handle('diagnostics:read', (_event, raw: unknown) => readDiagnostics(app.getVersion(), diagnosticOperation.parse(raw)))
+  ipcMain.handle('diagnostics:export', (_event, raw: unknown) => exportDiagnostics(app.getVersion(), diagnosticOperation.parse(raw)))
+  ipcMain.handle('diagnostics:renderer-error', () => {
+    const operation = randomUUID()
+    recordDiagnostic({ operation, phase: 'renderer', outcome: 'failed', code: 'PROCESS_ERROR' })
+    return operation
+  })
 
   function handle(
     channel: string,
@@ -1144,7 +1154,16 @@ export function registerIpc(container: AppContainer): void {
   })
   handle('layouts:create',(_e,raw:unknown)=>{
     const input=z.object({articleId:z.string().uuid(),platform:z.enum(['wechat','xiaohongshu','web']),themeId:z.string().trim().min(1).max(60).optional(),customCss:z.string().max(20_000).optional(),styleConfig:layoutStyleConfigSchema.optional(),plan:layoutPlanSchema.optional()}).parse(raw)
-    return articleLayoutService.create(input)
+    const context = { operation: randomUUID(), phase: 'layout', stage: 'layout' } as const
+    recordDiagnostic({ ...context, outcome: 'started' })
+    try {
+      const result = articleLayoutService.create(input)
+      recordDiagnostic({ ...context, outcome: 'completed', succeeded: 1, count: result.violations.length })
+      return result
+    } catch (error) {
+      recordDiagnostic({ ...context, outcome: 'failed', code: 'LAYOUT_FAILED' })
+      throw error
+    }
   })
   handle('layouts:plan',(event,raw:unknown)=>{
     const input=z.object({articleId:z.string().uuid(),providerId:providerIdSchema,model:z.string().trim().min(1).max(160),userThemeId:z.string().trim().min(1).max(60).optional(),useSkill:z.boolean().optional()}).parse(raw)

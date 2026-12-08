@@ -10,6 +10,8 @@ import { errorMessage } from '../lib'
 import { ModalBase } from './ModalBase'
 import { Select } from './Select'
 import type { ToastState } from './Toast'
+import { useConfirm } from './useConfirm'
+import { confirmPublishImport } from './publish-import-conflicts'
 
 const KIND_LABEL: Record<ContentImportKind, string> = {
   account: '账号定位',
@@ -46,17 +48,24 @@ interface ImportDialogProps {
   onImported(result: ContentImportResult): void
   showToast(toast: ToastState): void
   associations?: ContentImportAssociations
+  articleTargetLabel?: string
+  targetAccountNames?: string[]
+  reviewVersions?: Array<{ id: string; versionNumber: number }>
   /** 可选目标字段，用于导入前字段映射 */
   targetFields?: string[]
 }
 
-export function ImportDialog({ open, kind, onClose, onImported, showToast, associations, targetFields }: ImportDialogProps): React.JSX.Element {
+export function ImportDialog({ open, kind, onClose, onImported, showToast, associations, targetFields, articleTargetLabel, reviewVersions, targetAccountNames }: ImportDialogProps): React.JSX.Element {
   const [content, setContent] = useState('')
   const [preview, setPreview] = useState<ContentImportPreview | null>(null)
   const [mapping, setMapping] = useState<Record<string, string>>({})
   const [commitMode, setCommitMode] = useState<'create' | 'new-version'>('create')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [reviewVersionId, setReviewVersionId] = useState('')
+  const [result, setResult] = useState<ContentImportResult>()
+  const [corrections, setCorrections] = useState<Record<string, string>>({})
+  const { confirm, ConfirmPortal } = useConfirm()
   const directImport = kind === 'account'
 
   useEffect(() => {
@@ -67,12 +76,32 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
     setCommitMode('create')
     setBusy(false)
     setError('')
+    setReviewVersionId('')
+    setResult(undefined)
+    setCorrections({})
   }, [open, kind])
 
   function adoptPreview(parsed: ContentImportPreview): void {
     setPreview(parsed)
     setMapping(Object.fromEntries(parsed.sourceFields.map((field) => [field, field])))
     setCommitMode('create')
+  }
+
+  async function pickFile(): Promise<void> {
+    setBusy(true)
+    setError('')
+    try {
+      const file = await window.moliu.imports.pickFile({ kind })
+      if (!file) return
+      setPreview(null)
+      const parsed = await window.moliu.imports.preview({ kind, filePath: file.path })
+      setContent('')
+      adoptPreview(parsed)
+    } catch (reason) {
+      setError(errorMessage(reason))
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function parsePaste(): Promise<void> {
@@ -93,7 +122,7 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
     setBusy(true); setError('')
     try {
       // The import service validates the payload and issues the token required to save it.
-      const parsed = directImport
+      const parsed = directImport && !result
         ? await window.moliu.imports.preview({ kind, content, format: 'json', fileName: '粘贴内容.json' })
         : preview
       if (!parsed) return
@@ -101,24 +130,27 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
         setError(parsed.errors.join('；') || '没有可导入的内容')
         return
       }
-      const result = await window.moliu.imports.commit({
+      const replacePublishFields = kind === 'publish-form'
+        ? await confirmPublishImport(associations?.articleId, parsed.items[0]?.fields, mapping, confirm) : undefined
+      const attempt = await window.moliu.imports.commit({
         token: parsed.token,
-        associations,
+        associations: reviewVersions ? { ...associations, articleVersionId: reviewVersionId } : associations,
         mode: directImport ? 'create' : commitMode,
-        mapping: directImport ? undefined : mapping
+        mapping: directImport ? undefined : mapping,
+        replacePublishFields,
+        correctedArticleBodies: corrections
       })
-      if (!result.created.length && result.failed.length) {
-        setPreview(null)
-        setError(result.failed.map((failure) => failure.message).join('；'))
+      const combined = { ...attempt, created: [...(result?.created ?? []), ...attempt.created] }
+      if (attempt.failed.length) {
+        setPreview(parsed)
+        setResult(combined)
         return
       }
       showToast({
-        type: result.failed.length ? 'warning' : 'success',
-        message: result.failed.length
-          ? `导入完成：成功 ${result.created.length} 条，失败 ${result.failed.length} 条`
-          : `已导入 ${result.created.length} 条${KIND_LABEL[kind]}`
+        type: 'success',
+        message: `已导入 ${combined.created.length} 条${KIND_LABEL[kind]}`
       })
-      onImported(result)
+      onImported(combined)
       onClose()
     } catch (reason) {
       setError(errorMessage(reason))
@@ -127,10 +159,17 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
     }
   }
 
-  const canImport = directImport ? Boolean(content.trim()) : Boolean(preview && preview.items.length && !preview.errors.length)
-  const closeWhenIdle = (): void => { if (!busy) onClose() }
+  const canImport = directImport ? Boolean(content.trim()) : Boolean(
+    preview && preview.items.length && !preview.errors.length &&
+    (!reviewVersions || reviewVersionId) && (!articleTargetLabel || preview.items.length === 1)
+  )
+  const closeWhenIdle = (): void => {
+    if (busy) return
+    if (result?.created.length) onImported(result)
+    onClose()
+  }
 
-  return (
+  return <>
     <ModalBase open={open} onClose={closeWhenIdle} titleId="import-dialog-title" scrollBody className={directImport ? 'import-dialog account-import-dialog' : 'import-dialog'}>
       <header>
         <div>
@@ -140,6 +179,19 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
       </header>
 
       <div className="import-source-panel">
+        {targetAccountNames && <p>归属账号：{targetAccountNames.length ? targetAccountNames.join('、') : '通用选题'}</p>}
+        {articleTargetLabel && <p role="status">更新 {articleTargetLabel}，保留原有关联。请选择一篇修订稿。</p>}
+        {reviewVersions && <label className="field">
+          <span>实际送审版本</span>
+          <Select ariaLabel="实际送审版本" value={reviewVersionId} onChange={setReviewVersionId} disabled={busy}
+            placeholder="请选择实际送审版本" options={reviewVersions.map(version => ({ value: version.id, label: `第 ${version.versionNumber} 版` }))} />
+        </label>}
+        {kind === 'article' && <button className="button secondary import-file-picker" disabled={busy || Boolean(result)} onClick={() => void pickFile()}>
+          <FileUp size={16} />选择文章文件（DOCX、Markdown、TXT、CSV、JSON）
+        </button>}
+        {kind === 'layout' && <button className="button secondary import-file-picker" disabled={busy || Boolean(result)} onClick={() => void pickFile()}>
+          <FileUp size={16} />选择排版文件（HTML、JSON）
+        </button>}
         <label className="field">
           <span className="modal-section-title">粘贴 JSON</span>
           <textarea
@@ -147,7 +199,7 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
             data-autofocus
             autoComplete="off"
             rows={5}
-            disabled={busy}
+            disabled={busy || Boolean(result)}
             spellCheck={false}
             value={content}
             onChange={(event) => { setContent(event.target.value); setPreview(null); setError('') }}
@@ -164,16 +216,27 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
       </section>
 
       {error && <p className="inline-alert" role="alert"><AlertTriangle size={16} />{error}</p>}
+      {result && <section aria-label="导入结果">
+        <p role="status">已成功 {result.created.length} 条，失败 {result.failed.length} 条</p>
+        <ul>{result.failed.map(failure => <li key={failure.index}>
+          第 {failure.index + 1} 条 {preview?.items[failure.index]?.title}：{failure.message}
+          {kind === 'article' && result.retryIndexes?.includes(failure.index) && <label className="field">
+            修正正文
+            <textarea disabled={busy} value={corrections[failure.index] ?? preview?.items[failure.index]?.rawMarkdown ?? ''}
+              onChange={event => setCorrections(current => ({ ...current, [failure.index]: event.target.value }))} />
+          </label>}
+        </li>)}</ul>
+      </section>}
 
       {!directImport && preview && (
         <section className="import-preview" aria-label="导入预览">
           <header>
             <strong>解析结果</strong>
-            <span>{preview.items.length} 条 · 来源 {preview.source.tool} / {preview.source.format}</span>
+            <span>{preview.items.length} 条 · 来源 {preview.source.tool} / {preview.source.format}{preview.source.fileName && kind === 'article' && ` · ${preview.source.fileName}`}</span>
           </header>
           {preview.errors.length > 0 && <p className="inline-alert" role="alert">{preview.errors.join('；')}</p>}
           {preview.warnings.length > 0 && <p className="form-hint">{preview.warnings.join('；')}</p>}
-          {preview.items.some((item) => item.existing) && VERSIONABLE.has(kind) && (
+          {!articleTargetLabel && preview.items.some((item) => item.existing) && VERSIONABLE.has(kind) && (
             <div className="import-conflict" role="note">
               <strong>{preview.items.filter((item) => item.existing).length} 条同来源内容已存在</strong>
               <label><input type="radio" name="import-mode" checked={commitMode === 'create'} onChange={() => setCommitMode('create')} />始终新建条目</label>
@@ -218,16 +281,17 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
       )}
 
       <footer>
-        <button className="button secondary" onClick={closeWhenIdle} disabled={busy}>取消</button>
+        <button className="button secondary" onClick={closeWhenIdle} disabled={busy}>{result ? '完成' : '取消'}</button>
         {!directImport && !preview && (
           <button className="button secondary" onClick={() => void parsePaste()} disabled={busy || !content.trim()}>
             {busy ? <LoaderCircle size={16} className="spin" /> : <FileUp size={16} />}解析预览
           </button>
         )}
-        <button className="button primary" onClick={() => void commit()} disabled={busy || !canImport}>
-          {busy ? <LoaderCircle size={16} className="spin" /> : <Upload size={16} />}导入{preview ? ` ${preview.items.length} 条` : ''}
+        <button className="button primary" onClick={() => void commit()} disabled={busy || !canImport || Boolean(result && !result.retryIndexes?.length)}>
+          {busy ? <LoaderCircle size={16} className="spin" /> : <Upload size={16} />}{result ? '只重试失败项' : `导入${preview ? ` ${preview.items.length} 条` : ''}`}
         </button>
       </footer>
     </ModalBase>
-  )
+    {ConfirmPortal}
+  </>
 }

@@ -11,6 +11,7 @@ interface ErrorBoundaryState {
   errorInfo: ErrorInfo | null
   /** 每次 "重试" 递增，用于强制子树重新挂载 */
   retryKey: number
+  diagnosticOperation?: string
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
@@ -24,6 +25,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     // 写入状态供 UI 展示；同时输出到开发者控制台
     console.error('[ErrorBoundary]', error, errorInfo)
     this.setState({ errorInfo })
+    void window.moliu?.app.reportRendererError?.().then(diagnosticOperation => {
+      if (this.state.error === error) this.setState({ diagnosticOperation })
+    }).catch(() => {})
   }
 
   private readonly handleReload = (): void => {
@@ -56,6 +60,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           </details>
         )}
         <div className="error-boundary-actions">
+          {this.state.diagnosticOperation && <button className="button secondary" onClick={() => {
+            void window.moliu.app.exportDiagnostics(this.state.diagnosticOperation).catch(() => {})
+          }}>导出本次诊断</button>}
           <button className="button secondary" onClick={this.handleRetry}>重试</button>
           <button className="button primary" onClick={this.handleReload}>重新加载应用</button>
         </div>

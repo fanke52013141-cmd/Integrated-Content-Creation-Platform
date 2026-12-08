@@ -142,7 +142,8 @@ await step('文章导入：粘贴 Markdown（轻量导入弹窗）', async () =>
 })
 
 await step('文章导入：真实 DOCX 文件（通用导入弹窗 + mock 打开对话框）', async () => {
-  await page.getByRole('button', { name: '导入 DOCX/HTML' }).first().click()
+  await page.locator('.article-more-actions > summary').filter({ hasText: '导入' }).first().click()
+  await page.getByRole('button', { name: '导入文章文件', exact: true }).first().click()
   await page.waitForTimeout(800)
   await mockOpenDialog(app, DOCX_PATH)
   await page.locator('.import-file-picker').click()

@@ -82,7 +82,7 @@ export function importTemplateDefinition(kind: ContentImportKind): ImportTemplat
     return {
       fileName: '文章-标准导入表.csv',
       mediaType: 'text/csv;charset=utf-8',
-      note: '一行一篇文章；正文支持 Markdown、换行、标题、列表与加粗。也可直接导入 DOCX / HTML / Markdown。',
+      note: '一行一篇文章；正文支持 Markdown、换行、标题、列表与加粗。也可直接导入 DOCX / Markdown。',
       content: csv([
         ['标题', '正文'],
         ['AI Agent 落地前的三道坎', '# AI Agent 落地前的三道坎\n\n很多团队把失败归因于模型，但真正的问题往往出在流程。\n\n## 先梳理流程\n\n明确输入、责任人和异常分支，再决定哪些步骤适合自动化。\n\n- 数据读取权限\n- 高风险动作复核\n- 失败后的回滚方式']

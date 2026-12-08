@@ -8,6 +8,7 @@ import { useSelectedArticle } from '../hooks/useSelectedArticle'
 import { ArticlePicker } from '../components/ArticlePicker'
 import { Select } from '../components/Select'
 import { ImportDialog } from '../components/ImportDialog'
+import { PendingImport } from '../components/PendingImport'
 import { PageHeader } from '../components/PageHeader'
 import { SourceBadge } from '../components/SourceBadge'
 import { EmptyState } from '../components/EmptyState'
@@ -141,8 +142,8 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
     setLayouts(nextLayouts)
     setAccounts(nextAccounts)
     setArticleId((current) => {
-      if (focusArticleId) return focusArticleId
       if (current) return current
+      if (focusArticleId) return focusArticleId
       const locked = nextArticles.find((item) => item.status === 'locked')
       return locked?.id ?? (focusArticleId && nextArticles.some(item => item.id === focusArticleId) ? focusArticleId : nextArticles[0]?.id) ?? ''
     })
@@ -346,20 +347,34 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
     return () => { cancelled = true; window.clearTimeout(timer) }
   }, [articleId, article?.id, article?.currentVersionId, platform, themeId, styleConfig, customCss, effectivePlan, accountLayoutLoading, annotationsStale])
 
-  const create = async (): Promise<void> => {
-    if (!articleId || (platform === 'wechat' && annotationsStale)) return
+  const [reflowSummary, setReflowSummary] = useState<{ layoutId: string; title: string; oldCover?: string; omitted: number }>()
+  const create = async (base?: ArticleLayout): Promise<void> => {
+    if (!articleId || (!base && platform === 'wechat' && annotationsStale)) return
     setBusy(true)
     try {
+      const snapshot = base?.layoutConfigSnapshot
+      const previousPlan = snapshot?.plan
+      const safeInsertions = previousPlan?.insertions.filter(image => image.anchor !== 'after-paragraph')
+      const plan = previousPlan ? { ...previousPlan, insertions: safeInsertions ?? [], annotations: undefined } : snapshot ? undefined : effectivePlan
       const useAccountDefault = Boolean(accountLayout && !chosenTemplate && usesAccountLayout)
+      const targetPlatform = base?.platform ?? platform
       const item = await window.moliu.layouts.create({
         articleId,
-        platform,
-        ...(platform !== 'xiaohongshu' && !useAccountDefault ? { themeId, styleConfig, customCss } : {}),
-        ...(effectivePlan ? { plan: effectivePlan } : {})
+        platform: targetPlatform,
+        ...(snapshot ? { themeId: snapshot.themeId, styleConfig: snapshot.styleConfig ?? DEFAULT_STYLE_CONFIG, customCss: snapshot.customCss ?? '' }
+          : targetPlatform !== 'xiaohongshu' && !useAccountDefault ? { themeId, styleConfig, customCss } : {}),
+        ...(plan ? { plan } : {})
       })
       await refresh()
+      setPlatform(targetPlatform)
       setSelectedId(item.id)
       setShowLivePreview(false)
+      if (base) setReflowSummary({
+        layoutId: item.id,
+        title: base.title,
+        oldCover: previousPlan?.coverAssetFileName,
+        omitted: (previousPlan?.insertions.length ?? 0) - (safeInsertions?.length ?? 0) + (previousPlan?.annotations?.items.length ?? 0)
+      })
       // 平台合规校验结果随排版稿返回：生成成功不等于发出去不丢格式，
       // 这里如实告知问题数量，让用户在推送前就知道该不该改。
       const violations = item.violations ?? []
@@ -376,7 +391,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
           message: `排版稿已生成，另有 ${warns.length} 个提醒：${warns.map((violation) => violation.message).join('；')}`
         })
       } else {
-        showToast({ type: 'success', message: `${platformNames[platform]}排版稿已生成` })
+        showToast({ type: 'success', message: `${platformNames[targetPlatform]}排版稿已生成` })
       }
     } catch (error) {
       showToast({ type: 'error', message: errorMessage(error) })
@@ -384,6 +399,10 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
       setBusy(false)
     }
   }
+
+  const reflowAction = article && selected && selected.articleVersionId !== article.currentVersionId && (
+    <p className="inline-alert" role="status">正文已更新至第 {article.versionCount} 版。<button className="text-button" disabled={busy} onClick={() => void create(selected.layoutConfigSnapshot ? selected : undefined)}>{selected.layoutConfigSnapshot ? '沿用此版式重新排版' : '按当前配置重新排版'}</button></p>
+  )
 
   const saveAccountDefault = async (): Promise<void> => {
     if (!article?.accountId || platform === 'xiaohongshu') return
@@ -500,7 +519,17 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
   return <div className="page layouts-page">
     <PageHeader
       title="文章排版"
-      actions={articleId ? <><button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入 HTML</button>{(selected?.platform === 'wechat' || (articleLayouts.length > 0 && platform === 'wechat')) && <button className="button primary" onClick={() => onNavigate('publishing', { articleId })}>去发布 <ArrowRight size={16} /></button>}</> : undefined}
+      actions={<>
+        <PendingImport stage="layout" onCompleted={({ articleId, layoutId }) => {
+          void refresh().then(() => {
+            setArticleId(articleId)
+            setPlatform('wechat')
+            setSelectedId(layoutId)
+          }).catch(error => showToast({ type: 'error', message: errorMessage(error) }))
+        }} />
+        {articleId && <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入 HTML</button>}
+        {articleId && (selected?.platform === 'wechat' || (articleLayouts.length > 0 && platform === 'wechat')) && <button className="button primary" onClick={() => onNavigate('publishing', { articleId })}>去发布 <ArrowRight size={16} /></button>}
+      </>}
     />
     {selectionError && <p className="inline-alert" role="alert">{selectionError}</p>}
     <SavedVersionGate article={article} onSaved={refresh} onNavigate={onNavigate} />
@@ -800,6 +829,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                 <header className="layout-preview-head"><h3>实时预览</h3>
                   {selected && <button className="button ghost compact" onClick={() => setShowLivePreview(false)}>查看已保存排版稿</button>}
                 </header>
+                {reflowAction}
                 {annotationsStale ? <p role="status">正文已有新版本，请重新确认段落标注。</p>
                   : livePreviewError ? <p role="alert">{livePreviewError}</p>
                   : livePreview ? <div className="layout-device-wrap"><div className="layout-device">
@@ -824,7 +854,12 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                   <button className="icon-button danger" title="删除排版稿" aria-label="删除排版稿" onClick={() => void remove()}><Trash2 size={16} /></button>
                 </header></details>
                 {titleLimits[selected.platform] && selected.title.length > titleLimits[selected.platform] && <p className="inline-alert" role="status">标题 {selected.title.length} 字，超过{platformNames[selected.platform]}的 {titleLimits[selected.platform]} 字上限。</p>}
-                {article && selected.articleVersionId !== article.currentVersionId && <p className="inline-alert" role="status">此排版稿基于较早正文；当前正文已更新至第 {article.versionCount} 版。可继续查看旧稿，或<button className="text-button" disabled={busy} onClick={() => void create()}>基于最新正文重新排版</button>。</p>}
+                {reflowAction}
+                {reflowSummary?.layoutId === selected.id && <p className="inline-alert" role="status">
+                  标题：{reflowSummary.title === selected.title ? selected.title : `${reflowSummary.title} → ${selected.title}`}。请在发布前核对封面
+                  {reflowSummary.oldCover ? `（上次版式推荐：${reflowSummary.oldCover}）` : ''}。
+                  {reflowSummary.omitted > 0 && `有 ${reflowSummary.omitted} 处旧段落插图或标记需要按新正文重新定位。`}
+                </p>}
                 <div className="layout-actions">
                   <button className="button secondary compact" onClick={() => void copy(selected.plainText, '已复制纯文本正文')} title="复制不含样式的纯文本，适合小红书等纯文本编辑器"><Copy size={16} />复制纯文本</button>
                   <button className="button secondary compact" onClick={() => void copy(selected.html, 'HTML 源码已复制')} title="复制 HTML 源码，供网页或支持源码的编辑器使用"><Code2 size={16} />复制 HTML 源码</button>

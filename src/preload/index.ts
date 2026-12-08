@@ -40,6 +40,9 @@ import type {
 
 const api: MoliuApi = {
   app: {
+    readDiagnostics: operation => ipcRenderer.invoke('diagnostics:read', operation),
+    exportDiagnostics: operation => ipcRenderer.invoke('diagnostics:export', operation),
+    reportRendererError: () => ipcRenderer.invoke('diagnostics:renderer-error'),
     bootstrap: () => ipcRenderer.invoke('app:bootstrap'),
     getDataPath: () => ipcRenderer.invoke('app:data-path'),
     openExternal: (url: string) => ipcRenderer.invoke('app:open-external', url),
@@ -59,6 +62,10 @@ const api: MoliuApi = {
     reloadApp: () => ipcRenderer.invoke('app:reload')
   },
   imports: {
+    listPending: stage => ipcRenderer.invoke('imports:pending:list', stage),
+    completePending: input => ipcRenderer.invoke('imports:pending:complete', input),
+    getPending: (stage) => ipcRenderer.invoke('imports:pending:get', stage),
+    savePending: (stage, draft) => ipcRenderer.invoke('imports:pending:save', { stage, draft }),
     pickFile: (input) => ipcRenderer.invoke('imports:pick', input),
     preview: (input) => ipcRenderer.invoke('imports:preview', input),
     commit: (input) => ipcRenderer.invoke('imports:commit', input),

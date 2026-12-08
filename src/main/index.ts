@@ -2,12 +2,14 @@
 // 避免控制台管道失效后每写一条日志就弹一次主进程错误框（详见 stdout-guard.ts 内备注）
 import './stdout-guard.js'
 import { statSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, Menu, dialog, ipcMain, protocol, shell } from 'electron'
 import { net } from 'electron'
 import { createAppContainer, type AppContainer } from './composition-root.js'
 import { configureMainLog, writeMainLog } from './main-log.js'
+import { configureDiagnostics, flushDiagnostics, recordDiagnostic } from './diagnostics.js'
 import { registerIpc } from './ipc.js'
 import { AppTrayController } from './app-tray.js'
 import { cancelAllGenerations } from './services/generation-registry.js'
@@ -51,10 +53,13 @@ if (process.env.MOLIU_USER_DATA_DIR) {
 // 在 app.whenReady 前即配置主进程日志并注册进程级异常兜底（Req 17.1–17.3）：
 // 写入 <userData>/logs/main.log 并保持进程不退出；若异常可归属到正在运行的任务，则将其标为 failed 并释放锁。
 configureMainLog(join(app.getPath('userData'), 'logs', 'main.log'))
+configureDiagnostics(join(app.getPath('userData'), 'logs', 'diagnostics'))
+const startupOperation = randomUUID()
 
 function handleUnhandledProcessError(kind: 'unhandledRejection' | 'uncaughtException', error: unknown): void {
   const detail = error instanceof Error ? (error.stack || error.message) : String(error)
   writeMainLog('error', `[${kind}] ${detail}`)
+  recordDiagnostic({ operation: randomUUID(), phase: 'session', outcome: 'failed', code: 'PROCESS_ERROR' })
   const activeTask = currentTaskContext()
   if (activeTask) container?.taskRunner.failTask(activeTask.taskId, error)
 }
@@ -102,11 +107,13 @@ function createWindow(): void {
 
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => event.preventDefault())
-  window.webContents.on('did-fail-load', (_event, errorCode, errorDescription) => {
+  window.webContents.on('did-fail-load', (_event, errorCode, errorDescription, _url, isMainFrame) => {
     console.error('[did-fail-load]', errorCode, errorDescription)
+    if (isMainFrame && errorCode !== -3) recordDiagnostic({ operation: randomUUID(), phase: 'renderer', outcome: 'failed', code: 'RENDER_LOAD_FAILED' })
   })
   window.webContents.on('render-process-gone', (_event, details) => {
     console.error('[render-process-gone]', JSON.stringify(details))
+    recordDiagnostic({ operation: randomUUID(), phase: 'renderer', outcome: 'interrupted', code: 'RENDERER_GONE' })
   })
   window.once('ready-to-show', () => window.show())
 
@@ -131,6 +138,7 @@ if (!hasLock) {
   })
 
   app.whenReady().then(() => {
+    recordDiagnostic({ operation: startupOperation, phase: 'session', outcome: 'started' })
     try {
       const dataPath = app.getPath('userData')
       configureMainLog(join(dataPath, 'logs', 'main.log'))
@@ -147,8 +155,10 @@ if (!hasLock) {
       })
       registerAssetProtocol(container.imagesDir)
       createWindow()
+      recordDiagnostic({ operation: startupOperation, phase: 'session', outcome: 'completed' })
       startBuildUpdateWatcher()
     } catch (initError) {
+      recordDiagnostic({ operation: startupOperation, phase: 'session', outcome: 'failed', code: 'PROCESS_ERROR' })
       // 初始化失败时窗口还没创建，只写 console 用户只会看到白屏；弹原生错误框并给出数据目录入口
       console.error('[main] initialization failed:', initError)
       const detail = initError instanceof Error ? `${initError.name}: ${initError.message}` : String(initError)
@@ -182,13 +192,28 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
-app.on('before-quit', () => {
+let diagnosticsFlushed = false
+app.on('before-quit', (event) => {
+  if (diagnosticsFlushed) return
   appState.isQuitting = true
   stopBuildUpdateWatcher()
   trayController.dispose()
   // 中止在途任务、释放测量窗口、停止内嵌热点服务、关闭数据库（顺序与改造前一致）
   container?.dispose()
   container = undefined
+  if (hasLock && !diagnosticsFlushed) {
+    event.preventDefault()
+    diagnosticsFlushed = true
+    let finished = false
+    const quit = () => {
+      if (finished) return
+      finished = true
+      clearTimeout(timeout)
+      app.quit()
+    }
+    const timeout = setTimeout(quit, 500)
+    void flushDiagnostics().then(quit)
+  }
 })
 
 let buildWatcherTimer: NodeJS.Timeout | undefined

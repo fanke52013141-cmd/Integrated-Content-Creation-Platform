@@ -1168,6 +1168,26 @@ export interface LocalFileResult {
 /** 外部内容导入：第一阶段覆盖选题/框架/文章三个高频阶段。 */
 export type ContentImportKind = 'account' | 'hot-item' | 'topic' | 'framework' | 'article' | 'review' | 'visual-plan' | 'layout' | 'publish-form' | 'prompt'
 export type ContentImportFormat = 'json' | 'markdown' | 'csv' | 'docx' | 'html' | 'text'
+export type PendingImportStage = 'review' | 'visual-plan' | 'layout' | 'publish-form'
+export interface PendingImportDraft {
+  id?: string
+  name?: string
+  body: string
+  material: string
+  layout: string
+  articleId: string
+  articleVersionId: string
+  layoutId: string
+}
+export interface CompletePendingImport {
+  stage: PendingImportStage
+  draft: PendingImportDraft
+  body: string
+  layoutToken?: string
+  materialToken?: string
+  replacePublishFields?: Record<string, string>
+}
+export interface CompletedPendingImport { articleId: string; layoutId: string; materialId: string }
 
 export interface ContentImportSource {
   /** 来源工具/方式，例如 Notion、飞书、Word、文件导入、手动粘贴 */
@@ -1216,10 +1236,12 @@ export interface ContentImportPreview {
 export interface ContentImportAssociations {
   /** Import an external visual pack into the current four-stage workbench. */
   accountId?: string
+  accountIds?: string[]
   topicId?: string
   frameworkId?: string
   /** 评审/配图/发布导入时的目标文章 */
   articleId?: string
+  articleVersionId?: string
   /** 发布元数据导入时的目标排版稿 */
   layoutId?: string
 }
@@ -1231,11 +1253,14 @@ export interface ContentImportCommitInput {
   mode?: 'create' | 'new-version'
   /** 源字段 → 目标字段；空值表示不导入该字段 */
   mapping?: Record<string, string>
+  replacePublishFields?: Record<string, string>
+  correctedArticleBodies?: Record<string, string>
 }
 
 export interface ContentImportResult {
   created: Array<{ id: string; title: string; versionId?: string }>
   failed: Array<{ index: number; message: string }>
+  retryIndexes?: number[]
   source: ContentImportSource
 }
 
@@ -1249,6 +1274,10 @@ export interface PickedImportFile {
 export interface MoliuApi {
   publishCards: import('./publish-cards.js').PublishCardsApi
   imports: {
+    listPending(stage: PendingImportStage): Promise<PendingImportDraft[]>
+    completePending(input: CompletePendingImport): Promise<CompletedPendingImport>
+    getPending(stage: PendingImportStage): Promise<PendingImportDraft | null>
+    savePending(stage: PendingImportStage, draft: PendingImportDraft | null): Promise<void>
     /** 主进程弹出文件选择框；只返回路径与元信息，不读取内容到 renderer */
     pickFile(input: { kind: ContentImportKind }): Promise<PickedImportFile | null>
     /** 解析文件或粘贴内容，返回预览；不落库 */
@@ -1261,6 +1290,9 @@ export interface MoliuApi {
     export(input: { kind: ContentImportKind; format: 'json' | 'markdown'; ids?: string[] }): Promise<LocalFileResult>
   }
   app: {
+    readDiagnostics(operation?: string): Promise<import('./diagnostics.js').DiagnosticReport>
+    exportDiagnostics(operation?: string): Promise<boolean>
+    reportRendererError(): Promise<string>
     bootstrap(): Promise<AppBootstrap>
     getDataPath(): Promise<string>
     /** 受控打开系统浏览器：主进程只放行 http/https，渲染层不自建窗口 */
