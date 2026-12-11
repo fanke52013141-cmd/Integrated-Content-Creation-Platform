@@ -3,6 +3,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path'
 import { importTemplateDefinition } from './import-templates.js'
 import type { VisualAssetService } from './visual-asset-service.js'
+import { safeExternalFetch } from './safe-external-fetch.js'
 import mammoth from 'mammoth'
 import { z } from 'zod'
 import type {
@@ -566,12 +567,7 @@ async function readImageReference(reference: string, baseDir?: string): Promise<
   const value = reference.trim()
   if (!value) throw new Error('图片路径或网址为空')
   if (/^https?:\/\//i.test(value)) {
-    const response = await fetch(value, { signal: AbortSignal.timeout(20_000), redirect: 'follow' })
-    if (!response.ok) throw new Error(`图片下载失败（HTTP ${response.status}）：${value}`)
-    const declaredSize = Number(response.headers.get('content-length') ?? 0)
-    if (declaredSize > 10 * 1024 * 1024) throw new Error('远程图片超过 10MB，请压缩后再导入')
-    const data = new Uint8Array(await response.arrayBuffer())
-    if (data.length > 10 * 1024 * 1024) throw new Error('远程图片超过 10MB，请压缩后再导入')
+    const { bytes: data } = await safeExternalFetch(value, 10 * 1024 * 1024)
     const name = basename(new URL(value).pathname) || 'remote-image.png'
     return { fileName: name, data }
   }
@@ -1019,6 +1015,7 @@ export class ContentImportService {
     const service = this
     for (const [index, item] of batch.items.entries()) {
       if (cached.retryIndexes && !cached.retryIndexes.includes(index)) continue
+      let importedPackId: string | undefined
       try {
         const write = function* (this: ContentImportService): Generator<Promise<unknown>, void> {
           const contentHash = createHash('sha256').update(item.rawMarkdown ?? JSON.stringify(item.fields ?? item.sections ?? item.hotItem ?? item.reviewProblems ?? item.visualPlan ?? {})).digest('hex')
@@ -1192,6 +1189,7 @@ export class ContentImportService {
               this.database.visualStudio.create({id:pack.id,articleId:article.id,articleVersionId:article.currentVersionId,sourceMarkdown:article.rawMarkdown,revision:1,nextSlot:studioPictures.length,title:article.rawMarkdown.match(/^#\s+(.+)$/m)?.[1] || item.title,reasoning:'外部导入方案。提示词已保留；未精确匹配的正文插图位置需要人工确认后才能应用。',pictures:studioPictures,promptsStale:studioPictures.some(p=>p.promptStale),createdAt:new Date().toISOString()})
               return pack
             })
+            importedPackId = saved.id
             this.database.recordArtifactImport({
               artifactType: 'visual-pack', artifactId: saved.id, versionId: saved.articleVersionId,
               tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
@@ -1284,10 +1282,16 @@ export class ContentImportService {
           this.database.atomic(() => { write.next() })
         }
       } catch (error) {
+        if (importedPackId && item.visualAssets?.length) {
+          for (const asset of this.database.listVisualAssets(importedPackId)) if (this.visualAssets) yield this.visualAssets.removeAsset(asset.id)
+          this.database.removeImportedVisualPack(importedPackId)
+          const createdIndex = created.findIndex(entry => entry.id === importedPackId)
+          if (createdIndex >= 0) created.splice(createdIndex, 1)
+        }
         failed.push({ index, message: error instanceof Error ? error.message : '导入失败' })
       }
     }
-    const retryIndexes = failed.map(item => item.index).filter(index => !batch.items[index].visualAssets?.length)
+    const retryIndexes = failed.map(item => item.index)
     if (retryIndexes.length) this.previews.set(input.token, { ...cached, retryIndexes, expiresAt: Date.now() + PREVIEW_TTL_MS })
     return { created, failed, source: batch.source, ...(retryIndexes.length ? { retryIndexes } : {}) }
   }

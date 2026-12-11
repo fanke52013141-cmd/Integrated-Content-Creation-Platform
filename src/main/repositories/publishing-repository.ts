@@ -162,7 +162,7 @@ export class PublishingRepository {
     externalDraftId?: string
   ): Publication {
     this.db.prepare(
-      'UPDATE publications SET status=?,thumb_media_id=?,error_message=?,external_draft_id=?,updated_at=? WHERE id=?'
+      'UPDATE publications SET status=?,thumb_media_id=?,error_message=?,external_draft_id=COALESCE(?,external_draft_id),updated_at=? WHERE id=?'
     ).run(status, thumbMediaId, error ?? null, externalDraftId ?? null, new Date().toISOString(), id)
     const publication = this.getPublication(id)
     if (!publication) throw new Error('交付记录不存在')

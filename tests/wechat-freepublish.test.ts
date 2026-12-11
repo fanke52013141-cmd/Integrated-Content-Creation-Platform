@@ -101,7 +101,35 @@ describe('freepublish 发表状态机', () => {
       throw new Error(`unexpected ${path}`)
     }))
     await expect(service.freepublish({ publicationId: publication.id }, FAST_POLL)).rejects.toThrow('没有「发表」权限')
-    expect(database.getPublication(publication.id)!.status).toBe('failed')
+    expect(database.getPublication(publication.id)!.status).toBe('draft')
+    expect(database.getPublication(publication.id)!.externalDraftId).toBe('MEDIA-1')
+  })
+
+  it('提交响应丢失时保留草稿 ID 并禁止重推', async () => {
+    const { database, service, publication } = await setup('draft', 'MEDIA-1')
+    vi.stubGlobal('fetch', vi.fn(async (url: unknown) => {
+      if (String(url).includes('/cgi-bin/token')) return Response.json({ access_token: 'token' })
+      throw new Error('connection lost')
+    }))
+    await expect(service.freepublish({ publicationId: publication.id }, FAST_POLL)).rejects.toThrow()
+    const record = database.getPublication(publication.id)!
+    expect(record.status).toBe('unknown')
+    expect(record.externalDraftId).toBe('MEDIA-1')
+    await expect(service.retry(record.id)).rejects.toThrow()
+  })
+
+  it('发表已提交但轮询网络失败时保持可续查', async () => {
+    const { database, service, publication } = await setup('draft', 'MEDIA-1')
+    vi.stubGlobal('fetch', vi.fn(async (url: unknown) => {
+      if (String(url).includes('/cgi-bin/token')) return Response.json({ access_token: 'token' })
+      if (String(url).includes('/freepublish/submit')) return Response.json({ publish_id: 'PUB-1' })
+      throw new Error('connection lost')
+    }))
+    await expect(service.freepublish({ publicationId: publication.id }, FAST_POLL)).rejects.toThrow()
+    const record = database.getPublication(publication.id)!
+    expect(record.status).toBe('unknown')
+    expect(record.externalDraftId).toBe('MEDIA-1')
+    expect(record.resolution?.publishTask?.publishId).toBe('PUB-1')
   })
 
   it('非草稿记录拒绝发表；无 publishTask 的记录拒绝续查', async () => {

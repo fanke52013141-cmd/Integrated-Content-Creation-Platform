@@ -1955,6 +1955,12 @@ export class AppDatabase {
   getVisualAsset(id:string):VisualAsset|null { const row=this.db.prepare('SELECT * FROM visual_assets WHERE id=?').get(id) as unknown as VisualAssetRow|undefined; return row?mapVisualAsset(row):null }
   saveVisualAsset(input:Omit<VisualAsset,'id'|'createdAt'|'url'>):VisualAsset { const id=crypto.randomUUID(),now=new Date().toISOString(); const pack=this.listVisualPacks().find(item=>item.id===input.packId); if(pack?.kind==='manual' && input.kind==='inline' && input.slot>=pack.inlineImages.length){ const items=Array.from({length:input.slot+1},(_,slot)=>pack.inlineImages[slot]??{location:`正文图 ${slot+1}`,purpose:'手动导入',ratio:'',prompt:'',alt:''}); this.db.prepare('UPDATE visual_packs SET inline_images_json=? WHERE id=?').run(JSON.stringify(items),pack.id) } this.db.prepare('INSERT INTO visual_assets(id,pack_id,kind,slot,prompt,file_name,source,provider_id,model,size,cost_usd,cost_estimated,remote_url,background,wechat_media_id,wechat_uploaded_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id,input.packId,input.kind,input.slot??0,input.prompt,input.fileName,input.source,input.providerId??null,input.model??null,input.size??null,input.costUsd??null,input.costEstimated?1:0,input.remoteUrl??null,input.background??null,input.wechatMediaId??null,input.wechatUploadedAt??null,now); return this.getVisualAsset(id)! }
   removeVisualAsset(id:string):void { this.db.prepare('DELETE FROM visual_assets WHERE id=?').run(id) }
+  removeImportedVisualPack(id: string): void {
+    this.atomic(() => {
+      this.db.prepare("DELETE FROM artifact_imports WHERE artifact_type='visual-pack' AND artifact_id=?").run(id)
+      this.db.prepare('DELETE FROM visual_packs WHERE id=?').run(id)
+    })
+  }
 
   /** 提交生图任务时登记；重启后据此续查，避免「钱花了图没了」 */
   createImageTask(input: {

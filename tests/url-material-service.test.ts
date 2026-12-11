@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AppDatabase } from '../src/main/database.js'
+import { safeExternalFetch } from '../src/main/services/safe-external-fetch.js'
 import {
   extractArticleFromHtml,
   isBlockedHostname,
@@ -8,6 +9,13 @@ import {
 } from '../src/main/services/url-material-service.js'
 
 describe('Batch C: URL material clipper & SSRF guard', () => {
+  it('检查每次重定向并在读取时限制响应大小', async () => {
+    const resolver = async () => ['93.184.216.34']
+    const redirect = async () => new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/private' } })
+    await expect(safeExternalFetch('https://example.com', 100, { fetcher: redirect, resolveDns: resolver })).rejects.toThrow('内网')
+    await expect(safeExternalFetch('https://example.com', 3, { fetcher: async () => new Response('1234'), resolveDns: resolver })).rejects.toThrow('大小上限')
+    await expect(safeExternalFetch('http://[::ffff:127.0.0.1]/', 100)).rejects.toThrow('内网')
+  })
   it('blocks localhost, private IPv4/IPv6, and non-http protocols', () => {
     expect(isBlockedHostname('localhost')).toBe(true)
     expect(isBlockedHostname('127.0.0.1')).toBe(true)

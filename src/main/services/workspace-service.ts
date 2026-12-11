@@ -132,6 +132,15 @@ export class WorkspaceService {
     await mkdir(bundle, { recursive: true })
     this.database.backupTo(join(bundle, 'moliu.db'))
     const imageCount = await this.copyImages(join(bundle, 'images'))
+    const snapshot = new DatabaseSync(join(bundle, 'moliu.db'), { readOnly: true })
+    try {
+      const files = snapshot.prepare('SELECT DISTINCT file_name FROM visual_assets').all() as Array<{ file_name: string }>
+      for (const { file_name } of files) {
+        if (file_name !== basename(file_name)) throw new Error('备份中的图片名称无效')
+        try { await stat(join(bundle, 'images', file_name)) }
+        catch { throw new Error(`备份缺少图片“${file_name}”，请先修复素材后重试`) }
+      }
+    } finally { snapshot.close() }
     const checksum = await sha256(join(bundle, 'moliu.db'))
     await writeFile(join(bundle, 'manifest.json'), JSON.stringify({
       app: 'moliu',
@@ -166,7 +175,7 @@ export class WorkspaceService {
     const pending = `${bundle}.partial`
     await mkdir(pending)
     await copyFile(sanitized, join(pending, 'moliu.db'), constants.COPYFILE_EXCL)
-    await this.copyImages(join(pending, 'images'))
+    await this.copyImages(join(pending, 'images'), join(backup.path, 'images'))
     const manifest = JSON.parse(await readFile(join(backup.path, 'manifest.json'), 'utf8'))
     manifest.checksum = await sha256(join(pending, 'moliu.db'))
     manifest.credentialsIncluded = false
@@ -258,16 +267,17 @@ export class WorkspaceService {
     } finally { await rm(stagedImages, { recursive: true, force: true }) }
   }
 
-  private async copyImages(target: string): Promise<number> {
+  private async copyImages(target: string, source = this.imagesDir): Promise<number> {
     let files: string[] = []
     try {
-      files = await readdir(this.imagesDir)
-    } catch {
-      return 0
+      files = await readdir(source)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
+      throw error
     }
     if (!files.length) return 0
     await mkdir(target, { recursive: true })
-    for (const file of files) await copyFile(join(this.imagesDir, file), join(target, file))
+    for (const file of files) await copyFile(join(source, file), join(target, file))
     return files.length
   }
 

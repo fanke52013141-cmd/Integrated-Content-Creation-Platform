@@ -113,7 +113,17 @@ describe('备份恢复与后台任务互斥 (Req 14)', () => {
     expect(events).toEqual(['task-aborted', 'task-settled', 'restore-start'])
   })
 
-  it('备份（VACUUM INTO）与后台任务并存不互斥且快照完整可用（Req 14.5）', async () => {
+  it('检测备份中缺失的图片资产', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'moliu-backup-missing-image-'))
+    tempDirs.push(dir)
+    const db = makeDb(join(dir, 'moliu.db'))
+    const article = db.saveArticle({ rawMarkdown: '# 测试', source: 'manual', status: 'draft', materialIds: [], manualOutline: '' })
+    const pack = db.saveVisualPack({ kind: 'manual', articleId: article.id, articleVersionId: article.currentVersionId, articleStatusSnapshot: 'draft', cover: { visual: '', prompt: '', overlayText: '' }, inlineImages: [], releaseImages: [], rawXml: '' })
+    db.saveVisualAsset({ packId: pack.id, kind: 'cover', slot: 0, prompt: '', fileName: 'missing.png', source: 'imported' })
+    await expect(new WorkspaceService(db, dir).createBackup()).rejects.toThrow('备份缺少图片')
+  })
+
+  it('数据库快照与后台文字任务并存时可用', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'moliu-backup-coexist-'))
     tempDirs.push(dir)
     const db = makeDb(join(dir, 'moliu.db'))

@@ -201,6 +201,8 @@ try {
   await reviewImport.locator('textarea[name="importContent"]').fill(JSON.stringify({ problems: [{ position: '第一段', severity: 'high', issue: '导入问题验收', suggestion: '补充来源' }] }))
   await reviewImport.getByRole('button', { name: '解析预览' }).click()
   await reviewImport.getByRole('region', { name: '导入预览' }).getByText(/导入问题验收/).waitFor()
+  await reviewImport.getByRole('button', { name: '实际送审版本' }).click()
+  await page.getByRole('option', { name: /^第 \d+ 版$/ }).last().click()
   await capture(page, { path: resolve('artifacts', 'review-import-preview.png'), animations: 'disabled' })
   await reviewImport.getByRole('button', { name: '导入 1 条' }).click()
   await reviewImport.waitFor({ state: 'hidden' })

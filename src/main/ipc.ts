@@ -215,7 +215,7 @@ export function registerIpc(container: AppContainer): void {
     channel: string,
     listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown
   ): void {
-    // 备份（app:backup-create）基于 VACUUM INTO 一致性快照，允许与任务并存（Req 14.5）；
+    // 数据库和图片必须作为同一份快照备份，备份期间阻止并发修改；
     // 恢复（app:backup-restore）走 coordinateBackupRestore 独占门闩（Req 14.2, 14.3）。
     ipcMain.handle(channel, (event, ...args) => operationGate.run(async () => {
       try {
@@ -223,7 +223,7 @@ export function registerIpc(container: AppContainer): void {
       } catch (error) {
         throw toFriendlyIpcError(error)
       }
-    }, ['app:backup-export-portable', 'app:backup-select-portable'].includes(channel), channel))
+    }, ['app:backup-create', 'app:backup-export-portable', 'app:backup-select-portable'].includes(channel), channel))
   }
   const {
     accountGenerator,

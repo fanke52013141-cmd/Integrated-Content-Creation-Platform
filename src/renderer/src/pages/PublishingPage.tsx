@@ -148,7 +148,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
 
   const perform = async (operation: () => Promise<void>): Promise<void> => {
     setBusy(true)
-    try { await operation() } catch (reason) { showToast({ type: 'error', message: errorMessage(reason) }) }
+    try { await operation() } catch (reason) { await refresh().catch(() => undefined); showToast({ type: 'error', message: errorMessage(reason) }) }
     finally { setBusy(false) }
   }
   const save = () => perform(async () => {
@@ -382,10 +382,11 @@ function PublicationRow({ item, url, canRemember, onUrl, onPublished, onRetry, o
       {item.status === 'unknown' ? <div className="publication-actions">
         {item.resolution?.publishTask && <button className="button secondary compact" disabled={busy} onClick={() => void onCheckPublish()}><RotateCcw size={16} />核对发表结果</button>}
         <button className="button ghost compact" onClick={() => onOpen('https://mp.weixin.qq.com/')}>打开草稿箱核对</button>
-        <label className="field"><span>核对结果</span><Segmented ariaLabel="核对结果" value={decision} onChange={value => setDecision(value)} options={[{value:'unresolved',label:'仍不确定'},{value:'received',label:'确认已收到'},{value:'not-received',label:'确认未收到，允许重推'}]} /></label>
+        {item.externalDraftId && !item.resolution?.publishTask && <small>发表结果待确认，请到公众号后台核对；请勿重复发表。</small>}
+        {!item.externalDraftId && !item.resolution?.publishTask && <><label className="field"><span>核对结果</span><Segmented ariaLabel="核对结果" value={decision} onChange={value => setDecision(value)} options={[{value:'unresolved',label:'仍不确定'},{value:'received',label:'确认已收到'},{value:'not-received',label:'确认未收到，允许重推'}]} /></label>
         <input aria-label="核对说明" value={resolutionNote} onChange={event => setResolutionNote(event.target.value)} placeholder="核对时间、公众号及判断依据" maxLength={2000} />
         {decision === 'received' && <input aria-label="远端草稿标识" value={remoteId} onChange={event => setRemoteId(event.target.value)} placeholder="已收到的草稿标识（选填）" maxLength={200} />}
-        <button className="button secondary compact" disabled={busy || !resolutionNote.trim()} onClick={() => void onResolve(decision, resolutionNote, decision === 'received' ? remoteId : '')}>保存核对结果</button>
+        <button className="button secondary compact" disabled={busy || !resolutionNote.trim()} onClick={() => void onResolve(decision, resolutionNote, decision === 'received' ? remoteId : '')}>保存核对结果</button></>}
       </div> : item.status === 'draft' ? (
         <div className="publication-actions">
           <input type="url" inputMode="url" name="publishedUrl" autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off" value={url} onChange={(event) => onUrl(event.target.value)} placeholder="粘贴正式文章链接…" />

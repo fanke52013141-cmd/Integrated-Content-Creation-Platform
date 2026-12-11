@@ -177,6 +177,7 @@ export class WechatPublishService {
     if (this.pushing || this.configurationBusy) throw new Error('公众号操作进行中，请完成后再核对结果')
     const record = this.database.getPublication(input.id)
     if (!record || record.status !== 'unknown' || record.updatedAt !== input.expectedUpdatedAt) throw new Error('交付记录已变化，请刷新后核对')
+    if (record.externalDraftId) throw new Error('这是发表结果待确认的记录，请先到公众号后台核对；不能按草稿推送结果处理')
     return this.database.atomic(() => {
       this.database.workflow.saveResolution(input.id, { ...input, checkedAt: new Date().toISOString() })
       return this.database.updatePublicationOutcome(input.id, input.decision === 'received' ? 'draft' : input.decision === 'not-received' ? 'failed' : 'unknown', record.thumbMediaId,
@@ -255,12 +256,16 @@ export class WechatPublishService {
     if (publication.status !== 'draft' || !publication.externalDraftId) throw new Error('只有已成功推送草稿箱的记录才能发表；请先推送草稿')
     if (this.pushing || this.configurationBusy) throw new Error('已有公众号操作进行中，请稍后再发表')
     this.pushing = true
+    let submitted = false
     try {
       const submit = (accessToken: string) => this.request(`/cgi-bin/freepublish/submit?access_token=${encodeURIComponent(accessToken)}`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ media_id: publication.externalDraftId })
       })
-      let payload = await submit(await this.token())
+      const token = await this.token()
+      this.database.updatePublicationOutcome(publication.id, 'unknown', publication.thumbMediaId, '发表请求即将发出，请到公众号后台核对结果')
+      submitted = true
+      let payload = await submit(token)
       if (payload.errcode === 40001 || payload.errcode === 42001) payload = await submit(await this.token(true))
       if (payload.errcode) throw new WechatRejectedError(wechatErrorMessage(payload.errcode, payload.errmsg))
       const publishId = payload.publish_id
@@ -268,7 +273,11 @@ export class WechatPublishService {
       return await this.pollFreepublish(publication.id, publishId, pollOptions)
     } catch (error) {
       // 窗口未出结果时记录已由 pollFreepublish 落 unknown（可续查），此处不得覆盖为 failed
-      if (!(error instanceof PublishPendingError)) this.database.updatePublicationOutcome(publication.id, 'failed', publication.thumbMediaId, errorMessage(error))
+      if (!(error instanceof PublishPendingError)) {
+        const current = this.database.getPublication(publication.id)
+        const confirmedFailure = error instanceof WechatRejectedError && !current?.resolution?.publishTask
+        this.database.updatePublicationOutcome(publication.id, !submitted || confirmedFailure ? 'draft' : 'unknown', publication.thumbMediaId, errorMessage(error))
+      }
       throw error
     } finally {
       this.pushing = false
@@ -321,7 +330,9 @@ export class WechatPublishService {
       }
       if (publishStatus === 3) {
         const failIdx = Number(payload.fail_idx ?? 0)
-        throw new Error(`公众号发表失败（第 ${failIdx || 1} 篇未通过），原因见公众号后台通知；可修改后重新推送草稿`)
+        const message = `公众号发表失败（第 ${failIdx || 1} 篇未通过），原因见公众号后台通知；可修改后重新推送草稿`
+        this.database.updatePublicationOutcome(publicationId, 'failed', this.database.getPublication(publicationId)?.thumbMediaId ?? '', message)
+        throw new PublishPendingError(message)
       }
       // 1=推送中 2=原创审核中：窗口内继续等待
     }

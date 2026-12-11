@@ -258,6 +258,36 @@ describe('ContentImportService commit', () => {
     })
   })
 
+  it('rolls back a partially imported visual plan and allows retry', async () => {
+    await withDatabase(async database => {
+      const article = database.saveArticle({ materialIds: [], manualOutline: '', status: 'draft', rawMarkdown: '# 正文\n\n内容', source: 'manual' })
+      let calls = 0
+      const assets = {
+        importFromData: async (input: { packId: string; kind: 'cover' | 'inline'; slot: number; prompt: string }) => {
+          if (++calls === 2) throw new Error('图片保存失败')
+          return database.saveVisualAsset({ ...input, fileName: 'test.png', source: 'imported' })
+        },
+        removeAsset: async (id: string) => database.removeVisualAsset(id)
+      }
+      const service = new ContentImportService(database, assets as never)
+      const preview = await service.preview({ kind: 'visual-plan', content: JSON.stringify({ cover: { visual: '封面', prompt: '封面', overlayText: '' }, inlineImages: [], releaseImages: [] }) })
+      const cache = (service as unknown as { previews: Map<string, { batch: { items: Array<{ visualAssets?: unknown[] }> } }> }).previews.get(preview.token)!
+      cache.batch.items[0].visualAssets = [
+        { kind: 'cover', slot: 0, prompt: '封面', fileName: 'a.png', data: new Uint8Array([1]) },
+        { kind: 'inline', slot: 0, prompt: '插图', fileName: 'b.png', data: new Uint8Array([2]) }
+      ]
+      const result = await service.commit({ token: preview.token, associations: { articleId: article.id } })
+      expect(result.created).toEqual([])
+      expect(result.failed).toHaveLength(1)
+      expect(result.retryIndexes).toEqual([0])
+      expect(database.listVisualPacks(article.id)).toEqual([])
+      expect(database.listVisualAssets()).toEqual([])
+      const retry = await service.commit({ token: preview.token, associations: { articleId: article.id } })
+      expect(retry.created).toHaveLength(1)
+      expect(retry.failed).toEqual([])
+    })
+  })
+
   it('imports external pictures into the four-stage studio without guessing ambiguous positions', async () => {
     await withDatabase(async database => {
       const article = database.saveArticle({materialIds:[],manualOutline:'',status:'draft',rawMarkdown:'# AI 资讯\n\n可精确匹配的正文。',source:'manual'})
