@@ -7,21 +7,22 @@
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: moliu-asset:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#edf2f7" />
+    <meta name="theme-color" content="#edf1ec" />
     <meta name="color-scheme" content="light" />
     <title>心流</title>
     <script src="/theme-init.js"></script>
     <style>
       /* 启动兜底：应用挂载成功后 #root 不再为空，本节点自动消失。
          若脚本因任何原因未执行（资源加载失败 / 解析异常），用户看到的
-         是一句可读的说明，而不是纯白屏。纯 CSS 实现，不违反 CSP。 */
+         是一句可读的说明，而不是纯白屏。纯 CSS 实现，不违反 CSP。
+         色值与 tokens.css 的「松烟青瓷」保持一致。 */
       #boot-fallback {
         position: fixed;
         inset: 0;
         display: none;
         place-items: center;
-        background: #edf2f7;
-        color: #172638;
+        background: #edf1ec;
+        color: #222b26;
         font-family: -apple-system, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
         z-index: 9999;
       }
@@ -31,17 +32,17 @@
       .boot-fallback-mark {
         width: 44px; height: 44px; margin: 0 auto 18px;
         border-radius: 12px; display: grid; place-items: center;
-        background: #294963; color: #fff; font-size: 20px; font-weight: 600;
+        background: #33594c; color: #f9faf8; font-size: 20px; font-weight: 600;
       }
       .boot-fallback-title { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
-      .boot-fallback-desc { margin: 0; font-size: 13px; line-height: 1.6; color: #515259; }
+      .boot-fallback-desc { margin: 0; font-size: 13px; line-height: 1.6; color: #525e57; }
       .boot-fallback-hint {
-        margin: 14px 0 0; font-size: 12px; line-height: 1.6; color: #515259;
-        padding-top: 14px; border-top: 1px solid #ccd8e3;
+        margin: 14px 0 0; font-size: 12px; line-height: 1.6; color: #525e57;
+        padding-top: 14px; border-top: 1px solid #cfd8ce;
       }
       .boot-fallback-hint code {
         font-family: 'SF Mono', ui-monospace, Consolas, monospace;
-        font-size: 11.5px; background: color-mix(in srgb, #294963 8%, #edf2f7);
+        font-size: 11.5px; background: color-mix(in srgb, #33594c 8%, #edf1ec);
         padding: 1px 5px; border-radius: 4px;
       }
     </style>

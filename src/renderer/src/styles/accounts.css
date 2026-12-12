@@ -132,3 +132,19 @@
 .account-detail .account-editor-page .generated-field:not(.generated-field-primary) textarea { min-height: 36px; padding: 7px 8px; line-height: 20px; field-sizing: content; }
 
 .account-list-page .account-card.selected :is(h3, time) { color: var(--text-on-dark); }
+
+/* ─────────────────────────────────────────────────────────────
+ * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）
+ * 账号目录/详情：白纸卡 12px 圆角；选中卡青瓷容器色；编辑题衬线；
+ * 向导步骤选中青瓷容器色。
+ * ───────────────────────────────────────────────────────────── */
+.account-directory, .account-detail { border-radius: var(--workspace-card-radius); }
+.account-list-page .account-card { border-radius: var(--radius-sm); }
+.account-list-page .account-card.selected { border-color: var(--border-strong); background: var(--primary-container); color: var(--on-primary-container); }
+.account-list-page .account-card.selected :is(h3, time) { color: var(--on-primary-container); }
+.account-detail .account-editor-page .editor-title h1 { color: var(--text); font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
+.account-editor-page .dimension-panel h3 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
+.account-editor-page .dimension-add-row { border: 1px solid var(--border); background: var(--surface-subtle); }
+.wizard-page .wizard-shell { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
+.wizard-page .wizard-steps li.active { background: var(--primary-container); color: var(--on-primary-container); }
+.wizard-page .question-card h3 { font-family: var(--font-brand); }

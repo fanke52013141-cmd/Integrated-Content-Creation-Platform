@@ -98,3 +98,26 @@
 .topics-page .topic-card-title { margin: 8px 0 6px; }
 .topics-page .topic-fields { gap: 6px; }
 .topics-page .topic-fields dd { font-size: 13px; line-height: 1.5; }
+
+/* ─────────────────────────────────────────────────────────────
+ * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）
+ * 左配置右结果：白纸卡 12px 圆角；选题卡画布色调底 + 茶金草稿标；
+ * 卡题衬线 18px；「生成框架」容器色按钮；账号池选中青瓷容器色。
+ * ───────────────────────────────────────────────────────────── */
+.topics-page .topic-composer,
+.topics-page .topic-wall { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
+.topics-page .topic-composer > footer { background: var(--surface-solid); }
+.topics-page .topic-composer-head h3 { font-family: var(--font-brand); font-size: 14px; font-weight: 600; line-height: 20px; }
+/* 选题卡：画布色调纸面，题头衬线 18px */
+.topics-page .topic-card { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: color-mix(in srgb, var(--bg-wash) 60%, var(--surface-solid)); }
+.topics-page .topic-card-title h3 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
+/* 草稿状态标：茶金容器（非交互标签不用主色实底） */
+.topics-page .topic-card-badges .topic-status { border: 0; background: var(--secondary-container); color: var(--secondary); }
+/* 账号池选中 chip：青瓷容器色 */
+.topics-page .topic-account-pool label.selected { background: var(--primary-container); border-color: var(--border-strong); color: var(--on-primary-container); }
+/* 卡脚元信息 + 下一步按钮 */
+.topics-page .topic-card footer { color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.topics-page .topic-card footer .topic-next-step:not(:disabled) { background: var(--primary-container); border: 1px solid var(--border); color: var(--on-primary-container); }
+.topics-page .topic-card footer .topic-next-step:hover:not(:disabled) { background: var(--primary); border-color: var(--primary); color: var(--text-on-dark); }
+/* 搜索输入坐在画布色上（设计稿 wall-tools 位于白卡头部） */
+.topics-page .topic-wall-search .search-field, .topics-page .topic-wall-tools .select-trigger { background: var(--surface-subtle); }

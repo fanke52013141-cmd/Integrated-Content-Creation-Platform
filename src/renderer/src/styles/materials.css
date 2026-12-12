@@ -86,3 +86,22 @@
 .materials-page .material-search-controls .material-query-input { grid-column: 1 / -1; }
 .materials-page .material-search-controls .material-search-type { grid-column: auto; }
 @media (max-width: 760px) { .materials-page .material-search-controls > .button { grid-column: 1 / -1; } }
+
+/* ─────────────────────────────────────────────────────────────
+ * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）
+ * 搜索主区/已存素材栏：白纸卡 12px 圆角；分类选中青瓷容器色；
+ * 添加文字素材弹窗对齐 800px 标准、衬线题。
+ * ───────────────────────────────────────────────────────────── */
+.material-category-rail,
+.material-search-main,
+.material-saved-rail,
+.materials-page .material-collection-workspace { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
+.material-category-rail h2 { font-family: var(--font-brand); font-size: 14px; font-weight: 600; line-height: 20px; }
+.material-category-rail button { border-radius: var(--radius-sm); }
+.material-category-rail button:is(:hover, .active) { background: var(--primary-container); color: var(--on-primary-container); }
+.material-category-rail button:hover:not(.active) { background: var(--surface); color: var(--text); }
+.material-saved-rail h3, .material-recent-import h3 { font-family: var(--font-brand); font-size: 14px; font-weight: 600; line-height: 20px; }
+.manual-material-dialog { width: min(800px, calc(100vw - 48px)); }
+.manual-material-dialog h2 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
+.manual-material-dialog > footer, .material-collection-toolbar { background: var(--surface-solid); }
+.material-result-main > button { font-family: var(--font-brand); }

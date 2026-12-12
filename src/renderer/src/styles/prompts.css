@@ -65,3 +65,18 @@ button.prompt-version-tag:hover:not(:disabled) { color: var(--primary); text-dec
 
 .prompts-page .prompt-card.selected .prompt-card-meta { color: var(--muted-on-dark); }
 .prompts-page .prompt-card.selected .prompt-version-tag { color: var(--text-on-dark); }
+
+/* ─────────────────────────────────────────────────────────────
+ * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）
+ * 列表/编辑器/检查器：白纸卡 12px 圆角；选中提示词卡用青瓷容器色；
+ * 编辑题衬线 18px 墨字；当前版本行青瓷容器底。
+ * ───────────────────────────────────────────────────────────── */
+.prompts-page .provider-list-column { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
+.prompts-page .prompt-card.selected { background: var(--primary-container); color: var(--on-primary-container); }
+.prompts-page .prompt-card.selected .prompt-card-meta { color: var(--on-primary-container); }
+.prompts-page .prompt-card.selected .prompt-version-tag { color: var(--on-primary-container); }
+.prompts-page .editor-heading { border-color: var(--border); border-radius: var(--workspace-card-radius) var(--workspace-card-radius) 0 0; background: var(--surface-solid); }
+.prompts-page .editor-title h2 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; color: var(--text); line-height: 26px; }
+.prompt-main { border-color: var(--border); border-radius: 0 0 var(--workspace-card-radius) var(--workspace-card-radius); background: var(--surface-solid); }
+.prompt-inspector { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
+.prompt-history-row.current { border-color: var(--border-strong); background: var(--primary-container); color: var(--on-primary-container); }

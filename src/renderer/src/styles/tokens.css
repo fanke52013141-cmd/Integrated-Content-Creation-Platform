@@ -1,41 +1,50 @@
-/* Stitch「墨韵 · Ink & Paper」浅色设计令牌。 */
+/* Stitch「松烟青瓷」浅色设计令牌：青瓷绿主色、浅灰绿画布、白卡与衬线标题。 */
 :root {
   color-scheme: light;
 
   /* Brand */
-  --primary: #294963;
-  --surface-graphite: #4a515b;
-  --background: #edf2f7;
+  --primary: #33594c;
+  --primary-hover: #26443a;
+  --primary-container: #dce8e2;
+  --on-primary-container: #222b26;
+  /* 茶金：草稿/待审/示例等编辑状态标签专用 */
+  --secondary: #755b31;
+  --on-secondary: #faf8f3;
+  --secondary-container: #efe9da;
+  --on-secondary-container: #222b26;
+  --surface-graphite: #46524b;
+  --background: #edf1ec;
 
   /* Neutral surfaces and type */
-  --surface: #ffffff;
+  --surface: #f9faf8;
   --surface-solid: var(--surface);
   --surface-subtle: var(--background);
-  --surface-hover: var(--surface-subtle);
+  --surface-hover: #e9efe9;
+  --surface-container: #d8e0d7;
+  --surface-container-low: #e2e8e1;
   --surface-selected: var(--surface-graphite);
   --surface-accent: color-mix(in srgb, var(--primary) 8%, var(--background));
   --surface-strong: var(--surface-accent);
   --bg-wash: var(--background);
-  --text: #172638;
+  --text: #222b26;
   --text-primary: var(--text);
-  --text-secondary: #515259;
-  --text-tertiary: var(--text-secondary);
-  --text-soft: var(--text-secondary);
+  --text-secondary: #46524b;
+  --text-tertiary: #525e57;
+  --text-soft: var(--text-tertiary);
   --text-on-dark: var(--surface-solid);
   --muted-on-dark: var(--background);
-  --border: #ccd8e3;
+  --border: #cfd8ce;
   --border-subtle: var(--border);
-  --border-strong: color-mix(in srgb, var(--primary) 30%, var(--border));
+  --border-strong: color-mix(in srgb, var(--primary) 32%, var(--border));
 
   /* Controls and semantic feedback */
-  --primary-hover: var(--text);
   --focus: color-mix(in srgb, var(--primary) 25%, transparent);
   --btn-primary-bg: var(--primary);
   --btn-primary-bg-hover: var(--primary-hover);
   --btn-primary-text: var(--text-on-dark);
   --success: #047857;
   --warning: #b25000;
-  --danger: #c5221a;
+  --danger: #a63a3a;
   --success-surface: color-mix(in srgb, var(--success) 7%, var(--surface-solid));
   --warning-surface: color-mix(in srgb, var(--warning) 7%, var(--surface-solid));
   --danger-surface: color-mix(in srgb, var(--danger) 7%, var(--surface-solid));
@@ -54,7 +63,7 @@
 
   --workspace-card-gap: 12px;
   --workspace-card-inset: 16px;
-  --workspace-card-radius: 10px;
+  --workspace-card-radius: 12px;
   --control-height: 36px;
   --control-height-compact: 32px;
   --control-height-large: 44px;

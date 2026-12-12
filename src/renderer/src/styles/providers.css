@@ -51,3 +51,19 @@
 .providers-page .model-advanced-fields > summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
 .providers-page .model-advanced-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 12px 0; }
 @media (max-width: 600px) { .providers-page .model-advanced-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ─────────────────────────────────────────────────────────────
+ * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）
+ * 连接列表/编辑器：白纸卡 12px 圆角；列表题小号衬线、编辑题 18px 衬线；
+ * 预设选中、启用标用青瓷容器色，不用石墨反白。
+ * ───────────────────────────────────────────────────────────── */
+.providers-page .provider-list-column,
+.providers-page .provider-editor,
+.providers-page .search-service-panel { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
+.providers-page .provider-list-column > .section-heading h3 { font-family: var(--font-brand); font-size: 14px; font-weight: 600; line-height: 20px; }
+.providers-page .provider-editor > .section-heading h3 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
+.providers-page .editor-footer { background: var(--surface-solid); }
+.provider-presets .preset-chip[aria-pressed="true"] { color: var(--on-primary-container); border-color: var(--border-strong); background: var(--primary-container); }
+.providers-page .provider-select:is(:hover, [aria-pressed="true"]) { background: var(--primary-container); color: var(--on-primary-container); border-radius: var(--radius-sm); }
+.providers-page .model-editor-card { background: transparent; }
+.search-service-panel h2, .providers-page .search-service-panel > .section-heading h3 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }

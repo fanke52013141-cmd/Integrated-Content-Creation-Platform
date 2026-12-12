@@ -101,3 +101,25 @@
 @media (max-width: 760px) { .review-role-dialog { width: calc(100vw - 24px); padding: 20px; } }
 
 .review-output .next-step-bar .next-step-text { color: var(--text-secondary); }
+
+/* ─────────────────────────────────────────────────────────────
+ * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）
+ * 左配置右评审结果：白纸卡 12px 圆角；标题衬线；状态标青瓷容器；
+ * 评审角色弹窗对齐 800px 标准。
+ * ───────────────────────────────────────────────────────────── */
+.review-studio > :is(.review-composer, .review-output) { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
+.review-composer > h2 { font-family: var(--font-brand); font-size: 14px; font-weight: 600; color: var(--text); line-height: 20px; }
+.review-output > header h2 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
+.review-task-head strong { font-family: var(--font-brand); color: var(--text); font-size: 18px; font-weight: 600; }
+/* 已完成/已采用类状态：青瓷容器，不用石墨反白 */
+.review-task-head .badge.success { background: var(--primary-container); color: var(--on-primary-container); }
+.review-problem-meta > .badge:first-child { background: var(--primary-container); color: var(--on-primary-container); }
+.review-opinion h3 { font-family: var(--font-brand); }
+.review-output .next-step-bar { background: var(--surface-subtle); border-color: var(--border); border-radius: var(--radius-md); }
+.review-output .next-step-bar .button { background: var(--primary-container); border-color: var(--border); color: var(--on-primary-container); }
+.review-output .next-step-bar .button:hover:not(:disabled) { background: var(--primary); border-color: var(--primary); color: var(--text-on-dark); }
+/* 评审角色弹窗：800px 标准、纸面底 */
+.review-role-dialog { width: min(800px, calc(100vw - 48px)); background: var(--surface-solid); }
+.review-role-dialog h2 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
+/* 角色选中态：青瓷容器底 */
+.review-role-options label.selected { background: var(--primary-container); border-color: var(--border-strong); color: var(--on-primary-container); }

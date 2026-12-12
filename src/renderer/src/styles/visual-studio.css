@@ -157,3 +157,20 @@
 
 .studio-candidate-count { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-secondary); align-self: center; }
 .studio-candidate-count select { width: auto; }
+
+/* ─────────────────────────────────────────────────────────────
+ * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）
+ * 方案/风格/候选卡：白纸卡 12px 圆角；当前步骤青瓷容器色；
+ * 配图弹窗对齐 800px 标准。
+ * ───────────────────────────────────────────────────────────── */
+.studio-picture, .studio-style-library { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
+.studio-plan-workspace > section { border: 1px solid var(--border); background: var(--surface-solid); border-radius: var(--workspace-card-radius); }
+.studio-stage { border-radius: var(--radius-sm); }
+.studio-stage[aria-current="step"] { border-color: var(--border-strong); background: var(--primary-container); color: var(--on-primary-container); }
+.studio-stage[aria-current="step"] .studio-stage-number { background: var(--primary); color: var(--text-on-dark); }
+.studio-dialog { width: min(800px, 90vw); }
+.studio-apply-dialog { width: min(800px, 90vw); }
+.studio-dialog > header h2 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
+.studio-style-card { border-radius: var(--radius-md); }
+.studio-candidates figure { border-radius: var(--radius-md); }
+.studio-extra-title { font-family: var(--font-brand); }

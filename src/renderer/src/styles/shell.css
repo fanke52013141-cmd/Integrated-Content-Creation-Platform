@@ -32,22 +32,14 @@
 }
 
 /* ── 侧边栏 ── */
+/* 松烟青瓷：浅灰绿侧栏画布，白底描边项为选中态。 */
 .sidebar {
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--border-subtle);
-  background: var(--surface-graphite);
+  border-right: 1px solid var(--border);
+  background: var(--surface-container-low);
   min-height: 0;
 }
-
-/* The navigation canvas uses the deep-gray surface; light rows keep their own ink. */
-.sidebar :is(.nav-group-title, .sidebar-task-status) { color: var(--muted-on-dark); }
-.sidebar .nav-item:not(.active, :hover),
-.sidebar .nav-item:not(.active, :hover) .nav-icon,
-.sidebar-tool-actions > :is(.task-center-button, .icon-button):not(:hover) { color: var(--text-on-dark); }
-.sidebar :focus-visible { outline-color: var(--text-on-dark); }
-.sidebar :is(.nav-item:is(.active, :hover), .account-chip):focus-visible { outline-color: var(--primary); }
-.sidebar .account-menu-item:not(.selected):focus-visible { outline-color: var(--primary); }
 
 .navigation {
   flex: 1 1 auto;
@@ -79,20 +71,18 @@
   gap: 9px;
   width: 100%;
   padding: 7px 8px;
-  border-radius: 6px;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
   font-size: 14px;
   font-weight: 500;
   color: var(--text-secondary);
   text-align: left;
-  transition: background var(--transition-fast), color var(--transition-fast);
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
 }
-.nav-item:hover { background: var(--surface-subtle); color: var(--text); }
-.nav-item.active { background: var(--surface-strong); color: var(--primary-hover); font-weight: 650; }
-/* 选中态以浅底表达，不再堆叠边缘色条。 */
-.nav-item.active::before {
-  content: none;
-}
-.nav-icon { display: inline-flex; color: var(--text-secondary); transition: color var(--transition-fast); }
+.nav-item:hover { background: var(--surface-container); color: var(--text); }
+/* 选中态：白底卡片 + 描边 + 青瓷绿文字，与设计稿的 surface-container-lowest 一致。 */
+.nav-item.active { background: var(--surface-solid); border-color: var(--border); color: var(--primary); font-weight: 650; }
+.nav-icon { display: inline-flex; color: var(--text-tertiary); transition: color var(--transition-fast); }
 .nav-icon svg { stroke-width: 1.7; }
 .nav-item.active .nav-icon, .nav-item:hover .nav-icon { color: var(--primary); }
 .nav-item.disabled { opacity: 0.45; pointer-events: none; }
@@ -114,6 +104,8 @@
   padding-inline: 8px;
   white-space: nowrap;
 }
+/* 侧栏底色比画布深一档，ghost 悬停要用容器色才看得见。 */
+.sidebar-tool-actions .task-center-button:hover:not(:disabled) { background: var(--surface-container); color: var(--text); }
 .sidebar-tool-actions :is(.icon-button, .gateway-alert) { flex: 0 0 auto; }
 .sidebar-task-status {
   color: var(--text-secondary);
@@ -138,9 +130,9 @@
   width: 100%;
   min-height: 32px;
   padding: 4px 10px;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface-subtle);
+  background: var(--surface-solid);
   color: var(--text);
   text-align: left;
   font-weight: 600;

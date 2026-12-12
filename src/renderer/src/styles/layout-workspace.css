@@ -74,3 +74,19 @@
 .layout-setup .theme-card-copy { display: contents; }
 .layout-setup .theme-card-copy small { grid-column: 1 / -1; min-height: 0; }
 @media (max-width: 720px) { .theme-gallery > header { align-items: flex-start; flex-direction: column; } .theme-gallery .search-field { width: 100%; } }
+
+/* ─────────────────────────────────────────────────────────────
+ * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）
+ * 排版设置/版本/预览：白纸卡 12px 圆角；生成按钮悬停青瓷容器；
+ * 主题卡选中青瓷容器色；预览题衬线。
+ * ───────────────────────────────────────────────────────────── */
+.layouts-page .layout-composer { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
+.layouts-page .layout-workbench { border-radius: var(--workspace-card-radius); }
+.layout-versions, .layout-preview-pane { background: var(--surface-solid); }
+.layout-preview-head h3 { font-family: var(--font-brand); font-weight: 600; }
+.layout-setup .layout-composer > .button.primary { border-color: var(--primary); background: var(--surface-solid); color: var(--primary); }
+.layout-setup .layout-composer > .button.primary:hover:not(:disabled) { background: var(--primary-container); border-color: var(--border-strong); color: var(--on-primary-container); }
+.layout-setup .theme-card.active { border-color: var(--primary); background: var(--primary-container); color: var(--on-primary-container); box-shadow: 0 0 0 1px var(--primary); }
+.layout-setup .theme-card.active .theme-preview > strong { color: var(--on-primary-container); }
+.layout-setup .theme-card.active .theme-card-copy small { color: var(--on-primary-container); }
+.theme-gallery { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }

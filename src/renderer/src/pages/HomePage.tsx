@@ -115,7 +115,7 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
             {loading ? <p className="micro-copy">正在读取本地作品…</p> : articleError ? <p className="micro-copy">作品数据暂时不可用。重试成功后会显示最近作品。</p> : resume ? (
               <div className="home-resume-card">
                 <div className="home-resume-main">
-                  <strong>{resume.title}</strong>
+                  <div className="home-resume-title-row"><PenLine size={16} aria-hidden="true" /><strong>{resume.title}</strong></div>
                   <small>{accounts.find((account) => account.id === (work?.accountId ?? resume.accountId))?.name ?? '未绑定账号'} · 更新于 {formatDate(resume.updatedAt)}</small>
                 </div>
                 <div className="home-resume-actions">

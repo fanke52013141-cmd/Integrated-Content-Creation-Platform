@@ -78,3 +78,27 @@
 /* 与参考的生成设置垂直节奏对齐，同时保留素材和高级选项。 */
 .framework-composer .framework-compose-grid { gap: 12px; margin-top: 4px; }
 .framework-composer .framework-topic-field { margin-top: 12px; }
+
+/* ─────────────────────────────────────────────────────────────
+ * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）
+ * 左配置右框架库：白纸卡 12px 圆角 + 发丝线；卡题衬线 18px；
+ * 草稿标茶金、锁定标青瓷容器；「生成框架」容器色按钮。
+ * ───────────────────────────────────────────────────────────── */
+.framework-composer,
+.framework-wall { border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
+.framework-composer { border: 1px solid var(--border); }
+.framework-wall > header { background: var(--surface-solid); }
+.framework-composer footer { background: var(--surface-solid); }
+.framework-composer > h2, .framework-wall .wall-title, .framework-composer h3 { font-family: var(--font-brand); font-size: 14px; font-weight: 600; line-height: 20px; }
+.framework-cards .framework-card { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: color-mix(in srgb, var(--bg-wash) 60%, var(--surface-solid)); }
+.framework-card-title h3 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
+/* 草稿/模板状态标：茶金容器；锁定等成功态：青瓷容器 */
+.framework-card-badges > .badge { border: 0; }
+.framework-card-badges > .badge.neutral { background: var(--secondary-container); color: var(--secondary); }
+.framework-card-badges > .badge.success { background: var(--primary-container); color: var(--on-primary-container); }
+.framework-card footer { color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.framework-card footer .framework-next-step:not(:disabled) { background: var(--primary-container); border: 1px solid var(--border); color: var(--on-primary-container); }
+.framework-card footer .framework-next-step:hover:not(:disabled) { background: var(--primary); border-color: var(--primary); color: var(--text-on-dark); }
+/* 模板/编辑弹窗对齐 800px 标准与纸面 */
+.framework-template-dialog, .framework-editor-dialog { width: min(800px, calc(100vw - 48px)); }
+.framework-template-dialog h2, .framework-editor-dialog h2 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }

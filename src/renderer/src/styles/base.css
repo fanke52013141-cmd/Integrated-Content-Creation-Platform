@@ -424,21 +424,23 @@ input[type="checkbox"], input[type="radio"] {
 }
 
 /* ── 4. 徽标与状态 ── */
+/* 状态标签与主按钮严格区分：非交互标签永不用 primary 实底。
+   草稿/待审类编辑态用茶金容器（--secondary-container）。 */
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   font-size: 11px;
   font-weight: 600;
   background: var(--surface-subtle);
   color: var(--text-secondary);
   white-space: nowrap;
 }
-.badge.primary { background: var(--surface-accent); color: var(--primary); }
+.badge.primary { background: var(--primary-container); color: var(--on-primary-container); }
 .badge.success { background: var(--success-surface); color: var(--success); }
-.badge.warning { background: var(--warning-surface); color: var(--warning); }
+.badge.warning { background: var(--secondary-container); color: var(--secondary); }
 .badge.danger { background: var(--danger-surface); color: var(--danger); }
 .badge.neutral { background: var(--surface-subtle); color: var(--text-secondary); }
 
@@ -503,7 +505,9 @@ input[type="checkbox"], input[type="radio"] {
 }
 /* 标题与说明同排：说明不再独立占一行，页面头部只占一行高度 */
 .page-intro > div:first-child { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; flex: 1 0 max-content; }
-.page > .page-intro h1 { font-size: 24px; font-family: var(--font-sans); font-weight: 400; letter-spacing: -0.01em; line-height: 1.33; margin: 0; color: var(--primary); }
+/* 页面标题：页头内为衬线 18px/600（headline-md，与 Stitch 页面稿一致），
+   画布色页头靠发丝底线与工作区分层；headline-lg 24px 留给独立展示位 */
+.page > .page-intro h1 { font-size: 18px; font-family: var(--font-brand); font-weight: 600; letter-spacing: 0; line-height: 26px; margin: 0; color: var(--text); }
 .page-intro .micro-copy { margin: 0; }
 .page-intro-actions { display: inline-flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; min-width: 0; max-width: 100%; }
 
@@ -774,12 +778,12 @@ input[type="checkbox"], input[type="radio"] {
   padding: 7px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface-graphite); color: var(--text-on-dark);
+  background: var(--surface-subtle); color: var(--text);
   font-size: 12.5px;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 .select-search:focus-visible { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus); }
-.select-search::placeholder { color: var(--muted-on-dark); opacity: 1; }
+.select-search::placeholder { color: var(--text-tertiary); opacity: 1; }
 .select-list { flex: 0 1 auto; min-height: 0; max-height: 264px; overflow: auto; padding: 4px; display: flex; flex-direction: column; gap: 1px; }
 .select-option {
   display: flex;

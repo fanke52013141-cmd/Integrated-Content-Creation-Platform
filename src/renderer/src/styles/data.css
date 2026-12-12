@@ -130,3 +130,13 @@
   border-top: 1px solid var(--border-subtle);
 }
 .data-ledger-stages-label { font-size: 12px; color: var(--text-secondary); }
+
+/* ─────────────────────────────────────────────────────────────
+ * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）
+ * 侧栏与备份历史：白纸卡 12px 圆角；小节标题衬线；账目表发丝线。
+ * ───────────────────────────────────────────────────────────── */
+.data-page .data-sidebar { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
+.data-page .data-history.panel { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
+.data-section-heading h3, .data-sidebar h3 { font-family: var(--font-brand); font-weight: 600; }
+.data-kpi { border-radius: var(--radius-md); background: var(--surface-subtle); border: 1px solid var(--border); }
+.data-storage code { background: var(--surface-subtle); border-color: var(--border); }

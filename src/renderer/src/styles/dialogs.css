@@ -184,3 +184,24 @@
 
 :is(.import-dialog, .article-import-dialog)[role="dialog"] > footer > .button.secondary:nth-child(2):disabled { color: var(--muted-on-dark); }
 .import-file-picker:hover small { color: var(--muted-on-dark); }
+
+/* ─────────────────────────────────────────────────────────────
+ * 松烟青瓷统一（2026-12，Stitch 项目 9473181873921853079）
+ * 弹窗题衬线 18px 墨字；深色强调块（次级实底/导入悬停/关联说明）
+ * 全部改为青瓷容器色；纸面 #F9FAF8 由令牌继承。
+ * ───────────────────────────────────────────────────────────── */
+:is(.modal, [role="dialog"]) > header h2, .modal h2 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
+:is(.import-draft-dialog, .version-diff-dialog, .task-center-dialog, .shortcut-panel-dialog) > header h2,
+.import-draft-dialog > header h2, .version-diff-dialog h2 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
+.version-comparison h3 { font-family: var(--font-brand); background: var(--surface-solid); }
+.import-dialog.modal-scroll-frame .modal-section-title { font-size: 12px; }
+:is(.import-dialog, .article-import-dialog)[role="dialog"] > footer > .button.secondary:nth-child(2) {
+  background: var(--primary-container); color: var(--on-primary-container);
+}
+:is(.import-dialog, .article-import-dialog)[role="dialog"] > footer > .button.secondary:nth-child(2):enabled:hover {
+  background: color-mix(in srgb, var(--primary) 18%, var(--primary-container));
+  border-color: var(--border-strong);
+}
+.import-file-picker:hover { border-color: var(--border-strong); background: var(--primary-container); color: var(--on-primary-container); }
+.import-file-picker:hover small { color: var(--on-primary-container); }
+.import-association-note { background: var(--primary-container); color: var(--on-primary-container); }

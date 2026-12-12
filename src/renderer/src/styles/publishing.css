@@ -61,3 +61,17 @@
 .publish-channel-help > summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
 .publish-channel-help > p { margin: 8px 0 0; }
 @media (max-width: 480px) { .publish-channel .publish-section-head { grid-template-columns: minmax(0, 1fr) auto; } .publish-channel .publish-section-head > .text-button { grid-column: 1 / -1; grid-row: auto; } }
+
+/* ─────────────────────────────────────────────────────────────
+ * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）
+ * 步骤/渠道/交付表单/日志：白纸卡 12px 圆角；当前步骤青瓷容器色；
+ * 章节题衬线；发布预览题衬线。
+ * ───────────────────────────────────────────────────────────── */
+.publishing-page :is(.publish-channel, .publish-draft, .publication-log) { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
+.publishing-page .publish-draft .publish-section-foot { background: var(--surface-solid); border-radius: 0 0 var(--workspace-card-radius) var(--workspace-card-radius); }
+.publish-journey-step { border-radius: var(--radius-sm); }
+.publish-journey-step.current { border-color: var(--border-strong); background: var(--primary-container); color: var(--on-primary-container); box-shadow: none; }
+.publish-section-head h3 { font-family: var(--font-brand); font-size: 17px; font-weight: 600; line-height: 26px; }
+.delivery-preview strong { font-family: var(--font-brand); font-weight: 600; }
+.publication-title strong { font-family: var(--font-brand); }
+.delivery-preview { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); }

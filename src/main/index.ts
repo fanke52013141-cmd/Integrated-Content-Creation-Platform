@@ -83,12 +83,12 @@ function createWindow(): void {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    backgroundColor: '#edf2f7',
+    backgroundColor: '#edf1ec',
     title: '心流',
     icon: join(app.getAppPath(), 'build', process.platform === 'win32' ? 'icon.ico' : 'tray-icon.png'),
     ...(showWindowTitlebar ? {
       titleBarStyle: 'hidden' as const,
-      titleBarOverlay: { color: '#edf2f7', symbolColor: '#172638', height: 32 }
+      titleBarOverlay: { color: '#edf1ec', symbolColor: '#222b26', height: 32 }
     } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),

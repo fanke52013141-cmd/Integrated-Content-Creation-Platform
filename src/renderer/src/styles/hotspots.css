@@ -257,3 +257,43 @@
 .hotspots-page .hotspot-source-rail > div:not(.hotspot-source-width) > button:is(.active, :hover) strong { color: var(--text-on-dark); }
 .hotspot-platform-auth-list > section > .source-mark { color: var(--text-on-dark); }
 .source-manager-tools > .button.secondary:disabled { color: var(--muted-on-dark); }
+
+/* ─────────────────────────────────────────────────────────────
+ * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）
+ * 三栏信号源/热榜/收藏夹：白纸卡 + 发丝线；选中来源用青瓷容器色；
+ * 榜单行去框改 mono 排名，前四名青瓷绿；收藏夹底部主行动用容器色。
+ * ───────────────────────────────────────────────────────────── */
+.hotspots-page :is(.hotspot-source-rail, .hotspot-feed, .hotspot-insight-rail) {
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+}
+.hotspots-page :is(.hotspot-source-rail > header strong, .hotspot-feed h3, .hotspot-insight-rail > header strong) {
+  font-family: var(--font-brand);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 26px;
+}
+/* 信号源标题按设计稿为小号衬线（title-md） */
+.hotspots-page .hotspot-source-rail > header strong { font-size: 14px; font-weight: 600; }
+.hotspots-page .hotspot-feed-actions time { color: var(--text-tertiary); font-family: var(--font-mono); font-size: 12px; }
+/* 来源行：选中/悬停落青瓷容器色，不再用石墨反白 */
+.hotspots-page .hotspot-source-rail > div:not(.hotspot-source-width) > button { border-radius: var(--radius-sm); transition: background var(--transition-fast), color var(--transition-fast); }
+.hotspots-page .hotspot-source-rail > div:not(.hotspot-source-width) > button.active { background: var(--primary-container); color: var(--on-primary-container); }
+.hotspots-page .hotspot-source-rail > div:not(.hotspot-source-width) > button:hover:not(.active) { background: var(--surface); color: var(--text); }
+.hotspots-page .hotspot-source-rail > div:not(.hotspot-source-width) > button:is(.active, :hover) strong { color: inherit; }
+.hotspots-page .hotspot-source-rail > div:not(.hotspot-source-width) > button.active .source-mark { color: var(--primary); }
+/* 榜单行：mono 排名（前四青瓷绿），热度弱化为等宽小字 */
+.hotspots-page .hot-item-list > li { min-height: 40px; padding-block: 6px; }
+.hotspots-page .hot-rank { font-family: var(--font-mono); font-size: 12px; font-weight: 500; color: var(--text-tertiary); }
+.hotspots-page .hot-rank.top-rank { width: auto; height: auto; border: 0; background: transparent; color: var(--primary); }
+.hotspots-page .hot-value { color: var(--text-tertiary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.hotspots-page .hot-favorite-button { color: var(--text-tertiary); }
+.hotspots-page .hot-favorite-button:hover { color: var(--primary); }
+/* 收藏夹空态：设计稿为居中说明文字，去底色框 */
+.hotspots-page .hotspot-mini-empty { border: 0; background: transparent; padding: 32px 16px; color: var(--text-tertiary); }
+/* 收藏夹底部主行动：容器色底，悬停升为主色实底 */
+.hotspots-page .hotspot-saved-footer .button.primary:not(:disabled) { background: var(--primary-container); border-color: var(--border); color: var(--on-primary-container); }
+.hotspots-page .hotspot-saved-footer .button.primary:hover:not(:disabled) { background: var(--primary); border-color: var(--primary); color: var(--text-on-dark); }
+/* 收藏/筛选结果行纸感 */
+.hotspots-page .favorite-toolbar, .hotspots-page .favorite-row, .hotspots-page .filter-assessment-row { border: 1px solid var(--border); background: var(--surface-solid); border-radius: var(--workspace-card-radius); }
+.hotspots-page .favorite-title, .hotspots-page .filter-hot-title { font-family: var(--font-brand); }
