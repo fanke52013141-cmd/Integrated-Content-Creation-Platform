@@ -21,7 +21,6 @@ const KIND_LABEL: Record<ContentImportKind, string> = {
   article: '文章',
   review: '评审',
   'visual-plan': '配图方案',
-  layout: '排版稿',
   'publish-form': '交付信息',
   prompt: '提示词'
 }
@@ -36,7 +35,6 @@ const IMPORT_EXAMPLES: Record<ContentImportKind, unknown> = {
   article: { title: '文章标题', rawMarkdown: '# 文章标题\n\n正文内容。' },
   review: { problems: [{ position: '第一段', severity: 'medium', issue: '缺少来源', suggestion: '补充原始链接' }] },
   'visual-plan': { cover: { visual: '科技主题封面', prompt: '简洁科技插画，无文字水印', overlayText: '' }, inlineImages: [], releaseImages: [] },
-  layout: { title: '排版稿标题', html: '<section><p style="font-size:16px;line-height:1.8">正文内容</p></section>' },
   'publish-form': { author: 'AI 资讯', digest: '文章摘要', contentSourceUrl: 'https://example.com/news' },
   prompt: { prompts: [{ key: 'topic.generate', content: '保留现有输出格式要求，根据已核验来源生成选题。', note: '外部导入' }] }
 }
@@ -189,9 +187,6 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
         {kind === 'article' && <button className="button secondary import-file-picker" disabled={busy || Boolean(result)} onClick={() => void pickFile()}>
           <FileUp size={16} />选择文章文件（DOCX、Markdown、TXT、CSV、JSON）
         </button>}
-        {kind === 'layout' && <button className="button secondary import-file-picker" disabled={busy || Boolean(result)} onClick={() => void pickFile()}>
-          <FileUp size={16} />选择排版文件（HTML、JSON）
-        </button>}
         <label className="field">
           <span className="modal-section-title">粘贴 JSON</span>
           <textarea
@@ -270,7 +265,6 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
                   {item.hotItem && <span>{item.hotItem.sourceTitle} · {item.hotItem.hotValue || '无热度'} · {item.hotItem.url || '无链接'}</span>}
                   {item.reviewProblems && <span>{item.reviewProblems.length} 条问题：{item.reviewProblems.slice(0, 3).map((problem) => problem.issue).join(' / ')}</span>}
                   {item.visualPlan && <span>封面：{item.visualPlan.cover.prompt.slice(0, 60) || '未填写提示词'} · 文内图 {item.visualPlan.inlineImages.length} 张{item.visualAssetCount ? ` · 实际图片 ${item.visualAssetCount} 张` : ''}</span>}
-                  {item.layout && <span>{item.layout.title} · {item.layout.plainText.length} 字 · 外部排版 HTML</span>}
                   {item.warnings.length > 0 && <em>{item.warnings.join('；')}</em>}
                 </li>
               ))}

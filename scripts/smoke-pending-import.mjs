@@ -8,7 +8,6 @@ const directory = await mkdtemp(join(tmpdir(), 'moliu-pending-import-'))
 const cases = [
   { stage: 'review', page: '内容评审', field: '评审意见 JSON', material: JSON.stringify({ problems: [{ issue: '核对出处', position: '第一段' }] }), title: '独立评审' },
   { stage: 'visual-plan', page: '智能配图', field: '配图方案 JSON', material: JSON.stringify({ cover: { prompt: '手绘书桌' } }), title: '独立配图' },
-  { stage: 'layout', page: '文章排版', field: '成品排版 HTML', material: '<title>独立排版</title><p>成品排版正文。</p>', title: '独立排版' },
   { stage: 'publish-form', page: '发布管理', field: '发布字段 JSON', material: JSON.stringify({ publishTitle: '对外发布标题', digest: '发布摘要' }), title: '独立交付' }
 ]
 process.env.MOLIU_SMOKE_BACKGROUND = '1'
@@ -76,7 +75,19 @@ try {
       await dialog.getByRole('textbox', { name: '正文 Markdown' }).fill(`# ${item.title}\n\n本页补入正文。`)
     }
     if (item.stage === 'publish-form') {
-      await dialog.getByRole('textbox', { name: '成品排版 HTML' }).fill('<title>独立交付</title><p>交付正文。</p>')
+      assert.equal(await dialog.getByText(/成品排版 HTML|选择排版文件/).count(), 0)
+      const layout = await page.evaluate(async () => {
+        const article = await window.moliu.articles.save({ status: 'draft', source: 'manual', materialIds: [], manualOutline: '', rawMarkdown: '# 独立交付\n\n交付正文。' })
+        return window.moliu.layouts.create({ articleId: article.id, platform: 'wechat' })
+      })
+      await dialog.getByRole('textbox', { name: '搜索可选文章' }).fill(item.title)
+      await dialog.getByRole('button', { name: '文章', exact: true }).click()
+      await page.getByRole('option', { name: /独立交付/ }).click()
+      await dialog.getByLabel('已有排版稿').selectOption(layout.id)
+      await dialog.getByRole('button', { name: '保存暂存' }).click()
+      await dialog.waitFor({ state: 'hidden' })
+      await open(page, item, true)
+      await dialog.locator('select option:checked[value="' + layout.id + '"]').waitFor({ state: 'attached' })
     }
     await dialog.getByRole('button', { name: '办理并应用' }).click()
     await page.getByText('材料已办理，可在当前环节继续使用。').waitFor({ timeout: 10000 })
@@ -105,7 +116,7 @@ try {
     results.push(item.stage)
   }
   const afterResume = await page.evaluate(async () => (await window.moliu.articles.listSummaries({ limit: 10 })).total)
-  assert.equal(afterResume, 6)
+  assert.equal(afterResume, cases.length + extraReviews.length)
   await page.getByRole('button', { name: '导入交付信息', exact: true }).click()
   const importDialog = page.getByRole('dialog', { name: '导入交付信息', exact: true })
   await importDialog.getByRole('textbox', { name: '粘贴 JSON' }).fill(JSON.stringify({ publishTitle: '旧文件标题', digest: '确认采用的摘要' }))
@@ -171,11 +182,11 @@ try {
   await diagnostics.getByText('诊断报告已导出').waitFor()
   const reportText = await readFile(target, 'utf8')
   const report = JSON.parse(reportText)
-  assert.equal(report.events.filter(event => event.phase === 'pending-complete' && event.outcome === 'completed').length, 6)
+  assert.equal(report.events.filter(event => event.phase === 'pending-complete' && event.outcome === 'completed').length, cases.length + extraReviews.length)
   assert.equal(new Set(report.events.map(event => event.session)).size, 2)
-  for (const text of ['并行评审甲', '原人工标题', '对外发布标题', '成品排版正文', directory]) assert.ok(!reportText.includes(text), text)
+  for (const text of ['并行评审甲', '原人工标题', '对外发布标题', '交付正文', directory]) assert.ok(!reportText.includes(text), text)
   console.log(JSON.stringify({ saved: cases.length + extraReviews.length, restoredAndCompleted: results.length + extraReviews.length, diagnosticEvents: report.events.length,
-    diagnosticSessions: new Set(report.events.map(event => event.session)).size, diagnosticCompletions: 6, sensitiveMarkersExported: 0 }))
+    diagnosticSessions: new Set(report.events.map(event => event.session)).size, diagnosticCompletions: cases.length + extraReviews.length, sensitiveMarkersExported: 0 }))
 } finally {
   await app.close()
 }

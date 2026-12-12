@@ -45,6 +45,7 @@ try {
   const layout = await page.evaluate(async id => window.moliu.layouts.create({ articleId: id, platform: 'wechat' }), old.id)
   await page.evaluate(id => { location.hash = `/layouts?articleId=${id}` }, old.id)
   await page.getByLabel('文章', { exact: true }).filter({ hasText: '很久以前的文章' }).waitFor()
+  await page.getByRole('button', { name: '查看已保存排版稿' }).click()
   await page.locator('.layout-more-actions > summary').click()
   await page.getByRole('button', { name: '复制正文，手动插图' }).click()
   await page.getByText('已复制正文与 1 个图片占位').waitFor()

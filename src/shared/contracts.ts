@@ -1166,15 +1166,14 @@ export interface LocalFileResult {
 }
 
 /** 外部内容导入：第一阶段覆盖选题/框架/文章三个高频阶段。 */
-export type ContentImportKind = 'account' | 'hot-item' | 'topic' | 'framework' | 'article' | 'review' | 'visual-plan' | 'layout' | 'publish-form' | 'prompt'
+export type ContentImportKind = 'account' | 'hot-item' | 'topic' | 'framework' | 'article' | 'review' | 'visual-plan' | 'publish-form' | 'prompt'
 export type ContentImportFormat = 'json' | 'markdown' | 'csv' | 'docx' | 'html' | 'text'
-export type PendingImportStage = 'review' | 'visual-plan' | 'layout' | 'publish-form'
+export type PendingImportStage = 'review' | 'visual-plan' | 'publish-form'
 export interface PendingImportDraft {
   id?: string
   name?: string
   body: string
   material: string
-  layout: string
   articleId: string
   articleVersionId: string
   layoutId: string
@@ -1183,8 +1182,7 @@ export interface CompletePendingImport {
   stage: PendingImportStage
   draft: PendingImportDraft
   body: string
-  layoutToken?: string
-  materialToken?: string
+  materialToken: string
   replacePublishFields?: Record<string, string>
 }
 export interface CompletedPendingImport { articleId: string; layoutId: string; materialId: string }
@@ -1214,8 +1212,6 @@ export interface ContentImportPreviewItem {
   visualPlan?: { cover: VisualPack['cover']; inlineImages: VisualPack['inlineImages']; releaseImages: VisualPack['releaseImages'] }
   /** 配图表格中实际待导入的图片数量（不把二进制内容传到 renderer） */
   visualAssetCount?: number
-  /** 排版：外部 HTML 排版稿 */
-  layout?: { title: string; html: string; plainText: string }
   /** 同来源已存在时，指向已有条目 */
   existing?: { artifactId: string; title: string; versionId?: string }
   externalId?: string
@@ -1284,7 +1280,7 @@ export interface MoliuApi {
     preview(input: { kind: ContentImportKind; filePath?: string; content?: string; fileName?: string; format?: ContentImportFormat }): Promise<ContentImportPreview>
     /** 确认预览并落库；默认新建条目，不覆盖已有内容 */
     commit(input: ContentImportCommitInput): Promise<ContentImportResult>
-    /** 下载当前阶段的标准 CSV / HTML / JSON 导入模板 */
+    /** 下载当前阶段的标准 CSV / JSON 导入模板 */
     downloadTemplate(input: { kind: ContentImportKind }): Promise<LocalFileResult>
     /** 导出当前阶段的 JSON / Markdown；ids 省略时导出全部 */
     export(input: { kind: ContentImportKind; format: 'json' | 'markdown'; ids?: string[] }): Promise<LocalFileResult>

@@ -22,7 +22,7 @@ function setup(): { database: AppDatabase; service: ContentImportService; dir: s
 }
 
 describe('标准导入模板', () => {
-  it.each<ContentImportKind>(['account', 'hot-item', 'topic', 'framework', 'article', 'review', 'visual-plan', 'layout', 'publish-form', 'prompt'])('%s 提供可下载、带示例的标准模板', (kind) => {
+  it.each<ContentImportKind>(['account', 'hot-item', 'topic', 'framework', 'article', 'review', 'visual-plan', 'publish-form', 'prompt'])('%s 提供可下载、带示例的标准模板', (kind) => {
     const template = importTemplateDefinition(kind)
     expect(template.fileName).toMatch(/标准导入/)
     expect(template.content.length).toBeGreaterThan(80)

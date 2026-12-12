@@ -114,14 +114,6 @@ export function importTemplateDefinition(kind: ContentImportKind): ImportTemplat
       ])
     }
   }
-  if (kind === 'layout') {
-    return {
-      fileName: '排版稿-标准导入模板.html',
-      mediaType: 'text/html;charset=utf-8',
-      note: '可保留 section、p、h2、列表、表格与内联样式；脚本、事件属性和外链样式会被移除。',
-      content: '<section><h1 style="font-size:24px;color:#111827;line-height:1.5">外部排版稿标题</h1><h2 style="font-size:20px;color:#b45309;margin-top:28px">章节标题</h2><p style="font-size:16px;line-height:1.9;color:#374151">正文内容，可直接粘贴到公众号编辑器。</p></section>'
-    }
-  }
   if (kind === 'publish-form') {
     return {
       fileName: '发布信息-标准导入表.csv',

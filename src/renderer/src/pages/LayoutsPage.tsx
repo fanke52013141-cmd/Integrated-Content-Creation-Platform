@@ -1,14 +1,12 @@
 import { NumberInput } from '../components/NumberInput'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Code2, Copy, FileDown, FileText, FileUp, ImageDown, Moon, Save, Smartphone, Sparkles, Trash2, X } from 'lucide-react'
+import { ArrowRight, Code2, Copy, FileDown, FileText, ImageDown, Moon, Save, Smartphone, Sparkles, Trash2, X } from 'lucide-react'
 import type { AccountLayoutTemplate, AccountLayoutVersion, AccountProfileSummary, LayoutPreviewResult, LayoutStyleConfig, ArticleGenre, ArticleLayout, ArticleSummary, LayoutGenreInfo, LayoutPlan, LayoutParagraphAnnotation, LayoutPlatform, LayoutThemeInfo, ProviderSummary, SkillRoundTrace } from '../../../shared/contracts'
 import type { RouteId } from '../components/Layout'
 import type { ToastState } from '../components/Toast'
 import { useSelectedArticle } from '../hooks/useSelectedArticle'
 import { ArticlePicker } from '../components/ArticlePicker'
 import { Select } from '../components/Select'
-import { ImportDialog } from '../components/ImportDialog'
-import { PendingImport } from '../components/PendingImport'
 import { PageHeader } from '../components/PageHeader'
 import { SourceBadge } from '../components/SourceBadge'
 import { EmptyState } from '../components/EmptyState'
@@ -76,7 +74,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
   const [genre, setGenre] = useState<ArticleGenre | ''>('')
   const [genres, setGenres] = useState<LayoutGenreInfo[]>([])
   const [selectedId, setSelectedId] = useState('')
-  const [importOpen, setImportOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [providers, setProviders] = useState<ProviderSummary[]>([])
   const [plan, setPlan] = useState<LayoutPlan | null>(null)
@@ -520,14 +517,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
     <PageHeader
       title="文章排版"
       actions={<>
-        <PendingImport stage="layout" onCompleted={({ articleId, layoutId }) => {
-          void refresh().then(() => {
-            setArticleId(articleId)
-            setPlatform('wechat')
-            setSelectedId(layoutId)
-          }).catch(error => showToast({ type: 'error', message: errorMessage(error) }))
-        }} />
-        {articleId && <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入 HTML</button>}
         {articleId && (selected?.platform === 'wechat' || (articleLayouts.length > 0 && platform === 'wechat')) && <button className="button primary" onClick={() => onNavigate('publishing', { articleId })}>去发布 <ArrowRight size={16} /></button>}
       </>}
     />
@@ -904,13 +893,5 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
       </div>
     )}
     {ConfirmPortal}
-    <ImportDialog
-      open={importOpen}
-      kind="layout"
-      associations={{ articleId }}
-      onClose={() => setImportOpen(false)}
-      onImported={(result) => { void refresh().then(() => { if (result.created[0]) setSelectedId(result.created[0].id) }) }}
-      showToast={showToast}
-    />
   </div>
 }

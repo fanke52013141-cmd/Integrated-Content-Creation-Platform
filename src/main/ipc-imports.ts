@@ -6,10 +6,10 @@ import { diagnosticCorrelation, recordDiagnostic } from './diagnostics.js'
 
 type RegisterHandler = (channel: string, listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown) => void
 
-const kind = z.enum(['account', 'hot-item', 'topic', 'framework', 'article', 'review', 'visual-plan', 'layout', 'publish-form', 'prompt'])
-const format = z.enum(['json', 'markdown', 'csv', 'docx', 'html', 'text'])
+const kind = z.enum(['account', 'hot-item', 'topic', 'framework', 'article', 'review', 'visual-plan', 'publish-form', 'prompt'])
+const format = z.enum(['json', 'markdown', 'csv', 'docx', 'text'])
 const id = z.string().uuid()
-const pendingStage = z.enum(['review', 'visual-plan', 'layout', 'publish-form'])
+const pendingStage = z.enum(['review', 'visual-plan', 'publish-form'])
 const associations = z.object({
   visualStudio: z.boolean().optional(),
   accountId: id.optional(),
@@ -44,7 +44,7 @@ export function registerImportsIpc(handle: RegisterHandler, service: ContentImpo
   handle('imports:pending:complete', (_event, raw: unknown) => {
     const input = z.object({
     stage: pendingStage, draft: pendingImportDraftSchema, body: z.string().max(1_000_000),
-    layoutToken: id.optional(), materialToken: id.optional(),
+    materialToken: id,
     replacePublishFields: z.record(z.string(), z.string()).optional()
     }).parse(raw)
     const context = { operation: randomUUID(), stage: input.stage, pending: diagnosticCorrelation(input.stage, input.draft.id), phase: 'pending-complete' } as const

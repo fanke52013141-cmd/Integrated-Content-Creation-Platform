@@ -73,9 +73,10 @@ try {
     await editor.getByLabel('显示别名').fill(item.model)
     await editor.getByLabel('模型标识').fill(item.model)
     await editor.getByRole('button', { name: '测试并加密保存' }).click()
-    await page.waitForFunction(async name => (await window.moliu.providers.list()).some(provider => provider.displayName === name && provider.hasApiKey), item.name, { timeout: 90_000 })
+    await editor.getByRole('button', { name: '测试并加密保存', disabled: false }).waitFor({ timeout: 90_000 })
+    const saved = await page.evaluate(async name => (await window.moliu.providers.list()).some(provider => provider.displayName === name && provider.hasApiKey), item.name)
+    if (!saved) throw new Error(item.name + ' 未完成加密保存')
   }
-  await page.waitForFunction(async () => (await window.moliu.providers.list()).length === 3, null, { timeout: 30_000 })
   const providers = await page.evaluate(async () => (await window.moliu.providers.list()).map((provider) => ({ name: provider.displayName, kinds: provider.models.map((model) => model.kind) })))
   if (providers.length !== 3 || Object.values(calls).some(count => count < 1)) throw new Error(`三个连接应均被测试并保存：${JSON.stringify({ providers, calls })}`)
   await capture(page, { path: resolve('artifacts/journey-2026-11-26/provider-wizard.png'), animations: 'disabled' })

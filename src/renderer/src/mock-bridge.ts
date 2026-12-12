@@ -307,12 +307,16 @@ function createMockBridge(): MoliuApi {
       }
     },
     imports: {
+      listPending: async () => [],
+      getPending: async () => null,
+      savePending: async () => { throw new Error('请在桌面应用中暂存材料') },
+      completePending: async () => { throw new Error('请在桌面应用中办理材料') },
       pickFile: () => Promise.resolve(null),
       preview: () => Promise.reject(new Error('浏览器预览不支持文件导入，请在桌面应用中使用')),
       commit: () => Promise.reject(new Error('浏览器预览不支持文件导入，请在桌面应用中使用')),
       downloadTemplate: (): Promise<LocalFileResult> => Promise.resolve({ path: null }),
       export: (): Promise<LocalFileResult> => Promise.resolve({ path: null })
-    },
+    } satisfies MoliuApi['imports'],
     clipboard: {
       prepareLayout: () => Promise.reject(new Error('请在桌面应用中复制排版稿')),
       writeRichText: (html: string): Promise<boolean> => {

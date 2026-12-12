@@ -38,7 +38,6 @@ export const pendingImportDraftSchema = z.object({
   name: z.string().max(120).optional(),
   body: z.string().max(1_000_000),
   material: z.string().max(1_000_000),
-  layout: z.string().max(1_000_000),
   articleId: z.string(),
   articleVersionId: z.string(),
   layoutId: z.string()
@@ -61,7 +60,6 @@ export interface ParsedImportItem {
   reviewProblems?: Array<{ position: string; severity: ReviewSeverity; issue: string; suggestion: string }>
   visualPlan?: { cover: VisualPack['cover']; inlineImages: VisualPack['inlineImages']; releaseImages: VisualPack['releaseImages'] }
   visualAssets?: ParsedImportVisualAsset[]
-  layout?: { title: string; html: string; plainText: string }
   prompt?: { key: string; content: string; note: string; modelBinding?: import('../../shared/contracts.js').PromptModelBinding | null }
   warnings: string[]
   /** 同来源已存在的条目；导入时可选择新建版本 */
@@ -91,7 +89,6 @@ const KIND_FORMATS: Record<ContentImportKind, ContentImportFormat[]> = {
   article: ['csv', 'markdown', 'json', 'docx', 'text'],
   review: ['markdown', 'json', 'csv', 'text'],
   'visual-plan': ['csv', 'json'],
-  layout: ['html', 'json'],
   'publish-form': ['csv', 'json'],
   prompt: ['json']
 }
@@ -116,7 +113,6 @@ const ARTIFACT_TYPE: Record<ContentImportKind, string> = {
   article: 'article',
   review: 'review-task',
   'visual-plan': 'visual-pack',
-  layout: 'layout',
   'publish-form': 'publish-form',
   prompt: 'prompt'
 }
@@ -129,7 +125,6 @@ const KIND_LABEL: Record<ContentImportKind, string> = {
   article: '文章',
   review: '评审',
   'visual-plan': '配图方案',
-  layout: '排版稿',
   'publish-form': '交付信息',
   prompt: '提示词'
 }
@@ -655,53 +650,6 @@ function parsePublishFormContent(content: string, format: ContentImportFormat): 
   return [{ title: fields.title || '外部交付信息', fields, warnings: [] }]
 }
 
-/** 外部排版稿 HTML 消毒：保留结构与内联样式，移除脚本/事件/外链样式。 */
-export function sanitizeLayoutHtml(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style|title|iframe|object|embed|form|meta|link|base)[\s\S]*?<\/\1>/gi, '')
-    .replace(/<(script|style|title|iframe|object|embed|form|meta|link|base)[^>]*\/?>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(".*?"|'.*?'|[^\s>]+)/gi, '')
-    .replace(/(href|src)\s*=\s*("|')\s*javascript:[^"']*\2/gi, '$1="#"')
-    .trim()
-}
-
-function textFromHtml(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function parseLayoutContent(content: string, format: ContentImportFormat): ParsedImportItem[] {
-  let title = ''
-  let html = content
-  if (format === 'json') {
-    const parsed = JSON.parse(content) as unknown
-    const root = Array.isArray(parsed) ? parsed[0] : parsed
-    if (!root || typeof root !== 'object') return []
-    const record = root as Record<string, unknown>
-    title = String(record.title ?? '').trim()
-    html = String(record.html ?? record.content ?? '').trim()
-  } else {
-    title = content.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.trim() ?? ''
-    if (!title) title = content.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1]?.replace(/<[^>]+>/g, '').trim() ?? ''
-  }
-  const sanitized = sanitizeLayoutHtml(html)
-  const plainText = textFromHtml(sanitized)
-  if (!plainText) return []
-  if (!title) title = plainText.slice(0, 50)
-  return [{
-    title: title.slice(0, 120),
-    layout: { title: title.slice(0, 120), html: sanitized, plainText },
-    warnings: sanitized.length !== html.length ? ['已移除脚本/外链样式/事件属性'] : []
-  }]
-}
-
 function parsePromptContent(content: string): ParsedImportItem[] {
   const parsed = JSON.parse(content) as unknown
   const roots = Array.isArray(parsed)
@@ -731,7 +679,6 @@ export function detectPasteFormat(kind: ContentImportKind, content: string): Con
   const trimmed = content.trim()
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) return 'json'
   if (kind === 'visual-plan' || kind === 'publish-form' || kind === 'prompt') return 'json'
-  if (kind === 'layout') return trimmed.startsWith('<') ? 'html' : 'json'
   const firstLines = trimmed.split('\n').slice(0, 2)
   if (firstLines.length === 2 && firstLines[0].includes(',') && firstLines[1].includes(',')) return 'csv'
   return 'markdown'
@@ -761,8 +708,6 @@ async function parseBatch(kind: ContentImportKind, format: ContentImportFormat, 
       items = parseReviewContent(content, format)
     } else if (kind === 'visual-plan') {
       items = await parseVisualPlanContent(content, format, baseDir)
-    } else if (kind === 'layout') {
-      items = parseLayoutContent(content, format)
     } else if (kind === 'prompt') {
       items = parsePromptContent(content)
     } else {
@@ -833,7 +778,7 @@ export class ContentImportService {
       if (format === 'json') return ['json']
       if (format === 'csv') return ['csv']
       if (format === 'docx') return ['docx']
-      return ['html', 'htm']
+      return []
     })))
     const result = await dialog.showOpenDialog({
       title: `选择要导入的${KIND_LABEL[kind]}`,
@@ -870,9 +815,10 @@ export class ContentImportService {
       format = input.format ?? detectPasteFormat(input.kind, content)
       fileName = fileName ?? (input.content ? '粘贴内容' : undefined)
     }
+    if (format === 'html') throw new Error('不支持导入 HTML 文件')
     let docxWarning = ''
     if (input.kind === 'article' && !KIND_FORMATS.article.includes(format)) {
-      throw new Error('文章导入支持 DOCX、Markdown、TXT、CSV 和 JSON。成品 HTML 请在文章排版中使用。')
+      throw new Error('文章导入支持 DOCX、Markdown、TXT、CSV 和 JSON。')
     }
     if (format === 'docx') {
       if (!fileBuffer) throw new Error('DOCX 只支持从文件导入')
@@ -880,8 +826,6 @@ export class ContentImportService {
       content = result.markdown
       if (result.messages) docxWarning = `DOCX 有 ${result.messages} 条排版提示已在转换时忽略`
     }
-    // 排版稿需要保留 HTML 结构；其余 HTML 导入转 Markdown。
-    if (format === 'html' && input.kind !== 'layout') content = htmlToMarkdown(content)
     content = normalizeText(content)
     if (!content) throw new Error('文件内容为空')
     if (content.length > MAX_CONTENT_CHARS) throw new Error('内容超过 100 万字符，请拆分后再导入')
@@ -896,7 +840,7 @@ export class ContentImportService {
     for (const item of batch.items) {
       if (!item.externalId) {
         item.externalId = createHash('sha256')
-          .update(JSON.stringify(item.fields ?? item.sections ?? item.rawMarkdown ?? item.hotItem ?? item.reviewProblems ?? item.visualPlan ?? item.layout ?? item.prompt ?? item.title))
+          .update(JSON.stringify(item.fields ?? item.sections ?? item.rawMarkdown ?? item.hotItem ?? item.reviewProblems ?? item.visualPlan ?? item.prompt ?? item.title))
           .digest('hex').slice(0, 32)
       }
       if (VERSIONABLE.has(batch.kind)) {
@@ -924,7 +868,6 @@ export class ContentImportService {
         reviewProblems: item.reviewProblems,
         visualPlan: item.visualPlan,
         visualAssetCount: item.visualAssets?.length ?? 0,
-        layout: item.layout,
         existing: item.existing,
         externalId: item.externalId,
         warnings: item.warnings
@@ -944,33 +887,27 @@ export class ContentImportService {
   }
 
   completePending(input: CompletePendingImport, onRollback?: () => void): CompletedPendingImport {
-    const { stage, draft, layoutToken, materialToken } = input
-    const allowed = (token: string | undefined, kind: ContentImportKind) => {
-      if (!token) return
-      const batch = this.previews.get(token)?.batch
-      if (!batch || batch.kind !== kind || batch.items.length !== 1 || batch.items[0].visualAssets?.length) {
-        throw new Error('材料预览无效，请重新解析')
-      }
+    const { stage, draft, materialToken } = input
+    const batch = this.previews.get(materialToken)?.batch
+    if (!batch || batch.kind !== stage || batch.items.length !== 1 || batch.items[0].visualAssets?.length) {
+      throw new Error('材料预览无效，请重新解析')
     }
-    allowed(layoutToken, 'layout')
-    allowed(materialToken, stage)
+    if (stage === 'publish-form' && (!draft.articleId || !draft.layoutId)) throw new Error('请选择已有文章和公众号排版稿')
     if (!draft.articleId && !input.body.trim()) throw new Error('请补充正文')
-    if (!layoutToken && !materialToken && !draft.layoutId) throw new Error('请先填写本环节的材料')
     const complete = () => this.database.atomic(() => {
       const article = draft.articleId ? this.database.getArticle(draft.articleId) : this.database.saveArticle({
         rawMarkdown: input.body, materialIds: [], manualOutline: '', status: 'draft', source: 'manual'
       })
       if (!article || (draft.articleId && article.currentVersionId !== draft.articleVersionId)) throw new Error('所选正文已变化，请重新选择并核对版本')
-      let layoutId = draft.layoutId
-      const apply = (token: string): string => {
-        const step = this.commitSteps({ token, associations: { articleId: article.id, articleVersionId: article.currentVersionId, layoutId: layoutId || undefined },
-          replacePublishFields: input.replacePublishFields }).next()
-        if (!step.done) throw new Error('请先单独导入图片文件')
-        if (step.value.failed.length || step.value.created.length !== 1) throw new Error(step.value.failed[0]?.message || '导入未完成')
-        return step.value.created[0].id
-      }
-      if (layoutToken) layoutId = apply(layoutToken)
-      const materialId = materialToken ? apply(materialToken) : layoutId
+      const layoutId = stage === 'publish-form' ? draft.layoutId : ''
+      const step = this.commitSteps({
+        token: materialToken,
+        associations: { articleId: article.id, articleVersionId: article.currentVersionId, layoutId: layoutId || undefined },
+        replacePublishFields: input.replacePublishFields
+      }).next()
+      if (!step.done) throw new Error('请先单独导入图片文件')
+      if (step.value.failed.length || step.value.created.length !== 1) throw new Error(step.value.failed[0]?.message || '导入未完成')
+      const materialId = step.value.created[0].id
       this.database.settings.set(`pending-import:${stage}`, this.listPending(stage).filter(item => item.id !== draft.id))
       return { articleId: article.id, layoutId, materialId }
     })
@@ -1204,28 +1141,6 @@ export class ContentImportService {
                 yield this.visualAssets.importFromData({ packId: saved.id, kind: asset.kind, slot: asset.slot, prompt: asset.prompt, fileName: asset.fileName, data })
               }
             }
-          } else if (batch.kind === 'layout') {
-            if (!associations.articleId) throw new Error('导入排版稿前请先选择一篇文章')
-            if (!item.layout) throw new Error('没有可导入的排版稿')
-            const article = this.database.getArticle(associations.articleId)
-            if (!article) throw new Error('目标文章不存在')
-            if (associations.articleVersionId && article.currentVersionId !== associations.articleVersionId) throw new Error('正文已变化，请重新确认排版归属')
-            const saved = this.database.saveArticleLayout({
-              articleId: article.id,
-              articleVersionId: article.currentVersionId,
-              articleStatusSnapshot: article.status,
-              platform: 'wechat',
-              title: item.layout.title,
-              html: item.layout.html,
-              plainText: item.layout.plainText,
-              themeId: undefined
-            })
-            this.database.recordArtifactImport({
-              artifactType: 'layout', artifactId: saved.id, versionId: article.currentVersionId,
-              tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
-              contentHash, source: { title: item.title }
-            })
-            created.push({ id: saved.id, title: item.title, versionId: article.currentVersionId })
           } else if (batch.kind === 'prompt') {
             if (!item.prompt) throw new Error('没有可导入的提示词')
             const defs = this.database.listPromptDefs()
@@ -1242,6 +1157,7 @@ export class ContentImportService {
             const article = this.database.getArticle(associations.articleId)
             const layout = this.database.getArticleLayout(associations.layoutId)
             if (!article || !layout || layout.articleId !== article.id) throw new Error('排版稿不属于当前文章')
+            if (layout.platform !== 'wechat') throw new Error('请选择公众号排版稿')
             if (associations.articleVersionId && (article.currentVersionId !== associations.articleVersionId || layout.articleVersionId !== associations.articleVersionId)) {
               throw new Error('正文或排版稿已变化，请重新确认交付归属')
             }

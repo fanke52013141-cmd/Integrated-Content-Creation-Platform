@@ -15,7 +15,6 @@ import {
   parseFrameworkJson,
   parseTopicCsv,
   parseTopicJson,
-  sanitizeLayoutHtml
 } from '../src/main/services/content-import-service.js'
 
 describe('content import parsers', () => {
@@ -366,34 +365,27 @@ describe('ContentImportService commit', () => {
     })
   })
 
-  it.each(['article', 'layout', 'finish'] as const)('rolls back an interrupted handoff after %s write', async point => {
+  it.each(['article', 'finish'] as const)('rolls back an interrupted handoff after %s write', async point => {
     await withDatabase(async database => {
       const service = new ContentImportService(database)
-      const draft = { body: '', material: '{"digest":"摘要"}', layout: '<title>交付</title><p>正文</p>', articleId: '', articleVersionId: '', layoutId: '' }
-      service.savePending('publish-form', draft)
+      const draft = { body: '', material: '{"problems":[{"position":"开头","issue":"核对出处"}]}', articleId: '', articleVersionId: '', layoutId: '' }
+      service.savePending('review', draft)
       const arrange = async (instance: ContentImportService) => ({
-        stage: 'publish-form' as const, draft, body: '# 交付\n\n正文',
-        layoutToken: (await instance.preview({ kind: 'layout', format: 'html', content: draft.layout })).token,
-        materialToken: (await instance.preview({ kind: 'publish-form', content: draft.material })).token
+        stage: 'review' as const, draft, body: '# 交付\n\n正文',
+        materialToken: (await instance.preview({ kind: 'review', content: draft.material })).token
       })
       const input = await arrange(service)
       const saveArticle = database.saveArticle.bind(database)
-      const saveLayout = database.saveArticleLayout.bind(database)
       const recordImport = database.recordArtifactImport.bind(database)
       if (point === 'article') {
         vi.spyOn(database, 'saveArticle').mockImplementationOnce(value => {
           saveArticle(value)
           throw new Error('模拟正文写入后中断')
         })
-      } else if (point === 'layout') {
-        vi.spyOn(database, 'saveArticleLayout').mockImplementationOnce(value => {
-          saveLayout(value)
-          throw new Error('模拟排版写入后中断')
-        })
       } else {
         vi.spyOn(database, 'recordArtifactImport').mockImplementation(value => {
           recordImport(value)
-          if (value.artifactType === 'publish-form') throw new Error('模拟交付字段写入后中断')
+          throw new Error('模拟评审写入后中断')
         })
       }
       expect(() => service.completePending(input)).toThrow('中断')
@@ -401,12 +393,11 @@ describe('ContentImportService commit', () => {
       expect(database.listArticles()).toHaveLength(0)
       expect(database.listArticleLayouts()).toHaveLength(0)
       const restarted = new ContentImportService(database)
-      expect(restarted.getPending('publish-form')).toEqual(draft)
+      expect(restarted.getPending('review')).toEqual(draft)
       const result = restarted.completePending(await arrange(restarted))
       expect(database.listArticles()).toHaveLength(1)
-      expect(database.listArticleLayouts()).toHaveLength(1)
-      expect(database.workflow.getForm(result.articleId)?.digest).toBe('摘要')
-      expect(restarted.getPending('publish-form')).toBeNull()
+      expect(result.materialId).toBeTruthy()
+      expect(restarted.getPending('review')).toBeNull()
     })
   })
 
@@ -467,38 +458,37 @@ describe('ContentImportService commit', () => {
     await withDatabase(async (database) => {
       const service = new ContentImportService(database)
       await expect(service.preview({ kind: 'article', format: 'html', content: '<p>外部正文</p>' }))
-        .rejects.toThrow('成品 HTML 请在文章排版中使用')
+        .rejects.toThrow('不支持导入 HTML 文件')
     })
   })
 
-  it('sanitizes and imports an external layout HTML', async () => {
-    await withDatabase(async (database) => {
-      const article = database.saveArticle({ materialIds: [], manualOutline: '', status: 'draft', rawMarkdown: '# 排版文章\n\n正文', source: 'manual' })
+  it.each(['missing', 'wrong-platform', 'interrupted'] as const)('keeps publish fields pending if layout handoff is %s', async reason => {
+    await withDatabase(async database => {
       const service = new ContentImportService(database)
-      const preview = await service.preview({
-        kind: 'layout',
-        format: 'html',
-        content: '<title>外部排版</title><h1>标题</h1><p onclick="alert(1)" style="color:red">正文</p><script>alert(1)</script><style>body{display:none}</style>'
+      const article = database.saveArticle({ materialIds: [], manualOutline: '', status: 'draft', rawMarkdown: '# 交付稿', source: 'manual' })
+      const layout = database.saveArticleLayout({
+        articleId: article.id, articleVersionId: article.currentVersionId, articleStatusSnapshot: 'draft',
+        platform: reason === 'wrong-platform' ? 'xiaohongshu' : 'wechat', title: '交付稿', html: '<p>正文</p>', plainText: '正文'
       })
-      expect(preview.items[0].layout?.title).toBe('外部排版')
-      expect(preview.items[0].layout?.html).not.toContain('<script')
-      expect(preview.items[0].layout?.html).not.toContain('onclick')
-      expect(preview.items[0].layout?.html).not.toContain('<style')
-      expect(preview.items[0].layout?.html).toContain('style="color:red"')
-      const result = await service.commit({ token: preview.token, associations: { articleId: article.id } })
-      expect(result.created).toHaveLength(1)
-      const layouts = database.listArticleLayouts(article.id)
-      expect(layouts[0].title).toBe('外部排版')
-      expect(layouts[0].importSource?.format).toBe('html')
+      const draft = { body: '', material: '{"digest":"测试摘要"}', articleId: article.id, articleVersionId: article.currentVersionId, layoutId: reason === 'missing' ? '' : layout.id }
+      service.savePending('publish-form', draft)
+      const preview = await service.preview({ kind: 'publish-form', content: draft.material })
+      if (reason === 'interrupted') vi.spyOn(database, 'recordArtifactImport').mockImplementationOnce(() => { throw new Error('写入中断') })
+      expect(() => service.completePending({ stage: 'publish-form', draft, materialToken: preview.token, body: '' }))
+        .toThrow(reason === 'interrupted' ? '写入中断' : '公众号排版稿')
+      expect(service.getPending('publish-form')).toEqual(draft)
+      expect(database.workflow.getForm(article.id)?.digest).toBeFalsy()
+      expect(database.listArticleLayouts(article.id)).toHaveLength(1)
     })
   })
 
-  it('removes dangerous attributes from layout HTML', () => {
-    const html = sanitizeLayoutHtml('<a href="javascript:alert(1)" onmouseover="x">ok</a><iframe src="x"></iframe>')
-    expect(html).not.toContain('javascript:')
-    expect(html).not.toContain('onmouseover')
-    expect(html).not.toContain('<iframe')
-    expect(html).toContain('ok')
+  it('rejects retired layout import requests before creating any layout', async () => {
+    await withDatabase(async database => {
+      const service = new ContentImportService(database)
+      // @ts-expect-error Simulate an older renderer calling the retired API.
+      await expect(service.preview({ kind: 'layout', content: '{"html":"<p>旧稿</p>"}' })).rejects.toThrow('不支持的导入类型')
+      expect(database.listArticleLayouts()).toHaveLength(0)
+    })
   })
 
   it('imports prompt JSON and refuses an unknown prompt key', async () => {

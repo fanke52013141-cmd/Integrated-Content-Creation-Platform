@@ -1,4 +1,4 @@
-// 用户视角全路由 UI 巡检：遍历 12 个页面、收集控制台错误、验证关键交互与 hash 路由
+// 用户视角全路由 UI 巡检：遍历 14 个页面、收集控制台错误、验证关键交互与 hash 路由
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
@@ -38,17 +38,13 @@ try {
   })
   window.on('pageerror', (error) => record('P0', 'global', `pageerror: ${error.message}`))
 
-  await window.waitForLoadState('domcontentloaded')
-  await window.getByText('本地创作流水线', { exact: false }).first().waitFor({ timeout: 15_000 })
-
-  // --- P1 全局: 主题切换 ---
-  const themeBefore = await window.evaluate(() => document.documentElement.dataset.theme)
-  await window.getByRole('button', { name: '切换主题' }).click()
-  await window.waitForTimeout(300)
-  const themeAfter = await window.evaluate(() => document.documentElement.dataset.theme)
-  check(themeBefore !== themeAfter, 'P1', 'global', `主题切换无效: ${themeBefore} -> ${themeAfter}`)
-  await window.getByRole('button', { name: '切换主题' }).click()
-  await window.waitForTimeout(300)
+  window.setDefaultTimeout(10000)
+  await window.reload({ waitUntil: 'domcontentloaded' })
+  await window.getByRole('heading', { name: '创作台', level: 1 }).waitFor()
+  await window.keyboard.press('Tab')
+  check(await window.locator('.skip-link').evaluate(el => document.activeElement === el), 'P2', 'global', '首个 Tab 焦点未落在 skip-link 上')
+  await window.locator('.skip-link').press('Enter')
+  check(await window.locator('main').evaluate(el => document.activeElement === el), 'P1', 'global', '未聚焦主内容')
 
   // --- P1 hash 路由: 刷新保留路由 ---
   await window.getByRole('button', { name: '账号定位' }).first().click()
@@ -56,46 +52,44 @@ try {
   const hashAfterNav = await window.evaluate(() => window.location.hash)
   check(hashAfterNav.includes('accounts'), 'P1', 'routing', `点击导航后 hash 未更新: ${hashAfterNav}`)
   await window.reload()
-  await window.waitForTimeout(1500)
+  await window.getByRole('heading', { level: 1, name: '账号定位' }).waitFor()
   const hashAfterReload = await window.evaluate(() => window.location.hash)
-  const titleAfterReload = await window.locator('.topbar h1').innerText()
+  const titleAfterReload = await window.locator('main h1').innerText()
   check(hashAfterReload.includes('accounts'), 'P0', 'routing', `刷新后 hash 丢失: ${hashAfterReload}`)
-  check(titleAfterReload.includes('账号定位'), 'P0', 'routing', `刷新后未恢复到账号页, topbar: ${titleAfterReload}`)
+  check(titleAfterReload.includes('账号定位'), 'P0', 'routing', `刷新后未恢复到账号页, 标题: ${titleAfterReload}`)
 
-  // --- 全局网关未配置横幅(新装状态) ---
-  const bannerVisible = await window.locator('.gateway-banner').count()
-  check(bannerVisible === 1, 'P2', 'global', '全新安装时网关未配置横幅未出现')
-
-  // --- 遍历全部 12 个路由 ---
+  // --- 遍历全部 14 个路由 ---
   const routes = [
-    { id: 'dashboard', label: '流水线总览', expect: '创作工作台' },
-    { id: 'accounts', label: '账号定位', expect: '账号定位' },
-    { id: 'providers', label: 'AI 服务', expect: 'AI 服务' },
-    { id: 'hotspots', label: '热点洞察', expect: '热点洞察' },
-    { id: 'topics', label: '选题生成', expect: '选题生成' },
-    { id: 'frameworks', label: '内容框架', expect: '内容框架' },
-    { id: 'articles', label: '文章创作', expect: '文章创作' },
-    { id: 'visuals', label: '智能配图', expect: '智能配图' },
-    { id: 'reviews', label: '内容评审', expect: '内容评审' },
-    { id: 'layouts', label: '文章排版', expect: '文章排版' },
-    { id: 'publishing', label: '发布管理', expect: '发布管理' },
-    { id: 'materials', label: '素材库', expect: '素材库' }
+    { id: 'home', expect: '创作台' },
+    { id: 'data', expect: '数据与备份' },
+    { id: 'prompts', expect: '提示词' },
+    { id: 'accounts', expect: '账号定位' },
+    { id: 'providers', expect: '模型配置' },
+    { id: 'hotspots', expect: '热点洞察' },
+    { id: 'topics', expect: '选题生成' },
+    { id: 'frameworks', expect: '内容框架' },
+    { id: 'articles', expect: '文章创作' },
+    { id: 'visuals', expect: '智能配图' },
+    { id: 'reviews', expect: '内容评审' },
+    { id: 'layouts', expect: '文章排版' },
+    { id: 'publishing', expect: '发布管理' },
+    { id: 'materials', expect: '素材库' }
   ]
 
   for (const route of routes) {
     consoleErrors.length = 0
     try {
       await window.evaluate((id) => { window.location.hash = `#/${id}` }, route.id)
-      await window.waitForTimeout(400)
-      const topbarTitle = await window.locator('.topbar h1').innerText()
-      const ok = topbarTitle.includes(route.expect)
-      if (!ok) record('P1', route.id, `topbar 标题"${topbarTitle}"与预期"${route.expect}"不符`)
+      await window.getByRole('heading', { level: 1, name: route.expect, exact: true }).waitFor()
+      const pageTitle = await window.locator('main h1').innerText()
+      const ok = pageTitle.includes(route.expect)
+      if (!ok) record('P1', route.id, `页面标题"${pageTitle}"与预期"${route.expect}"不符`)
       const pageContent = await window.locator('.content').innerText()
       check(pageContent.trim().length > 5, 'P1', route.id, '页面内容为空')
       if (consoleErrors.length > 0) {
         record('P1', route.id, `控制台错误: ${consoleErrors.slice(0, 3).join(' | ')}`)
       }
-      routeResults.push({ route: route.id, ok, title: topbarTitle, errors: consoleErrors.length })
+      routeResults.push({ route: route.id, ok, title: pageTitle, errors: consoleErrors.length })
       await window.screenshot({ path: resolve(artifactDir, `route-${route.id}.png`) })
     } catch (error) {
       record('P0', route.id, `路由加载异常: ${error.message}`)
@@ -117,7 +111,8 @@ try {
   // --- 关键交互: 素材页手动添加空提交, 验证 P2-5 表单内联错误 + 首错误聚焦 ---
   await window.evaluate(() => { window.location.hash = '#/materials' })
   await window.waitForTimeout(400)
-  await window.getByRole('button', { name: '添加文字素材' }).first().click()
+  await window.getByRole('button', { name: /我的素材/ }).click()
+  await window.getByRole('button', { name: '添加文字' }).first().click()
   await window.waitForTimeout(300)
   const dialogVisible = await window.locator('.manual-material-dialog').count()
   check(dialogVisible === 1, 'P1', 'materials', '手动素材对话框未打开')
@@ -133,26 +128,11 @@ try {
   const dialogAfterEsc = await window.locator('.manual-material-dialog').count()
   check(dialogAfterEsc === 0, 'P1', 'materials', 'Escape 未能关闭手动素材对话框')
 
-  // --- 关键交互: skip link ---
-  const skipLink = window.locator('.skip-link')
-  check(await skipLink.count() === 1, 'P1', 'global', 'skip link 不存在')
-  await window.evaluate(() => document.body.focus())
-  await window.waitForTimeout(100)
-  await window.keyboard.press('Tab')
-  await window.waitForTimeout(200)
-  const skipFocused = await window.evaluate(() => document.activeElement?.classList.contains('skip-link'))
-  check(skipFocused === true, 'P2', 'global', '首个 Tab 焦点未落在 skip-link 上')
-
-  // --- 关键交互: 素材库空状态（切换到“我的素材”标签页） ---
-  await window.evaluate(() => { window.location.hash = '#/materials' })
-  await window.waitForTimeout(400)
-  await window.getByRole('button', { name: /我的素材/ }).first().click()
-  await window.waitForTimeout(400)
-  const emptyState = await window.getByText('素材集合还是空的', { exact: false }).count()
+  const emptyState = await window.getByRole('heading', { name: '暂无素材', exact: true }).count()
   check(emptyState === 1, 'P2', 'materials', '素材库空状态未显示')
 
   // --- 截图总览 ---
-  await window.evaluate(() => { window.location.hash = '#/dashboard' })
+  await window.evaluate(() => { window.location.hash = '#/home' })
   await window.waitForTimeout(500)
   await window.screenshot({ path: resolve(artifactDir, 'final-dashboard.png') })
 } finally {
@@ -179,3 +159,5 @@ console.log(`\n问题统计: P0=${p0.length} P1=${p1.length} P2=${p2.length}`)
 for (const issue of p0) console.log(`  [P0] [${issue.route}] ${issue.message}`)
 for (const issue of p1) console.log(`  [P1] [${issue.route}] ${issue.message}`)
 for (const issue of p2) console.log(`  [P2] [${issue.route}] ${issue.message}`)
+
+if (issues.length) process.exitCode = 1
