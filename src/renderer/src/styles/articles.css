@@ -142,7 +142,7 @@ html[data-writing-focus="true"] .articles-page .article-editor.layout-desk.two-c
 .fact-check-list { display: grid; gap: 10px; }
 .fact-check-list > article { min-width: 0; padding: 10px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .fact-check-list p { margin: 6px 0; }
-.fact-check-source { padding: 8px; margin: 8px 0; background: var(--surface-graphite); color: var(--text-on-dark); border-radius: 6px; font-size: 12px; overflow-wrap: anywhere; }
+.fact-check-source { padding: 8px; margin: 8px 0; background: var(--surface-subtle); color: var(--text-secondary); border-radius: 6px; font-size: 12px; overflow-wrap: anywhere; }
 .fact-check-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 /* 批次 B：即时体检条、局部选区改写与标题摘要工坊 */
 .article-check-banner { margin-bottom: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); display: grid; gap: 10px; }
@@ -171,7 +171,7 @@ html[data-writing-focus="true"] .articles-page .article-editor.layout-desk.two-c
 .title-digest-box { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
 .title-digest-box .button { justify-self: end; }
 @media (max-width: 760px) { .selection-compare-grid { grid-template-columns: minmax(0, 1fr); } }
-.article-inherited-materials { background: var(--surface-graphite); color: var(--muted-on-dark); }
+.article-inherited-materials { background: var(--surface-subtle); color: var(--text-secondary); }
 
 /* 保留文章状态与操作，压缩编辑区顶部，让正文更接近参考位置。 */
 .articles-page .article-editor-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 0; }

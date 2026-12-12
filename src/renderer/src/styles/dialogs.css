@@ -182,7 +182,7 @@
 
 @media (max-width: 560px) { .modal-scroll-frame[role="dialog"] { --modal-inline-padding: 16px; } }
 
-:is(.import-dialog, .article-import-dialog)[role="dialog"] > footer > .button.secondary:nth-child(2):disabled { color: var(--muted-on-dark); }
+:is(.import-dialog, .article-import-dialog)[role="dialog"] > footer > .button.secondary:nth-child(2):disabled { background: var(--surface-subtle); color: var(--text-tertiary); }
 .import-file-picker:hover small { color: var(--muted-on-dark); }
 
 /* ─────────────────────────────────────────────────────────────

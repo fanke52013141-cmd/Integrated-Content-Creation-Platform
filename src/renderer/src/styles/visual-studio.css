@@ -92,7 +92,7 @@
   aspect-ratio: 1;
   place-items: center;
   border-radius: 50%;
-  background: var(--surface-graphite); color: var(--text-on-dark);
+  background: var(--surface-container); color: var(--text-secondary);
   font-size: 12px;
 }
 .studio-stage[aria-current="step"] { border-color: var(--primary); background: var(--surface-selected); color: var(--text-on-dark); }

@@ -170,7 +170,7 @@
   text-align: left;
 }
 .account-menu-item:hover { background: var(--surface-subtle); }
-.account-menu-item.selected { background: var(--surface-selected); color: var(--text-on-dark); font-weight: 650; }
+.account-menu-item.selected { background: var(--primary-container); color: var(--on-primary-container); font-weight: 650; }
 
 /* ── 内容区 ── */
 .content {

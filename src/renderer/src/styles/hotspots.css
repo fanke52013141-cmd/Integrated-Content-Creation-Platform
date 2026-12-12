@@ -8,7 +8,7 @@
 .hotspot-page-actions > div .button { width: 100%; max-inline-size: none; justify-content: flex-start; }
 .hotspot-view-tabs button span { padding: 2px 6px; border-radius: 8px; background: var(--surface-strong); color: var(--text-secondary); font-size: 12px; }
 .hotspots-page .hotspot-radar-layout {
-  grid-template-columns: 200px minmax(0, 1fr) 320px;
+  grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--workspace-card-gap);
   background: transparent;
   border: 0;
@@ -135,7 +135,7 @@
   box-shadow: none;
 }
 .source-manager-footer .button { min-height: 36px; padding-block: 4px; box-shadow: none; }
-.source-manager-tools > .button.secondary { background: var(--surface-selected); color: var(--text-on-dark); }
+.source-manager-tools > .button.secondary { background: var(--primary-container); color: var(--on-primary-container); }
 .source-manager-tools > .button.secondary:disabled { opacity: 1; color: var(--text-tertiary); }
 .source-manager-tools { display: flex; align-items: center; gap: 8px; margin-inline-end: auto; }
 .source-manager-count {
@@ -173,7 +173,7 @@
 }
 
 @media (min-width: 901px) and (max-width: 1100px) {
-  .hotspots-page .hotspot-radar-layout { grid-template-columns: 160px minmax(0, 1fr) 260px; }
+  .hotspots-page .hotspot-radar-layout { grid-template-columns: 160px minmax(0, 1fr) minmax(0, 1fr); }
 }
 
 @media (max-width: 900px) {
@@ -240,7 +240,7 @@
 }
 .source-manager-list .source-drag-handle:active { cursor: grabbing; }
 .source-manager-list article:has(.source-drag-handle:focus-visible) { border-color: var(--primary); }
-.source-monogram { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 3px; background: var(--surface-selected); color: var(--text-on-dark); font-size: 11px; font-weight: 700; line-height: 1; }
+.source-monogram { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 3px; background: var(--primary-container); color: var(--primary); font-size: 11px; font-weight: 700; line-height: 1; }
 .source-mark[data-unavailable="true"] .source-monogram { background: var(--danger-surface); color: var(--danger); }
 
 .hotspot-platform-auth { width: min(560px, calc(100vw - 32px)); padding: 0; gap: 0; overflow: hidden; }
@@ -248,15 +248,15 @@
 .hotspot-platform-auth > header h2 { font-size: 16px; }
 .hotspot-platform-auth-list { display: grid; gap: 8px; padding: 24px; }
 .hotspot-platform-auth-list > section { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 72px; padding: 12px 16px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface-subtle); }
-.hotspot-platform-auth-list > section > .source-mark { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px; border-radius: 8px; background: var(--surface-selected); color: var(--text-on-dark); }
+.hotspot-platform-auth-list > section > .source-mark { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px; border-radius: 8px; background: var(--primary-container); color: var(--primary); }
 .hotspot-platform-auth-list > section > .source-mark { color: var(--primary); }
 .hotspot-platform-auth-actions .button { min-height: 36px; padding-inline: 16px; }
 .hotspot-platform-auth-list small { display: block; color: var(--text-secondary); }
 .hotspot-platform-auth-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
 
 .hotspots-page .hotspot-source-rail > div:not(.hotspot-source-width) > button:is(.active, :hover) strong { color: var(--text-on-dark); }
-.hotspot-platform-auth-list > section > .source-mark { color: var(--text-on-dark); }
-.source-manager-tools > .button.secondary:disabled { color: var(--muted-on-dark); }
+.hotspot-platform-auth-list > section > .source-mark { color: var(--primary); }
+.source-manager-tools > .button.secondary:disabled { color: var(--text-tertiary); }
 
 /* ─────────────────────────────────────────────────────────────
  * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）

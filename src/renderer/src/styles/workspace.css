@@ -94,7 +94,7 @@
 .layouts-page .layout-versions { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 6px; min-height: 0; overflow-x: auto; padding: 8px 16px; border-right: 0; border-bottom: 1px solid var(--border); background: var(--surface); }
 .layouts-page .layout-versions > header, .layouts-page .layout-version-item > small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .layouts-page .layout-versions .layout-version-item { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 6px; min-width: 0; max-width: 280px; padding: 5px 8px; border: 0; border-radius: 6px; }
-.layouts-page .layout-versions .layout-version-item.active { background: var(--surface-selected); color: var(--text-on-dark); }
+.layouts-page .layout-versions .layout-version-item.active { background: var(--primary-container); color: var(--on-primary-container); }
 .layouts-page .layout-version-item strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .layouts-page .layout-version-title { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .layouts-page .layout-preview-pane { grid-row: 2; }
@@ -222,8 +222,8 @@
   background: transparent;
 }
 .workflow-rail > button:is(.current, .active, [aria-current="step"]) {
-  border-color: var(--border);
-  background: var(--surface-graphite); color: var(--text-on-dark);
+  border-color: var(--border-strong);
+  background: var(--primary-container); color: var(--on-primary-container);
   box-shadow: none;
 }
 .studio-plan-settings .studio-controls > :nth-child(5) { grid-column: 1 / -1; }
