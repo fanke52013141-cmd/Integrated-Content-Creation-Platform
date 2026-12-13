@@ -13,7 +13,7 @@ export function usePublishForm(article: Article | undefined, appId: string, layo
   const [error, setError] = useState('')
   const pending = useRef(Promise.resolve())
   const saveError = useRef('')
-  const key = article ? [article.id, article.currentVersionId, appId, reloadKey].join(':') : ''
+  const key = article ? [article.id, article.currentVersionId, layoutId, appId, reloadKey].join(':') : ''
   const active = useRef(key)
   active.current = key
   const loaded = Boolean(key && loadedId === key)
@@ -60,7 +60,7 @@ export function usePublishForm(article: Article | undefined, appId: string, layo
   }
   const flushForm = async (): Promise<void> => {
     await pending.current
-    if (!loaded || active.current !== key) throw new Error('文章或公众号已变化，请重新确认交付预览')
+    if (!loaded || active.current !== key) throw new Error('文章、排版稿或公众号已变化，请重新确认交付预览')
     if (saveError.current) throw new Error(saveError.current)
   }
   return { form, loaded, error, update, flushForm, reviewDigest: Boolean(article && loaded && digestNeedsReview(article, form)) }

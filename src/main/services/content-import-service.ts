@@ -4,7 +4,7 @@ import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:
 import { importTemplateDefinition } from './import-templates.js'
 import type { VisualAssetService } from './visual-asset-service.js'
 import { safeExternalFetch } from './safe-external-fetch.js'
-import mammoth from 'mammoth'
+import { docxToMarkdown, type WordImage, type WordTable } from './word-import.js'
 import { z } from 'zod'
 import type {
   ContentImportCommitInput,
@@ -60,6 +60,8 @@ export interface ParsedImportItem {
   reviewProblems?: Array<{ position: string; severity: ReviewSeverity; issue: string; suggestion: string }>
   visualPlan?: { cover: VisualPack['cover']; inlineImages: VisualPack['inlineImages']; releaseImages: VisualPack['releaseImages'] }
   visualAssets?: ParsedImportVisualAsset[]
+  /** 仅保存在主进程的短时预览缓存。正文和 IPC 永不包含图片二进制。 */
+  word?: { images: WordImage[]; tables: WordTable[]; warnings: string[] }
   prompt?: { key: string; content: string; note: string; modelBinding?: import('../../shared/contracts.js').PromptModelBinding | null }
   warnings: string[]
   /** 同来源已存在的条目；导入时可选择新建版本 */
@@ -79,6 +81,7 @@ interface CachedPreview {
   batch: ParsedImportBatch
   expiresAt: number
   retryIndexes?: number[]
+  expiry?: NodeJS.Timeout
 }
 
 const KIND_FORMATS: Record<ContentImportKind, ContentImportFormat[]> = {
@@ -143,42 +146,7 @@ function itemTitle(value: string, fallback: string): string {
   return value.trim().replace(/^#+\s*/, '').slice(0, 200) || fallback
 }
 
-/** 保守的 HTML → Markdown：只提取结构，不保留脚本/样式/事件属性。 */
-export function htmlToMarkdown(html: string): string {
-  let text = html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style|iframe|object|embed|form)[\s\S]*?<\/\1>/gi, '')
-    .replace(/<(br|hr)\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|section|article|blockquote|tr)>/gi, '\n\n')
-    .replace(/<h([1-6])[^>]*>/gi, (_match, level: string) => `\n\n${'#'.repeat(Number(level))} `)
-    .replace(/<\/h[1-6]>/gi, '\n\n')
-    .replace(/<li[^>]*>/gi, '\n- ')
-    .replace(/<\/li>/gi, '\n')
-    .replace(/<strong[^>]*>|<b[^>]*>/gi, '**')
-    .replace(/<\/strong>|<\/b>/gi, '**')
-    .replace(/<em[^>]*>|<i[^>]*>/gi, '*')
-    .replace(/<\/em>|<\/i>/gi, '*')
-    .replace(/<a[^>]*href=["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi, (_m, href: string, label: string) => `[${label.replace(/<[^>]+>/g, '')}](${href})`)
-    .replace(/<img[^>]*alt=["']([^"']*)["'][^>]*src=["']([^"']*)["'][^>]*>/gi, (_m, alt: string, src: string) => `![${alt}](${src})`)
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-  text = normalizeText(text)
-  return text
-}
-
-/** DOCX → HTML → Markdown。mammoth 的类型声明只暴露 extractRawText，运行时支持 convertToHtml。 */
-export async function docxToMarkdown(buffer: Buffer): Promise<{ markdown: string; messages: number }> {
-  const parser = mammoth as unknown as { convertToHtml(input: { buffer: Buffer }): Promise<{ value: string; messages?: Array<{ message: string }> }> }
-  const result = await parser.convertToHtml({ buffer })
-  return { markdown: htmlToMarkdown(result.value), messages: result.messages?.length ?? 0 }
-}
+export { docxToMarkdown, htmlToMarkdown } from './word-import.js'
 
 /** RFC 4180 风格 CSV 解析（引号、逗号、换行）。 */
 export function parseCsv(input: string): string[][] {
@@ -765,9 +733,30 @@ export class ContentImportService {
     return { path: result.filePath }
   }
 
+  private forget(token: string): void {
+    clearTimeout(this.previews.get(token)?.expiry)
+    this.previews.delete(token)
+  }
+
   private cleanup(): void {
     const now = Date.now()
-    for (const [token, preview] of this.previews) if (preview.expiresAt <= now) this.previews.delete(token)
+    for (const [token, preview] of this.previews) if (preview.expiresAt <= now) this.forget(token)
+  }
+
+  private remember(token: string, preview: CachedPreview): void {
+    const bytes = (cached: CachedPreview) => cached.batch.items[0]?.word?.images.reduce((n, image) => n + image.data.length, 0) ?? 0
+    let used = bytes(preview)
+    if (used) {
+      // 多次选文件但未提交时只保留有限的图片缓存，过期主动释放，不等下一次 IPC。
+      for (const entry of this.previews.values()) used += bytes(entry)
+      for (const [key, entry] of this.previews) {
+        if (used <= 30 * 1024 * 1024) break
+        const size = bytes(entry)
+        if (size) { this.forget(key); used -= size }
+      }
+      preview.expiry = setTimeout(() => this.forget(token), PREVIEW_TTL_MS).unref()
+    }
+    this.previews.set(token, preview)
   }
 
   async pickFile(kind: ContentImportKind): Promise<PickedImportFile | null> {
@@ -816,15 +805,16 @@ export class ContentImportService {
       fileName = fileName ?? (input.content ? '粘贴内容' : undefined)
     }
     if (format === 'html') throw new Error('不支持导入 HTML 文件')
-    let docxWarning = ''
+    let word: ParsedImportItem['word']
     if (input.kind === 'article' && !KIND_FORMATS.article.includes(format)) {
       throw new Error('文章导入支持 DOCX、Markdown、TXT、CSV 和 JSON。')
     }
     if (format === 'docx') {
       if (!fileBuffer) throw new Error('DOCX 只支持从文件导入')
-      const result = await docxToMarkdown(fileBuffer)
+      if (input.kind !== 'article') throw new Error('DOCX 仅支持文章导入')
+      const result = await docxToMarkdown(fileBuffer, Boolean(this.visualAssets))
       content = result.markdown
-      if (result.messages) docxWarning = `DOCX 有 ${result.messages} 条排版提示已在转换时忽略`
+      word = { images: result.images, tables: result.tables, warnings: result.warnings }
     }
     content = normalizeText(content)
     if (!content) throw new Error('文件内容为空')
@@ -836,7 +826,16 @@ export class ContentImportService {
       importedAt: new Date().toISOString()
     }
     const batch = await parseBatch(input.kind, format, content, source, input.filePath ? dirname(resolve(input.filePath)) : undefined)
-    if (docxWarning) batch.warnings.push(docxWarning)
+    if (word && batch.items[0]) {
+      const item = batch.items[0]
+      item.word = word
+      batch.warnings.push(...word.warnings)
+      if (word.images.length && fileBuffer) {
+        // 图片文件名来自本次预览的随机 UUID，不参与同源判重。
+        item.externalId = createHash('sha256').update(fileBuffer).digest('hex').slice(0, 32)
+        item.warnings.push(`将保存 ${word.images.length} 张内嵌图片到本地，保留文中位置`)
+      }
+    }
     for (const item of batch.items) {
       if (!item.externalId) {
         item.externalId = createHash('sha256')
@@ -850,7 +849,7 @@ export class ContentImportService {
     }
     const sourceFields = [...new Set(batch.items.flatMap((item) => Object.keys(item.fields ?? {})))]
     const token = randomUUID()
-    this.previews.set(token, { batch, expiresAt: Date.now() + PREVIEW_TTL_MS })
+    this.remember(token, { batch, expiresAt: Date.now() + PREVIEW_TTL_MS })
     return {
       token,
       kind: batch.kind,
@@ -867,7 +866,7 @@ export class ContentImportService {
         hotItem: item.hotItem,
         reviewProblems: item.reviewProblems,
         visualPlan: item.visualPlan,
-        visualAssetCount: item.visualAssets?.length ?? 0,
+        visualAssetCount: item.visualAssets?.length ?? item.word?.images.length ?? 0,
         existing: item.existing,
         externalId: item.externalId,
         warnings: item.warnings
@@ -948,14 +947,18 @@ export class ContentImportService {
     if (batch.kind === 'article' && associations.articleId && (batch.items.length !== 1 || !associations.articleVersionId)) {
       throw new Error('更新本文需要选择一篇修订稿，并确认目标版本')
     }
-    this.previews.delete(input.token)
+    this.forget(input.token)
     const service = this
     for (const [index, item] of batch.items.entries()) {
       if (cached.retryIndexes && !cached.retryIndexes.includes(index)) continue
       let importedPackId: string | undefined
+      const createdBefore = created.length
       try {
+        const rawMarkdown = batch.kind === 'article' && cached.retryIndexes && Object.hasOwn(input.correctedArticleBodies ?? {}, index)
+          ? input.correctedArticleBodies?.[index]?.trim() : item.rawMarkdown
+        const wordImages = item.word?.images.filter(image => rawMarkdown?.includes(`moliu-asset://assets/${image.fileName}`)) ?? []
         const write = function* (this: ContentImportService): Generator<Promise<unknown>, void> {
-          const contentHash = createHash('sha256').update(item.rawMarkdown ?? JSON.stringify(item.fields ?? item.sections ?? item.hotItem ?? item.reviewProblems ?? item.visualPlan ?? {})).digest('hex')
+          const contentHash = createHash('sha256').update(rawMarkdown ?? JSON.stringify(item.fields ?? item.sections ?? item.hotItem ?? item.reviewProblems ?? item.visualPlan ?? {})).digest('hex')
           if (batch.kind === 'account') {
             const fields = { ...mapFields(item.fields) }
             if (!fields['账号名称']) fields['账号名称'] = item.title
@@ -1027,8 +1030,6 @@ export class ContentImportService {
             })
             created.push({ id: saved.id, title: item.title, versionId: saved.currentVersionId })
           } else if (batch.kind === 'article') {
-            const rawMarkdown = cached.retryIndexes && Object.hasOwn(input.correctedArticleBodies ?? {}, index)
-              ? input.correctedArticleBodies?.[index]?.trim() : item.rawMarkdown
             if (!rawMarkdown) throw new Error('没有可导入的正文')
             const id = associations.articleId ?? existingId(item)
             const original = id ? this.database.getArticle(id) : null
@@ -1044,10 +1045,23 @@ export class ContentImportService {
               rawMarkdown,
               source: 'manual'
             })
+            if (wordImages.length) {
+              const pack = this.database.saveVisualPack({
+                kind: 'manual', articleId: saved.id, articleVersionId: saved.currentVersionId, articleStatusSnapshot: saved.status,
+                cover: { visual: '自己的封面', prompt: '', overlayText: '' },
+                inlineImages: wordImages.map(({ alt }, i) => ({ location: `正文图 ${i + 1}`, purpose: 'Word 内嵌图片', ratio: '', prompt: '', alt })),
+                releaseImages: [], rawXml: ''
+              })
+              wordImages.forEach(({ fileName, alt }, slot) => {
+                this.database.saveVisualAsset({ packId: pack.id, kind: 'inline', slot, prompt: alt || 'Word 内嵌图片', fileName, source: 'imported' })
+              })
+            }
+            const word = item.word && item.rawMarkdown === rawMarkdown
+              ? { version: 1, tables: item.word.tables, warnings: item.word.warnings } : undefined
             this.database.recordArtifactImport({
               artifactType: 'article', artifactId: saved.id, versionId: saved.currentVersionId,
               tool: batch.source.tool, format: batch.source.format, fileName: batch.source.fileName, externalId: item.externalId,
-              contentHash, source: { title: item.title }
+              contentHash, source: { title: item.title, word }
             })
             created.push({ id: saved.id, title: item.title, versionId: saved.currentVersionId })
           } else if (batch.kind === 'review') {
@@ -1194,13 +1208,17 @@ export class ContentImportService {
             created.push({ id: article.id, title: layout.title })
           }
         }.call(service)
-        if (item.visualAssets?.length) {
+        if (wordImages.length) {
+          if (!this.visualAssets) throw new Error('当前环境未启用图片资产服务，无法导入实际图片')
+          yield this.visualAssets.withStagedArticleImages(wordImages, () => this.database.atomic(() => { write.next() }))
+        } else if (item.visualAssets?.length) {
           let step = write.next()
           while (!step.done) { yield step.value; step = write.next() }
         } else {
           this.database.atomic(() => { write.next() })
         }
       } catch (error) {
+        if (item.word) created.length = createdBefore
         if (importedPackId && item.visualAssets?.length) {
           for (const asset of this.database.listVisualAssets(importedPackId)) if (this.visualAssets) yield this.visualAssets.removeAsset(asset.id)
           this.database.removeImportedVisualPack(importedPackId)
@@ -1211,7 +1229,7 @@ export class ContentImportService {
       }
     }
     const retryIndexes = failed.map(item => item.index)
-    if (retryIndexes.length) this.previews.set(input.token, { ...cached, retryIndexes, expiresAt: Date.now() + PREVIEW_TTL_MS })
+    if (retryIndexes.length) this.remember(input.token, { ...cached, retryIndexes, expiresAt: Date.now() + PREVIEW_TTL_MS })
     return { created, failed, source: batch.source, ...(retryIndexes.length ? { retryIndexes } : {}) }
   }
 

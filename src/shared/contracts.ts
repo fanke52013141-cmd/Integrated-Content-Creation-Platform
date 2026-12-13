@@ -949,10 +949,44 @@ export interface LayoutViolation {
   /** 面向用户的修复建议 */
   hint?: string
 }
-export interface ArticleLayout { id: string; articleId: string; articleVersionId: string; articleStatusSnapshot: ArticleStatus; platform: LayoutPlatform; title: string; html: string; plainText: string; themeId?: string; layoutVersionId?: string; layoutConfigSnapshot?: { themeId: string; customCss?: string; styleConfig?: LayoutStyleConfig; plan?: LayoutPlan }; renderEngineVersion?: string; importSource?: ContentImportSource; createdAt: string }
+/** 稿件的只读结构索引。行号为轻编排后 Markdown 的 0 基、左闭右开范围，不是跨版本写回锚点。 */
+export interface LayoutStructureBlock {
+  id: string
+  kind: 'title' | 'heading' | 'paragraph' | 'quote' | 'list' | 'item' | 'table' | 'code' | 'divider'
+    | 'image' | 'callout' | 'lead' | 'hero' | 'toc' | 'sectionNumbers' | 'raw'
+  lines: [number, number]
+  level?: number
+  role?: 'tip' | 'key' | 'warn' | 'note' | 'ok'
+  /** 仅有序列表有起始编号；位置本身也区分重复段落。 */
+  start?: number
+  rows?: number
+  columns?: number
+  /** 附着于当前块，按出现顺序排列。无自定义图注时沿用 alt；不保存二进制或远程 URL。 */
+  images?: Array<{ source: 'asset' | 'embedded' | 'external'; assetFileName?: string; alt?: string; caption?: string }>
+  children?: LayoutStructureBlock[]
+}
+export interface LayoutStructureSnapshot {
+  version: 1
+  articleVersionId: string
+  blocks: LayoutStructureBlock[]
+  warnings?: LayoutViolation[]
+}
+export interface ArticleLayout { id: string; articleId: string; articleVersionId: string; articleStatusSnapshot: ArticleStatus; platform: LayoutPlatform; title: string; html: string; plainText: string; themeId?: string; layoutVersionId?: string; layoutConfigSnapshot?: { themeId: string; customCss?: string; styleConfig?: LayoutStyleConfig; plan?: LayoutPlan; structure?: LayoutStructureSnapshot }; renderEngineVersion?: string; importSource?: ContentImportSource; createdAt: string }
 /** 生成排版稿的返回值：附带平台合规校验结果，供界面提示 */
 export type CreateArticleLayoutResult = ArticleLayout & { violations?: LayoutViolation[] }
-export interface CreateArticleLayoutInput { articleId: string; platform: LayoutPlatform; themeId?: string; styleConfig?: LayoutStyleConfig; /** 自定义主题 CSS（themeId='custom' 时生效，建议选择器以 .mly-body 开头） */ customCss?: string; /** AI 排版方案（轻编排）：渲染前按锚点插入配图、导读与结尾互动语，不改动文章源稿 */ plan?: LayoutPlan }
+export interface CreateArticleLayoutInput {
+  articleId: string
+  platform: LayoutPlatform
+  /** 提交实时预览时防止跨窗口、跨版本套用过期内容；旧调用方可不传。 */
+  expectedArticleVersionId?: string
+  expectedLayoutVersionId?: string | null
+  themeId?: string
+  styleConfig?: LayoutStyleConfig
+  /** 主题追加 CSS，建议选择器以 .mly-body 开头；显式空串可清除继承。 */
+  customCss?: string
+  /** 轻编排：渲染前按锚点插图、添加导读与结尾互动语，不改动文章源稿。 */
+  plan?: LayoutPlan
+}
 
 /**
  * 排版方案的一条配图插入点：AI 基于当前成稿语义推导的落位，用户可在界面改锚点后再生效。
@@ -1063,7 +1097,7 @@ export interface SetAccountLayoutDefaultInput { accountId: string; platform: Lay
 export interface AccountLayoutDraft { accountId: string; platform: LayoutPlatform; themeId: string; styleConfig: LayoutStyleConfig; customCss?: string; baseVersionId: string | null; revision: number; updatedAt: string }
 export interface SaveAccountLayoutDraftInput { accountId: string; platform: LayoutPlatform; themeId: string; styleConfig: LayoutStyleConfig; customCss?: string; baseVersionId: string | null; expectedRevision: number }
 export interface LayoutPreviewSampleInput { platform: LayoutPlatform; themeId?: string; styleConfig?: LayoutStyleConfig; customCss?: string; sampleId?: import('./wechat-layout-samples.js').WechatLayoutSampleId }
-export interface LayoutPreviewResult { title: string; html: string; plainText: string; themeId: string }
+export interface LayoutPreviewResult { title: string; html: string; plainText: string; themeId: string; violations?: LayoutViolation[] }
 export interface LayoutPresetPackage { format: 'moliu-layout-preset'; schemaVersion: 1; exportedAt: string; themeId: string; styleConfig: LayoutStyleConfig; /** 高级自定义 CSS（themeId='custom' 或含覆盖规则时随包导出，批次 7 起完整支持） */ customCss?: string }
 /** 文章类型的一键排版预设：选中类型即装配主题 + 样式 + 推荐组件 */
 export interface LayoutGenrePreset {
@@ -1304,8 +1338,8 @@ export interface MoliuApi {
     /** 导出成品到本地：Markdown 或图片内嵌的单文件 HTML，离线可读 */
     exportArticle(input: { articleId: string; format: 'markdown' | 'html'; targetDir?: string }): Promise<LocalFileResult>
     exportLayout(input: { layoutId: string; targetDir?: string }): Promise<LocalFileResult>
-    /** 排版稿导出长图 PNG（375px 宽），用于小红书等图片流渠道 */
-    exportLayoutImage(input: { layoutId: string; targetDir?: string }): Promise<LocalFileResult>
+    /** 默认导出单张 375px 长图；小红书 pages 模式返回独立图文包目录和分页数。 */
+    exportLayoutImage(input: { layoutId: string; targetDir?: string; mode?: 'long' | 'pages' }): Promise<LocalFileResult & { pageCount?: number }>
     exportLayoutPreset(input: Omit<LayoutPresetPackage, 'format' | 'schemaVersion' | 'exportedAt'>): Promise<LocalFileResult>
     importLayoutPreset(): Promise<LayoutPresetPackage | null>
     /** 整库备份：数据库快照 + 图片目录 + 校验清单 */

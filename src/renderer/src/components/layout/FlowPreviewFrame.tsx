@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactEventHandler } from 'react'
 
-export function FlowPreviewFrame({ className, title, srcDoc }: {
+export function FlowPreviewFrame({ className, title, srcDoc, onLoad }: {
   className: string
   title: string
   srcDoc: string
+  onLoad?: ReactEventHandler<HTMLIFrameElement>
 }): React.JSX.Element {
   const frameRef = useRef<HTMLIFrameElement>(null)
   useEffect(() => {
@@ -17,7 +18,12 @@ export function FlowPreviewFrame({ className, title, srcDoc }: {
       // Include the first and last paragraph margins in the measured body.
       body.style.display = 'flow-root'
       const fit = () => {
-        frame.style.height = `${Math.max(1, Math.ceil(body.scrollHeight))}px`
+        // 缩放后的 iframe 会把小数像素向下取整。多留一像素，避免长文偶发
+        // 纵向滚动条占用正文宽度、重新换行并触发反复测量。
+        const height = Math.max(body.scrollHeight, body.getBoundingClientRect().height)
+        // 过宽的表格仍需横向查看；把系统横向滚动条的高度算在正文之外。
+        const scrollbar = Math.max(0, (frame.contentWindow?.innerHeight ?? 0) - body.ownerDocument.documentElement.clientHeight)
+        frame.style.height = `${Math.ceil(height) + 1 + scrollbar}px`
       }
       fit()
       observer = new ResizeObserver(fit)
@@ -31,5 +37,5 @@ export function FlowPreviewFrame({ className, title, srcDoc }: {
     }
   }, [srcDoc])
 
-  return <iframe ref={frameRef} className={className} title={title} sandbox="allow-same-origin" srcDoc={srcDoc} />
+  return <iframe ref={frameRef} className={className} title={title} sandbox="allow-same-origin" onLoad={onLoad} srcDoc={srcDoc} />
 }

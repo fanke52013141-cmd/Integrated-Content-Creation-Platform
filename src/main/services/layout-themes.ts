@@ -160,11 +160,13 @@ function componentCss(accent: string, text: string): string {
    改进要点：
    1. word-break 让长内容在单元格内换行，而不是把表格撑出屏幕
    2. line-height 收紧，表格行高过高在手机上很占地
-   3. 表头 nowrap 防止"项目名称"这类表头被拆成两行
+   3. 短表保留单行表头；四列起允许表头换行，避免把 375px 正文撑宽
    4. 用 border-collapse 而非 separate，避免微信里边框重叠变粗 */
 .mly-body table { font-size: 13px; table-layout: auto; }
 .mly-body th, .mly-body td { padding: 7px 8px; line-height: 1.6; word-break: break-word; overflow-wrap: break-word; }
 .mly-body th { text-align: left; white-space: nowrap; }
+.mly-body tr th:first-child:nth-last-child(n+4),
+.mly-body tr th:first-child:nth-last-child(n+4) ~ th { white-space: normal; }
 /* 数字列右对齐更易读：纯数字（整数/小数/百分数）的单元格由脚本标记后应用 */
 .mly-body td.mly-num { text-align: right; font-variant-numeric: tabular-nums; }
 

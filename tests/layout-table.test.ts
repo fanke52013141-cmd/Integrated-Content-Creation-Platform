@@ -116,6 +116,16 @@ describe('真实表格排版', () => {
     expect(html).toMatch(/word-break:\s*break-word/i)
   })
 
+  it('四列起的表头可折行，短表仍保留单行，避免宽表在 375px 出图时被裁边', () => {
+    for (const count of [3, 4, 6]) {
+      const row = (cell: string) => '|' + (cell + '|').repeat(count)
+      const { html } = renderLayoutMarkdown(['# 招考统计', '', row('招录总人数'), row('---'), row('100')].join('\n'), 'wechat')
+      const headers = html.match(/<th\b[^>]*>/g) ?? []
+      expect(headers).toHaveLength(count)
+      for (const header of headers) expect(header).toContain(count >= 4 ? 'white-space: normal' : 'white-space: nowrap')
+    }
+  })
+
   it('表格排版后无阻断性违规', () => {
     const { html, title } = renderLayoutMarkdown(dataTable, 'wechat', 'wechat-green')
     const violations = validateWechatLayout({ html, title })

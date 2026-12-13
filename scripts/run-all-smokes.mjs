@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 const nonpublish = process.argv.includes('--nonpublish')
 const suites = nonpublish
   ? ['electron', 'hotspots', 'topics', 'materials', 'frameworks', 'articles', 'reviews', 'visuals', 'visual-studio', 'layouts', 'account-layouts', 'provider-wizard', 'import-bindings']
-  : ['electron', 'hotspots', 'topics', 'materials', 'frameworks', 'articles', 'reviews', 'visuals', 'visual-studio', 'layouts', 'account-layouts', 'publishing', 'workspace', 'workflow', 'optimization', 'import-bindings']
+  : ['electron', 'hotspots', 'topics', 'materials', 'frameworks', 'articles', 'reviews', 'visuals', 'visual-studio', 'layouts', 'account-layouts', 'publishing', 'publish-handoff', 'workspace', 'workflow', 'optimization', 'import-bindings']
 // 单个套件超过这个时间即判失败，避免脚本泄漏句柄（未关的 mock 服务、未 close 的应用）把整轮回归挂住
 const SUITE_TIMEOUT_MS = 5 * 60 * 1_000
 

@@ -58,7 +58,8 @@
 .page > .layout-page-workspace {
   display: grid;
   flex: 1 1 0;
-  grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
+  /* 优先给预览留出 375px 正文、纸边和间距；设置栏仍保留 320px 下限。 */
+  grid-template-columns: clamp(320px, 100% - 440px, 380px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   gap: var(--workspace-card-gap);
   overflow: hidden;
@@ -77,6 +78,12 @@
   padding: 12px 0 0;
   border-radius: 0;
 }
+/* 左侧设置栏最窄为 320px（或整行）。长标题和固定版式字段不得撑宽设置栏。 */
+.layout-setup .article-picker { grid-template-columns: minmax(0, 1fr); }
+.layout-setup .layout-style-fields { grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr)); }
+.layout-setup .layout-style-fields > :is(.layout-brand-field, .layout-brand-source) { grid-column: 1 / -1; }
+.layout-setup .layout-style-toolbar { flex-wrap: wrap; }
+.layout-setup .layout-style-actions { min-width: 0; flex-shrink: 1; }
 .layouts-page .layout-page-workspace > .layout-workbench {
   min-height: 0;
   overflow-y: auto;
@@ -88,7 +95,7 @@
   min-width: 0;
   min-height: 0;
 }
-.layout-preview-pane { display: flex; flex-direction: column; }
+.layout-preview-pane { display: flex; flex-direction: column; container: layout-preview / inline-size; }
 .layout-preview-pane > .empty-state { flex: 1 0 auto; max-height: none; border: 0; background: transparent; }
 .layouts-page .layout-page-workspace > .layout-workbench { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); align-content: start; }
 .layouts-page .layout-versions { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 6px; min-height: 0; overflow-x: auto; padding: 8px 16px; border-right: 0; border-bottom: 1px solid var(--border); background: var(--surface); }
@@ -99,7 +106,8 @@
 .layouts-page .layout-version-title { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .layouts-page .layout-preview-pane { grid-row: 2; }
 .layouts-page .layout-preview:not(.layout-sample-preview) { gap: 12px; padding: 16px 24px 24px; }
-.layout-preview-info > summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
+.layout-preview-info > summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.layout-preview-head > div { min-width: 0; overflow-wrap: anywhere; }
 .layout-preview-info[open] > header { margin-top: 12px; }
 .layouts-page .layout-actions { justify-content: flex-end; gap: 6px; padding-bottom: 12px; }
 .layouts-page .layout-actions > .button { min-inline-size: 0; padding-inline: 9px; white-space: nowrap; }
@@ -253,8 +261,10 @@
 .layout-workbench:not(:has(.layout-version-item, .layout-sample-preview)) { grid-template-columns: minmax(0, 1fr); }
 .layout-workbench:not(:has(.layout-version-item)) > .layout-versions { display: none; }
 @media (max-width: 900px) {
-  .page > .layout-page-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; overflow-y: auto; }
-  .layout-page-workspace > .layout-setup, .layouts-page .layout-page-workspace > .layout-workbench { overflow: visible; }
+  /* 单列改由整页滚动，两个区域按内容撑高，避免设置下半段被预览遮住。 */
+  .page > .layout-page-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content max-content; overflow-y: auto; }
+  .layout-page-workspace > .layout-setup { overflow: visible; }
+  .layouts-page .layout-page-workspace > .layout-workbench { grid-template-rows: auto auto; overflow: visible; }
 }
 .articles-page .article-rail :is(.article-revision, .article-history) {
   border: 0;
@@ -383,10 +393,15 @@
 .layouts-page .layout-preview:not(.layout-sample-preview) { gap: 8px; }
 .layouts-page .layout-actions { padding-bottom: 8px; }
 
-/* 排版信息和常用操作并排，减少预览前的空白；展开详情时自然换行。 */
-@media (min-width: 1001px) {
-  .layouts-page .layout-preview:not(.layout-sample-preview):has(.layout-preview-info:not([open])) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-  .layouts-page .layout-preview:not(.layout-sample-preview):has(.layout-preview-info:not([open])) > :not(.layout-preview-info):not(.layout-actions) { grid-column: 1 / -1; }
-  .layouts-page .layout-preview:not(.layout-sample-preview):has(.layout-preview-info:not([open])) .layout-preview-info { min-width: 0; }
-  .layouts-page .layout-preview:not(.layout-sample-preview):has(.layout-preview-info:not([open])) .layout-preview-info > summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 根据稿件信息与操作的实际宽度换行。即使工具增减、标题超长或存在提示行，
+   也不挤掉稿件信息。展开后恢复单列，保留完整的标题与来源。 */
+.layout-preview:has(> .layout-preview-info:not([open])) { flex-flow: row wrap; align-items: center; }
+.layout-preview:has(> .layout-preview-info:not([open])) > * { min-inline-size: 0; max-inline-size: 100%; flex-basis: 100%; }
+.layout-preview > .layout-preview-info:not([open]) { flex: 2 1 12rem; }
+.layout-preview-info:not([open]) > summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layout-preview > .layout-preview-info:not([open]) ~ .layout-actions { flex: 1 1 auto; }
+
+@container layout-preview (max-width: 480px) {
+  .layouts-page .layout-preview:not(.layout-sample-preview), .layouts-page .layout-preview.layout-sample-preview { padding-inline: var(--space-base); }
+  .layout-sample-preview .layout-device-wrap { padding-inline: 0; }
 }

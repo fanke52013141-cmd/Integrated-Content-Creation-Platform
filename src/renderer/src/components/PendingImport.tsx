@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import '../styles/pending-import.css'
 import type { PendingImportDraft, PendingImportStage } from '../../../shared/contracts'
-import { errorMessage } from '../lib'
+import { errorMessage, formatTimedDate } from '../lib'
+import { layoutIdentityLabel } from '../../../shared/publish-layout'
 import { ArticlePicker } from './ArticlePicker'
 import { ModalBase } from './ModalBase'
 import { useConfirm } from './useConfirm'
@@ -27,7 +28,7 @@ const EXAMPLES: Record<PendingImportStage, string> = {
 
 export function PendingImport({ stage, onCompleted }: {
   stage: PendingImportStage
-  onCompleted(result: { articleId: string; layoutId: string; materialId: string }): void
+  onCompleted(result: { articleId: string; articleVersionId: string; layoutId: string; materialId: string }): void
 }): React.JSX.Element {
   const api = window.moliu.imports
   const { confirm, ConfirmPortal } = useConfirm()
@@ -51,9 +52,11 @@ export function PendingImport({ stage, onCompleted }: {
     setError('')
     try {
       const article = articleId ? await window.moliu.articles.get(articleId) : null
-      const choices = stage === 'publish-form' && article
-        ? (await window.moliu.layouts.list(article.id)).filter(layout => layout.platform === 'wechat' && layout.articleVersionId === article.currentVersionId)
-        : []
+      const [items, themes] = stage === 'publish-form' && article
+        ? await Promise.all([window.moliu.layouts.list(article.id), window.moliu.layouts.themes().catch(() => [])])
+        : [[], []]
+      const choices = items.filter(layout => layout.platform === 'wechat' && layout.articleVersionId === article?.currentVersionId)
+        .map(layout => ({ id: layout.id, title: `${layoutIdentityLabel(layout, themes)} · 正文 V${article?.versionCount} · ${formatTimedDate(layout.createdAt)} · ${layout.title}` }))
       setLayouts(choices)
       setDraft(current => ({ ...current, articleId, articleVersionId: article?.currentVersionId ?? '', layoutId: choices.some(item => item.id === previousLayoutId) ? previousLayoutId : '' }))
     } catch (reason) { setError(errorMessage(reason)) }
@@ -96,7 +99,7 @@ export function PendingImport({ stage, onCompleted }: {
       setSelectedIndex(0)
       setOpen(false)
       setNotice('材料已办理，可在当前环节继续使用。')
-      onCompleted(result)
+      onCompleted({ ...result, articleVersionId: draft.articleVersionId })
     } catch (reason) { setError(errorMessage(reason)) }
     finally { setBusy(false) }
   }

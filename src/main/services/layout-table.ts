@@ -52,7 +52,7 @@ export function annotateWideTables(html: string): string {
   return html.replace(/<table(\s[^>]*)?>([\s\S]*?)<\/table>/g, (whole, _attrs: string | undefined, inner: string) => {
     const columns = countColumns(inner)
     if (columns <= WIDE_TABLE_THRESHOLD) return whole
-    return `${whole}<p class="mly-table-hint">← 表格共 ${columns} 列，可左右滑动查看完整内容 →</p>`
+    return `${whole}<p class="mly-table-hint">← 表格共 ${columns} 列，如显示不全可尝试左右滑动查看 →</p>`
   })
 }
 

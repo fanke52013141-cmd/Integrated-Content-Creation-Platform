@@ -1,10 +1,11 @@
 import { NumberInput } from '../components/NumberInput'
 import { LocalImageImport } from '../components/LocalImageImport'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CheckCircle2, ClipboardList, CloudUpload, ExternalLink, FileUp, Images, KeyRound, Lightbulb, LoaderCircle, RotateCcw, Save, ScanSearch, Send, Sparkles, TestTube2, UploadCloud } from 'lucide-react'
-import type { AccountProfileSummary, ArticleSummary, ArticleLayout, DeliveryCheck, ProviderSummary, Publication, VisualAsset, WechatPublishChannel } from '../../../shared/contracts'
+import type { AccountProfileSummary, ArticleSummary, ArticleLayout, LayoutThemeInfo, DeliveryCheck, ProviderSummary, Publication, VisualAsset, WechatPublishChannel } from '../../../shared/contracts'
 import type { CardGroup } from '../../../shared/publish-cards'
 import { automaticDigest } from '../../../shared/publish-digest'
+import { layoutIdentityLabel, publishLayoutParams, resolvePublishLayout } from '../../../shared/publish-layout'
 import type { RouteId } from '../components/Layout'
 import type { ToastState } from '../components/Toast'
 import { useSelectedArticle } from '../hooks/useSelectedArticle'
@@ -16,7 +17,8 @@ import { SourceBadge } from '../components/SourceBadge'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../components/EmptyState'
 import { SavedVersionGate } from '../components/SavedVersionGate'
-import { errorMessage, formatDate, isSafeUrl, markdownTitle, sanitizeHtml } from '../lib'
+import { SourceWarnings } from '../components/layout/SourceWarnings'
+import { errorMessage, formatDate, formatTimedDate, isSafeUrl, markdownTitle, sanitizeHtml } from '../lib'
 import { useReportWork } from '../active-work'
 import { usePublishForm } from '../hooks/usePublishForm'
 import { useWorkDraft } from '../hooks/useWorkDraft'
@@ -27,21 +29,27 @@ const statusNames: Record<Publication['status'], { label: string; badge: string 
   failed: { label: '推送失败', badge: 'danger' }, unknown: { label: '结果待确认', badge: 'warning' }
 }
 
-export function PublishingPage({ onNavigate, focusArticleId, currentAccount, showToast, hidden, platformTabs, onPreviewNewsPic }: {
-  onNavigate(route: RouteId, params?: Record<string, string>): void; focusArticleId?: string; currentAccount?: AccountProfileSummary; showToast(toast: ToastState): void
+export function PublishingPage({ onNavigate, focusArticleId, focusLayoutId, focusArticleVersionId, currentAccount, showToast, hidden, platformTabs, onPreviewNewsPic }: {
+  onNavigate(route: RouteId, params?: Record<string, string>, options?: { replace: boolean }): void
+  focusArticleId?: string
+  focusLayoutId?: string
+  focusArticleVersionId?: string
+  currentAccount?: AccountProfileSummary
+  showToast(toast: ToastState): void
   hidden?: boolean
   platformTabs?: ReactNode
   onPreviewNewsPic?(group: CardGroup): void
 }): React.JSX.Element {
   const [channel, setChannel] = useState<WechatPublishChannel>()
   const [articles, setArticles] = useState<ArticleSummary[]>([])
-  const [layouts, setLayouts] = useState<ArticleLayout[]>([])
+  const [layouts, setLayouts] = useState<ArticleLayout[]>()
+  const [loadError, setLoadError] = useState('')
+  const [themes, setThemes] = useState<LayoutThemeInfo[]>([])
   const [publications, setPublications] = useState<Publication[]>([])
   const [assets, setAssets] = useState<{ articleId: string; items: VisualAsset[] }>({ articleId: '', items: [] })
   const [appId, setAppId] = useState('')
   const [secret, setSecret] = useState('')
   const [enabled, setEnabled] = useState(false)
-  const [layoutId, setLayoutId] = useState('')
   const [busy, setBusy] = useState(false)
   const [channelOpen, setChannelOpen] = useState(true)
   const [formReloadKey, setFormReloadKey] = useState(0)
@@ -50,10 +58,11 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
   const [check, setCheck] = useState<DeliveryCheck>()
   const [checking, setChecking] = useState(false)
   /** 渲染级检测（阶段四）：真实浏览器测量溢出/叠字；推送前主进程还会自动再跑一遍 */
-  const [renderIssues, setRenderIssues] = useState<Array<{ rule: string; message: string; hint?: string }>>([])
+  const [renderResult, setRenderResult] = useState<{ layoutId: string; issues: Array<{ rule: string; message: string; hint?: string }> }>()
   const [renderChecking, setRenderChecking] = useState(false)
   const [providers, setProviders] = useState<ProviderSummary[]>([])
   const [generatingDigest, setGeneratingDigest] = useState(false)
+  useEffect(() => { void window.moliu.layouts.themes().then(setThemes).catch(() => undefined) }, [])
   useEffect(() => { void window.moliu.providers.list().then(setProviders).catch(() => undefined) }, [])
   const generateDigest = async (): Promise<void> => {
     if (!article || generatingDigest) return
@@ -80,7 +89,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     setRenderChecking(true)
     try {
       const issues = await window.moliu.layouts.renderCheck(selectedLayout.id)
-      setRenderIssues(issues)
+      setRenderResult({ layoutId: selectedLayout.id, issues })
       showToast(issues.length
         ? { type: 'warning', message: `渲染检测发现 ${issues.length} 个问题：${issues[0]?.message ?? ''}` }
         : { type: 'success', message: '渲染检测通过：无溢出、无叠字' })
@@ -90,12 +99,44 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
       setRenderChecking(false)
     }
   }
-  const wechatLayouts = layouts.filter(item => item.platform === 'wechat')
-  const selectedLayout = wechatLayouts.find(item => item.id === layoutId)
-  const { article, error: selectionError } = useSelectedArticle(selectedLayout?.articleId ?? focusArticleId ?? '', articles)
+  const { layout: selectedLayout, error: layoutError } = layouts ? resolvePublishLayout(layouts, {
+    articleId: focusArticleId, layoutId: focusLayoutId, articleVersionId: focusArticleVersionId
+  }) : {}
+  const layoutId = selectedLayout?.id ?? ''
+  const sourceWarnings = selectedLayout?.layoutConfigSnapshot?.structure?.warnings
+  const checkMessage = checking ? '正在检查交付内容…'
+    : !check?.ready ? '请完成上方检查项目。'
+      : sourceWarnings?.length ? `可交付，另有 ${sourceWarnings.length} 项排版提醒` : '内容检查通过'
+  const renderIssues = renderResult?.layoutId === layoutId ? renderResult.issues : []
+  const { article, error: selectionError } = useSelectedArticle(!layouts || layoutError ? '' : selectedLayout?.articleId ?? focusArticleId ?? '', articles)
+  const currentLayout = Boolean(article && selectedLayout && article.currentVersionId === selectedLayout.articleVersionId)
+  const sourceVersion = article?.versions?.find(item => item.id === selectedLayout?.articleVersionId)?.versionNumber
+  const layoutOptions = useMemo(() => {
+    const versions = new Map(articles.map(item => [item.currentVersionId, item.versionCount]))
+    for (const version of article?.versions ?? []) versions.set(version.id, version.versionNumber)
+    return (layouts ?? []).filter(item => item.platform === 'wechat').map(item => {
+      const version = versions.get(item.articleVersionId)
+      return {
+        value: item.id,
+        label: `${layoutIdentityLabel(item, themes)} · ${item.title}`,
+        hint: `${version ? `正文 V${version} · ` : ''}${formatTimedDate(item.createdAt)}`
+      }
+    })
+  }, [layouts, themes, article, articles])
+  // 旧链接第一次打开仍按文章挑最近的稿件；一旦解析成功就固定稿号，刷新不能悄悄换稿。
+  useEffect(() => {
+    if (hidden || !selectedLayout || (focusArticleId && focusLayoutId && focusArticleVersionId)) return
+    onNavigate('publishing', publishLayoutParams(selectedLayout), { replace: true })
+  }, [hidden, selectedLayout, focusArticleId, focusLayoutId, focusArticleVersionId, onNavigate])
+  const chooseLayout = (id: string): void => {
+    const item = layouts?.find(layout => layout.id === id && layout.platform === 'wechat')
+    if (item) onNavigate('publishing', publishLayoutParams(item))
+  }
   const coverAssets = (assets.articleId === article?.id ? assets.items : []).filter(asset => asset.kind === 'cover')
   const authorDefault = articles.find(item => item.id === article?.id)?.accountId === currentAccount?.id ? currentAccount?.name ?? '' : ''
-  const { form, loaded, error: formError, update, flushForm, reviewDigest } = usePublishForm(article, channel?.appId ?? '', layoutId, authorDefault, formReloadKey)
+  const { form, loaded: formLoaded, error: formError, update, flushForm, reviewDigest } = usePublishForm(article, channel?.appId ?? '', layoutId, authorDefault, formReloadKey)
+  // 过期快照只读，避免将旧稿的交付信息误写到当前正文。
+  const loaded = formLoaded && (!selectedLayout || currentLayout)
   const draft = useWorkDraft(article?.id ?? '', article?.rawMarkdown ?? '', article?.currentVersionId ?? '')
   const selectedCover = coverAssets.find(item => item.id === form.coverAssetId)
   const publishTitle = form.publishTitle?.trim() || selectedLayout?.title || markdownTitle(article?.rawMarkdown ?? '')
@@ -117,16 +158,13 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     const [nextChannel, result, nextLayouts, nextPublications] = await Promise.all([
       window.moliu.publishing.getWechatChannel(), window.moliu.articles.listSummaries({ limit: 30 }), window.moliu.layouts.list(), window.moliu.publishing.list()
     ])
+    setLoadError('')
     setChannel(nextChannel); setArticles(result.items); setLayouts(nextLayouts); setPublications(nextPublications)
     setAppId(nextChannel.appId); setEnabled(nextChannel.enabled)
-    setLayoutId(current => {
-      if (current && nextLayouts.some(item => item.id === current && item.platform === 'wechat')) return current
-      if (focusArticleId) return nextLayouts.find(item => item.platform === 'wechat' && item.articleId === focusArticleId)?.id ?? ''
-      return nextLayouts.find(item => item.platform === 'wechat')?.id ?? ''
-    })
     if (nextChannel.lastTestStatus === 'success') setChannelOpen(false)
   }
-  useEffect(() => { setLayoutId(''); void refresh().catch(reason => showToast({ type: 'error', message: errorMessage(reason) })) }, [focusArticleId])
+  const load = (): void => { void refresh().catch(reason => setLoadError(errorMessage(reason))) }
+  useEffect(load, [])
   useEffect(() => {
     let alive = true
     if (!article) { setAssets({ articleId: '', items: [] }); return }
@@ -139,7 +177,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
   useEffect(() => {
     let alive = true
     setCheck(undefined)
-    if (!loaded || !article || !selectedLayout) { setChecking(false); return }
+    if (!loaded || !article || !selectedLayout || !currentLayout) { setChecking(false); return }
     setChecking(true)
     const timer = window.setTimeout(() => {
       void window.moliu.publishing.preflight(input).then(value => { if (alive) setCheck(value) })
@@ -166,7 +204,12 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     await refresh()
     showToast({ type: result.status === 'draft' ? 'success' : result.status === 'unknown' ? 'warning' : 'error', message: result.status === 'draft' ? '已进入公众号草稿箱，请到公众号后台正式发布' : result.errorMessage ?? '推送未完成' })
   }
-  const push = () => perform(async () => { await draft.flush(); await flushForm(); await report(await window.moliu.publishing.pushWechatDraft(input)) })
+  const push = () => perform(async () => {
+    if (!currentLayout || !check?.ready) throw new Error('排版稿或正文已变化，请重新确认交付预览')
+    await draft.flush()
+    await flushForm()
+    await report(await window.moliu.publishing.pushWechatDraft(input))
+  })
   const retry = (publication: Publication) => perform(async () => { await report(await window.moliu.publishing.retry(publication.id)) })
   /** 发表（freepublish）：不可撤回且占用当日次数，HITL 确认先行 */
   const publishNow = (publication: Publication) => {
@@ -239,13 +282,12 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
       title="发布管理"
       tabs={platformTabs}
       actions={<>
-        <PendingImport stage="publish-form" onCompleted={({ layoutId }) => {
-          void refresh().then(() => {
-            setLayoutId(layoutId)
-            setFormReloadKey(current => current + 1)
-          }).catch(error => showToast({ type: 'error', message: errorMessage(error) }))
+        <PendingImport stage="publish-form" onCompleted={({ articleId, articleVersionId, layoutId }) => {
+          onNavigate('publishing', { articleId, articleVersionId, layoutId })
+          setFormReloadKey(current => current + 1)
+          void refresh().catch(error => showToast({ type: 'error', message: errorMessage(error) }))
         }} />
-        {article && selectedLayout && <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入交付信息</button>}
+        {currentLayout && <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入交付信息</button>}
       </>}
     />
     {selectionError && <p className="inline-alert" role="alert">{selectionError}</p>}
@@ -269,7 +311,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     <section id="publish-preflight" className="publish-draft">
       <header className="publish-section-head"><div><h3><CloudUpload size={16} />交付预览 <SourceBadge source={form.importSource} /></h3></div></header>
       <div className="publish-draft-grid">
-        <label className="field"><span>排版稿</span><Select value={layoutId} disabled={busy} onChange={setLayoutId} ariaLabel="排版稿" options={wechatLayouts.map(item => ({ value: item.id, label: item.title, hint: formatDate(item.createdAt) }))} /></label>
+        <label className="field"><span>排版稿</span><Select value={layoutId} disabled={busy || !layouts} onChange={chooseLayout} ariaLabel="排版稿" placeholder="请选择公众号排版稿" detailed options={layoutOptions} /></label>
         <label className="field"><span>发布标题</span><input name="publishTitle" disabled={!loaded || busy} value={form.publishTitle ?? ''} onChange={event => update({ publishTitle: event.target.value })} maxLength={32} placeholder={selectedLayout?.title || '输入公众号标题'} /><small className="micro-copy">留空时使用排版稿标题 · {publishTitle.length}/32 字</small></label>
         <label className="field"><span>封面图片</span><Select value={selectedCover?.id ?? ''} onChange={value => update({ coverAssetId: value, thumbMediaId: '' })} disabled={!loaded || busy} ariaLabel="封面图片" placeholder="选择当前文章的封面" options={coverAssets.map(asset => ({ value: asset.id, label: asset.prompt.slice(0, 40) || '封面图片' }))} /></label>
         <label className="field"><span>作者</span><input name="author" disabled={!loaded || busy} value={form.author} onChange={event => update({ author: event.target.value })} maxLength={100} /></label>
@@ -277,36 +319,40 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
         </div>
       <details className="delivery-extra"><summary>摘要与封面设置{form.digest ? ` · 摘要：${form.digest}` : ''}</summary>
         <label className="field"><span>摘要 {article && <button type="button" className="text-button" disabled={busy || generatingDigest || !loaded || Boolean(form.digest.trim())} title={form.digest.trim() ? '已填写摘要，清空后可生成' : '只生成缺失摘要'} onClick={() => void generateDigest()}><Sparkles size={13} />{generatingDigest ? '生成中…' : 'AI 生成'}</button>}</span><input name="digest" disabled={!loaded || busy || generatingDigest} value={form.digest} onChange={event => update({ digest: event.target.value })} maxLength={120} /></label>
-        {article && <LocalImageImport articleId={article.id} kind="cover" onImported={asset => { setAssets(current => ({ articleId: article.id, items: [...current.items, asset] })); update({ coverAssetId: asset.id, thumbMediaId: '' }) }} />}
+        {article && loaded && <LocalImageImport articleId={article.id} kind="cover" onImported={asset => { setAssets(current => ({ articleId: article.id, items: [...current.items, asset] })); update({ coverAssetId: asset.id, thumbMediaId: '' }) }} />}
         <details className="composer-advanced"><summary>手动填写素材标识</summary><label className="field"><span>封面素材标识</span><input name="thumbMediaId" disabled={!loaded || busy} value={form.thumbMediaId} onChange={event => update({ thumbMediaId: event.target.value, coverAssetId: '' })} /></label></details>
       </details>
-      {reviewDigest && article && <div className="inline-alert" role="alert">
+      {loaded && reviewDigest && article && <div className="inline-alert" role="alert">
         正文已更新，已保留原摘要「{form.digest}」。请核对后再交付。
         <button className="text-button" disabled={busy} onClick={() => update({ digest: form.digest })}>沿用此摘要</button>
         <button className="text-button" disabled={busy} onClick={() => update({ digest: automaticDigest(article.rawMarkdown), digestSource: 'auto' })}>使用当前正文摘要</button>
       </div>}
-      {selectedLayout ? <div className="delivery-preview">
-        <div><strong>{publishTitle}</strong><p className="micro-copy">{selectedLayout.articleVersionId === article?.currentVersionId ? `使用当前正文第 ${article.versionCount} 版` : '使用较早的正文版本'} · 推送时上传 {check?.localImageCount ?? 0} 张本地图片</p>
-          {article && selectedLayout.articleVersionId !== article.currentVersionId && <p className="inline-alert" role="status">正文已有第 {article.versionCount} 版，本排版稿不会自动更新。请核对下方预览，或<button className="text-button" onClick={() => onNavigate('layouts', { articleId: article.id })}>重新排版</button>。</p>}
+      <SourceWarnings key={layoutId} items={sourceWarnings} />
+      {loadError ? <p className="inline-alert" role="alert">读取交付信息失败：{loadError} <button className="text-button" onClick={load}>重试</button></p>
+        : layoutError ? <p className="inline-alert" role="alert">{layoutError}<button className="text-button" onClick={() => onNavigate('layouts', focusArticleId ? { articleId: focusArticleId } : undefined)}>返回排版</button></p>
+        : !layouts ? <p role="status">正在读取排版稿…</p>
+        : selectedLayout ? <div className="delivery-preview">
+        <div><strong>{publishTitle}</strong><p className="micro-copy">{layoutIdentityLabel(selectedLayout, themes)} · {article && (currentLayout ? `使用当前正文第 ${article.versionCount} 版` : sourceVersion ? `使用正文第 ${sourceVersion} 版` : '使用较早的正文版本')}{check && ` · 推送时上传 ${check.localImageCount} 张本地图片`}</p>
+          {article && !currentLayout && <p className="inline-alert" role="status">正文已有第 {article.versionCount} 版，此稿仅可预览，不能推送。请选择新版排版稿或<button className="text-button" onClick={() => onNavigate('layouts', { articleId: article.id })}>重新排版</button>。</p>}
           {selectedCover?.url && <img className="delivery-cover" src={selectedCover.url} alt="将要交付的封面" />}</div>
         <details><summary>查看正文排版</summary><article className="layout-preview-body" dangerouslySetInnerHTML={{ __html: sanitizeHtml(selectedLayout.html).replace(/<h1(\s|>)/gi, '<h2$1').replace(/<\/h1>/gi, '</h2>') }} /></details>
-      </div> : <EmptyState icon={Send} title="还没有可交付的排版稿" actionLabel="去排版" onAction={() => onNavigate('layouts', article ? { articleId: article.id } : undefined)} />}
+      </div> : <EmptyState icon={Send} title="还没有可交付的排版稿" actionLabel="去排版" onAction={() => onNavigate('layouts', focusArticleId ? { articleId: focusArticleId } : undefined)} />}
       {formError && <p className="inline-alert">{formError}</p>}
         {check && !check.ready && <ul className="delivery-issues" role="status">{check.issues.map(issue => <li key={issue}>{issue}{article && /封面/.test(issue) && <button className="text-button" onClick={() => onNavigate('visuals', { articleId: article.id })}>去配图选封面</button>}{article && /重新排版|排版稿有/.test(issue) && <button className="text-button" onClick={() => onNavigate('layouts', { articleId: article.id })}>去重新排版</button>}</li>)}</ul>}
         {pendingDraft && <button type="button" className="text-button" onClick={() => focusPublishStep('delivery-' + pendingDraft.id)}>去核对上次推送</button>}
         {renderIssues.length > 0 && <ul className="delivery-issues" role="status">{renderIssues.map(issue => <li key={`${issue.rule}:${issue.message}`}>{issue.message}{issue.hint && <span className="micro-copy">（{issue.hint}）</span>}</li>)}</ul>}
-      <footer className="publish-section-foot"><span className="micro-copy">{checking ? '正在检查交付内容…' : check?.ready ? '内容检查通过' : '请完成上方检查项目。'}</span><span style={{ flex: 1 }} />
+      <footer className="publish-section-foot"><span className="micro-copy">{checkMessage}</span><span style={{ flex: 1 }} />
         <button className="button secondary large" disabled={!selectedLayout || renderChecking || busy} onClick={() => void runRenderCheck()} title="在真实浏览器环境测量横向溢出与行高叠字（推送前主进程也会自动执行）"><ScanSearch size={16} />{renderChecking ? '渲染检测中…' : '渲染检测'}</button>
         <details className="delivery-more-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary className="button secondary compact">更多操作</summary><div>
           <button className="button ghost compact" disabled={busy || !publishTitle} onClick={() => void copyFields()}>复制发布字段</button>
-          <button className="button ghost compact" disabled={busy || !selectedLayout} onClick={() => void copyBody('wechat')}>复制图文（带格式）</button>
-          <button className="button ghost compact" disabled={busy || !selectedLayout} onClick={() => void copyBody('placeholders')}>复制正文，手动插图</button>
+          <button className="button ghost compact" disabled={busy || !currentLayout} onClick={() => void copyBody('wechat')}>复制图文（带格式）</button>
+          <button className="button ghost compact" disabled={busy || !currentLayout} onClick={() => void copyBody('placeholders')}>复制正文，手动插图</button>
           {selectedCover && <a className="button ghost compact" href={selectedCover.url} download={selectedCover.fileName}>下载封面</a>}
           {article && !selectedCover && <button className="button ghost compact" onClick={() => onNavigate('visuals', { articleId: article.id })}>为这篇文章准备封面</button>}
-          <button className="button ghost compact" disabled={busy || !selectedCover || !channelReady} onClick={() => void uploadCover()}><UploadCloud size={16} />上传封面</button>
+          <button className="button ghost compact" disabled={busy || !loaded || !selectedCover || !channelReady} onClick={() => void uploadCover()}><UploadCloud size={16} />上传封面</button>
           <button className="button ghost compact" disabled={busy || !loaded || reviewDigest || draft.dirty || draft.status !== 'saved' || Boolean(formError) || !onPreviewNewsPic || (!selectedCover && !article?.rawMarkdown.includes('moliu-asset://'))} onClick={event => { const menu = event.currentTarget.closest('details'); if (menu) menu.open = false; void previewNewsPic() }} title="只使用所选封面和已插入正文的图片；进入小绿书工作台确认后再推送"><Images size={16} />预览小绿书</button>
         </div></details>
-        <button className="button primary large" disabled={busy || !loaded || !channelReady || Boolean(pendingDraft) || reviewDigest || !check?.ready || checking || draft.dirty || draft.status !== 'saved' || Boolean(formError)} onClick={() => void push()}>{busy ? <LoaderCircle size={16} className="spin" /> : <CloudUpload size={16} />}{busy ? '正在推送…' : '推送草稿箱'}</button>
+        <button className="button primary large" disabled={busy || !currentLayout || !loaded || !channelReady || Boolean(pendingDraft) || reviewDigest || !check?.ready || checking || draft.dirty || draft.status !== 'saved' || Boolean(formError)} onClick={() => void push()}>{busy ? <LoaderCircle size={16} className="spin" /> : <CloudUpload size={16} />}{busy ? '正在推送…' : '推送草稿箱'}</button>
       </footer>
     </section>
     <section id="publication-log" className="publication-log"><header className="publish-section-head"><div><h3><Send size={16} />交付记录与复盘</h3></div>
@@ -344,7 +390,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
       open={importOpen}
       kind="publish-form"
       targetFields={['appId', 'publishTitle', 'coverAssetId', 'thumbMediaId', 'author', 'digest', 'contentSourceUrl']}
-      associations={{ articleId: article?.id, layoutId }}
+      associations={{ articleId: article?.id, articleVersionId: selectedLayout?.articleVersionId, layoutId }}
       onClose={() => setImportOpen(false)}
       onImported={() => setFormReloadKey((current) => current + 1)}
       showToast={showToast}

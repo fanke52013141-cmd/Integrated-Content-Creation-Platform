@@ -69,9 +69,9 @@ function AppShell({ restored, onRestored }: { restored?: RestoreReceipt; onResto
     return ROUTE_IDS.includes(pathname) ? (pathname as RouteId) : 'home'
   }, [location.pathname])
 
-  const navigate = useCallback((next: RouteId, params?: Record<string, string>): void => {
+  const navigate = useCallback((next: RouteId, params?: Record<string, string>, options?: { replace: boolean }): void => {
     const search = params ? `?${new URLSearchParams(params).toString()}` : ''
-    routerNavigate(`/${next}${search}`)
+    routerNavigate(`/${next}${search}`, options)
   }, [routerNavigate])
   const [searchParams] = useSearchParams()
   const publishView = resolvePublishView(searchParams.get('platform'))
@@ -191,6 +191,14 @@ function AppShell({ restored, onRestored }: { restored?: RestoreReceipt; onResto
 
   // 同一作品跨阶段跳转必须通过同一入口；不能因为使用快捷键而绕过暂存稿检查。
   const navigateStage = (next: RouteId, params?: Record<string, string>): void => {
+    // 侧栏与快捷键也应交接用户刚刚核对的快照；重按当前页不能清掉稿号。
+    if (!params && next === 'publishing') {
+      if (route === 'publishing') return
+      if (route === 'layouts' && work?.stage === 'layouts' && work.publishLayout) {
+        navigate(next, work.publishLayout)
+        return
+      }
+    }
     const preserveWork = !params && next !== route && ARTICLE_STAGES.includes(route) && ARTICLE_STAGES.includes(next) && work?.articleId
     navigate(next, preserveWork ? { articleId: work.articleId } : params)
   }
@@ -345,7 +353,9 @@ function AppShell({ restored, onRestored }: { restored?: RestoreReceipt; onResto
           {route === 'reviews' && <ReviewsPage providers={data.providers} onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast} />}
           {route === 'visuals' && <VisualsPage providers={data.providers} onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast} />}
           {route === 'layouts' && <LayoutsPage onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast} />}
-          {route === 'publishing' && <PublishingPage view={publishView} onNavigate={navigate} focusArticleId={focusArticleId} currentAccount={currentAccount} showToast={showToast} />}
+          {route === 'publishing' && <PublishingPage view={publishView} onNavigate={navigate} focusArticleId={focusArticleId}
+            focusLayoutId={searchParams.get('layoutId') ?? undefined} focusArticleVersionId={searchParams.get('articleVersionId') ?? undefined}
+            currentAccount={currentAccount} showToast={showToast} />}
           {route === 'prompts' && <PromptsPage showToast={showToast} />}
         </Suspense>
         </ErrorBoundary>

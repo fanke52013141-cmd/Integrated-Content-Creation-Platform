@@ -14,7 +14,24 @@
 .layout-device-wrap { padding: 24px; border-radius: 8px; background: var(--surface-subtle); }
 .layout-device { padding: 28px 24px; border-radius: 8px; box-shadow: var(--shadow-sm); }
 .layout-device::before { display: none; }
+/* 设备宽度指正文视口，不含边框、内边距或滚动条。窄窗只缩小显示，不改变换行。 */
+.layout-device:has(> .layout-preview-frame) {
+  --layout-device-width: 375px;
+  --layout-device-gutter: var(--space-md);
+  container-type: inline-size;
+  width: calc(var(--layout-device-width) + 2 * var(--layout-device-gutter) + 2px);
+  padding: var(--space-md) var(--layout-device-gutter);
+}
+.layout-device > .layout-preview-frame {
+  width: var(--layout-device-width);
+  zoom: min(1, calc(100cqi / var(--layout-device-width)));
+}
+.account-layout-viewport .layout-device:has(> .layout-preview-frame) { --layout-device-gutter: var(--space-sm); }
+@container layout-preview (max-width: 480px) {
+  .layout-device:has(> .layout-preview-frame) { --layout-device-gutter: var(--space-sm); }
+}
 .layout-device-hint { margin: 0 0 12px; }
+.layout-device-hint > :is(svg, button) { flex: none; white-space: nowrap; }
 .layout-compatibility > summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
 .layout-compatibility-report { display: grid; gap: 8px; padding: 8px 0; }
 .layout-compatibility-report > button { justify-self: start; }

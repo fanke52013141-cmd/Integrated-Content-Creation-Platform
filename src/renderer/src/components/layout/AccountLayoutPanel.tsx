@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import type { AccountLayoutDraft, AccountLayoutTemplate, AccountLayoutVersion, ArticleSummary, LayoutPreviewResult, LayoutStyleConfig, LayoutThemeInfo } from '../../../../shared/contracts'
 import { DEFAULT_STYLE_CONFIG, normalizeStyleConfig, sameStyleConfig } from '../../../../shared/layout-config'
 import { WECHAT_LAYOUT_SAMPLE_OPTIONS } from '../../../../shared/wechat-layout-samples'
@@ -9,6 +9,7 @@ import { Select } from '../Select'
 import { TemplateStyleEditor, useTemplatePreviewSelection } from './TemplateStyleEditor'
 import { ThemeGallery } from './ThemeGallery'
 import { LayoutTemplateLibrary } from './LayoutTemplateLibrary'
+import { FlowPreviewFrame } from './FlowPreviewFrame'
 import { layoutPreviewDocument } from './preview-document'
 
 interface EditingLayout {
@@ -294,7 +295,11 @@ export function AccountLayoutPanel({ accountId, accountName, showToast, onDirtyC
         </div>
         <p className="micro-copy" role="status">{previewLoading ? '正在更新预览…' : previewError ? '当前参数未能生成预览' : '预览仅供参考；实际微信效果仍需实机验收。'}</p>
         {previewError && <p className="account-layout-error" role="alert">{previewError}</p>}
-        {preview && <div className="layout-device" style={{ width: deviceWidth }}><iframe className="layout-preview-frame" title={`${accountName}公众号版式设计预览`} sandbox="allow-same-origin" onLoad={previewVersion === 'editing' ? onPreviewLoad : undefined} srcDoc={layoutPreviewDocument(preview.html)} /></div>}
+        {preview && <div className="account-layout-viewport">
+          <div className="layout-device" style={{ '--layout-device-width': `${deviceWidth}px` } as CSSProperties}>
+            <FlowPreviewFrame className="layout-preview-frame" title={`${accountName}公众号版式设计预览`} onLoad={previewVersion === 'editing' ? onPreviewLoad : undefined} srcDoc={layoutPreviewDocument(preview.html)} />
+          </div>
+        </div>}
       </div>
     </div>
     {ConfirmPortal}

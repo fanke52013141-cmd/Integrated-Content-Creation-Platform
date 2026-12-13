@@ -17,13 +17,19 @@ export function DeliveryWorkspace({ view, ...props }: Props & { view: PublishVie
   const [lastCardView, setLastCardView] = useState<CardPlatform | undefined>(view === 'wechat' ? undefined : view)
   useEffect(() => { if (view !== 'wechat') setLastCardView(view) }, [view])
   const cardPlatform = view === 'wechat' ? lastCardView : view
+  // 发布形式只切换工作台，不改变已选中的公众号排版快照。
+  const layoutParams = {
+    ...(props.focusArticleId !== undefined ? { articleId: props.focusArticleId } : {}),
+    ...(props.focusLayoutId !== undefined ? { layoutId: props.focusLayoutId } : {}),
+    ...(props.focusArticleVersionId !== undefined ? { articleVersionId: props.focusArticleVersionId } : {})
+  }
   const platformTabs = <div className="workspace-tabs" role="group" aria-label="发布形式">
     {PUBLISH_VIEWS.map(item => <button key={item.id} type="button" aria-pressed={view === item.id}
       onClick={event => {
         if (view === item.id) return
         event.currentTarget.closest('.content')?.scrollTo({ top: 0, left: 0 })
         props.onNavigate('publishing', {
-          ...(props.focusArticleId ? { articleId: props.focusArticleId } : {}),
+          ...layoutParams,
           platform: item.id
         })
       }}>{item.label}</button>)}
@@ -31,7 +37,7 @@ export function DeliveryWorkspace({ view, ...props }: Props & { view: PublishVie
   return <>
     <PublishingPage {...props} platformTabs={platformTabs} hidden={view !== 'wechat'} onPreviewNewsPic={group => {
       setPendingPreview(group)
-      props.onNavigate('publishing', { ...(group.source ? { articleId: group.source.articleId } : {}), platform: 'wechat-newspic' })
+      props.onNavigate('publishing', { ...layoutParams, ...(group.source ? { articleId: group.source.articleId } : {}), platform: 'wechat-newspic' })
     }} />
     {cardPlatform && <CardWorkspace {...props} pendingPreview={pendingPreview} clearPreview={() => setPendingPreview(undefined)} platformTabs={platformTabs} platform={cardPlatform} hidden={view === 'wechat'} />}
   </>
