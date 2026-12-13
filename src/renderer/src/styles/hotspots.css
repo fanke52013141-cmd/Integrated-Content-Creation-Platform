@@ -301,3 +301,9 @@
 .hotspots-page .favorite-title, .hotspots-page .filter-hot-title { font-family: var(--font-brand); }
 
 .hotspot-snapshot-note { flex: 0 0 auto; padding-block: var(--space-sm) 0; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+
+.hotspot-saved-footer > small { flex: 1 0 100%; }
+.hot-topic-picker { width: min(620px, calc(100vw - 48px)); }
+.hot-topic-picker .filter-item-picker { max-height: 48vh; overflow-y: auto; }
+.hot-topic-picker .filter-item-picker label:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+.hot-topic-picker :is(header, footer) { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

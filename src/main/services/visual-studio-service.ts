@@ -1,14 +1,27 @@
 import { PromptRegistry } from '../gateway/prompt-registry.js'
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
+import type { PublishFormDraft } from '../../shared/contracts.js'
 import type { AppDatabase } from '../database.js'
 import type { ModelGateway } from '../gateway/model-gateway.js'
 import type { UnifiedMessage } from '../gateway/types.js'
 import type { VisualAssetService } from './visual-asset-service.js'
 import type { ApplyVisualPreview, GeneratePictureInput, PictureBrief, PlanVisualsInput, StyleReference, VisualModelTarget, VisualPlan, VisualStyle, VisualStyleInput, StyleSampleTask } from '../../shared/visual-studio.js'
 import { articleBlocks, styleDescription, pictureSignature, blockSimilarity } from '../../shared/visual-studio.js'
+
+// 应用配图只使排版和被替换的封面失效。保留人工标题、摘要、来源和后续扩展的字段。
+function formWithVisuals(articleId: string, form: PublishFormDraft | null, coverAssetId?: string): PublishFormDraft {
+  return {
+    ...(form ?? { appId: '', author: '', digest: '', contentSourceUrl: '' }),
+    articleId,
+    layoutId: '',
+    coverAssetId: coverAssetId ?? form?.coverAssetId ?? '',
+    thumbMediaId: coverAssetId && coverAssetId !== form?.coverAssetId ? '' : form?.thumbMediaId ?? ''
+  }
+}
 
 const briefSchema = z.object({
   // kind/ratio/priority/blockIndex 是模型容易写飘的字段：提示词已明确约束，这里再兜底
@@ -295,11 +308,11 @@ export class VisualStudioService {
       if (preview.baseVersionId !== input.baseVersionId) throw new Error('文章已变化，请重新预览')
       if (preview.conflicts.length) throw new Error(preview.conflicts.join('；'))
       const old = this.store.application(plan.id)
-      const previousForm = old ? (old.previousForm ? JSON.parse(old.previousForm) : null) : this.database.workflow.getForm(article.id)
+      const form = this.database.workflow.getForm(article.id)
+      const previousForm = old ? (old.previousForm ? JSON.parse(old.previousForm) : null) : form
       const updated = this.database.saveArticle({ ...article, rawMarkdown: preview.markdown, status: 'draft', source: 'manual', instruction: '应用配图方案', expectedVersionId: input.baseVersionId })
-      if (preview.coverAssetId || this.database.workflow.getForm(article.id)) {
-        const form = this.database.workflow.getForm(article.id)
-        this.database.workflow.saveForm({ articleId: article.id, layoutId: '', appId: form?.appId ?? '', coverAssetId: preview.coverAssetId ?? form?.coverAssetId ?? '', thumbMediaId: preview.coverAssetId ? '' : form?.thumbMediaId ?? '', author: form?.author ?? '', digest: form?.digest ?? '', contentSourceUrl: form?.contentSourceUrl ?? '' })
+      if (preview.coverAssetId || form) {
+        this.database.workflow.saveForm(formWithVisuals(article.id, form, preview.coverAssetId))
       }
       this.store.applied(plan.id, article.id, old?.beforeMarkdown ?? article.rawMarkdown, updated.currentVersionId, previousForm)
       return updated
@@ -311,7 +324,22 @@ export class VisualStudioService {
       if (!application || !article || application.afterVersionId !== article.currentVersionId || input.expectedVersionId !== article.currentVersionId) throw new Error('文章已有其他修改，不能直接撤销，请在历史版本中恢复')
       this.database.workflow.assertSaved(article.id)
       const updated = this.database.saveArticle({ ...article, rawMarkdown: application.beforeMarkdown, status: 'draft', source: 'manual', instruction: '撤销配图应用', expectedVersionId: input.expectedVersionId })
-      this.store.restoreForm(article.id, application.previousForm)
+      // 只撤销本次应用写入的字段；不回滚用户在应用后手改的标题、摘要或其他发布信息。
+      const current = this.database.workflow.getForm(article.id)
+      if (current) {
+        const previous: PublishFormDraft | null = application.previousForm ? JSON.parse(application.previousForm) : null
+        const applied = formWithVisuals(article.id, previous, plan.pictures.find(p => p.kind === 'cover')?.selectedAssetId)
+        if (!previous && isDeepStrictEqual(current, applied)) {
+          this.store.restoreForm(article.id, null)
+        } else {
+          const unchangedCover = current.coverAssetId === applied.coverAssetId && current.thumbMediaId === applied.thumbMediaId
+          this.database.workflow.saveForm({
+            ...current,
+            layoutId: current.layoutId || previous?.layoutId || '',
+            ...(unchangedCover ? { coverAssetId: previous?.coverAssetId ?? '', thumbMediaId: previous?.thumbMediaId ?? '' } : {})
+          })
+        }
+      }
       this.store.clearApplication(plan.id)
       return updated
     })

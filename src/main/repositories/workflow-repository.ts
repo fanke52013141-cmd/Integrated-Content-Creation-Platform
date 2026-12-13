@@ -1,3 +1,4 @@
+import { GenerationCandidates } from './generation-candidates.js'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import type { ArticleListQuery, ArticleListResult, ArticleSummary, CreationRequest, CreationResult, GenerationTask, PublicationSnapshot, PublishFormDraft, SaveWorkDraftInput, WorkDraft } from '../../shared/contracts.js'
 
@@ -14,7 +15,10 @@ export class UnsavedDraftError extends Error {
 }
 /** 作品级持久状态：草稿、交付快照、远端图片映射与任务结果。 */
 export class WorkflowRepository {
+  readonly candidates: GenerationCandidates
+
   constructor(private readonly db: DatabaseSync) {
+    this.candidates = new GenerationCandidates(db)
     db.exec(`
       CREATE TABLE IF NOT EXISTS work_drafts (
         article_id TEXT PRIMARY KEY REFERENCES articles(id) ON DELETE CASCADE,
@@ -120,12 +124,13 @@ export class WorkflowRepository {
     if (row) this.db.prepare("UPDATE review_tasks SET status='applied',updated_at=? WHERE id=?").run(new Date().toISOString(), row.task_id)
   }
 
-  createRequest<T>(kind: CreationRequest['kind'], input: T, title: string, count: number, articleId?: string): string {
+  createRequest<T>(kind: CreationRequest['kind'], input: T, title: string, count: number, articleId?: string, taskId?: string): string {
     const id = crypto.randomUUID()
     this.db.exec('SAVEPOINT create_request')
     try {
       this.db.prepare('INSERT INTO creation_requests VALUES(?,?,?,?,?,?)').run(id, kind, articleId ?? null, title, JSON.stringify(input), new Date().toISOString())
       for (let index = 1; index <= count; index++) this.saveCreationResult(id, { index, status: 'pending', content: '', message: '' })
+      if (taskId) this.candidates.plan(taskId, Array.from({ length: count }, () => ({ label: title, requestId: id })))
       this.db.exec('RELEASE create_request')
       return id
     } catch (error) {
@@ -143,6 +148,7 @@ export class WorkflowRepository {
   saveCreationResult(id: string, result: CreationResult): void {
     this.db.prepare('INSERT INTO creation_results VALUES(?,?,?) ON CONFLICT(request_id,candidate_index) DO UPDATE SET data_json=excluded.data_json')
       .run(id, result.index, JSON.stringify(result))
+    this.candidates.recordArticle(id, result)
   }
 
   getCreationRequest(id: string): CreationRequest | null {
@@ -198,6 +204,18 @@ export class WorkflowRepository {
     return row ? JSON.parse(String(row.data_json)) as PublishFormDraft : null
   }
 
+  /** The duplicate guard must survive restart and must not be bounded by the history page size. */
+  hasUnconfirmedDraft(articleId: string, versionId: string, appId: string): boolean {
+    const rows = this.db.prepare(`SELECT s.data_json FROM publications p
+      LEFT JOIN publication_snapshots s ON s.publication_id = p.id
+      WHERE p.article_id = ? AND p.article_version_id = ? AND p.channel_id = 'wechat-official'
+        AND p.status = 'unknown' AND COALESCE(p.external_draft_id, '') = ''`).all(articleId, versionId)
+    return rows.some(row => {
+      const target = row.data_json ? (JSON.parse(String(row.data_json)) as PublicationSnapshot).appId : undefined
+      return !target || target === appId
+    })
+  }
+
   saveSnapshot(publicationId: string, snapshot: PublicationSnapshot): void {
     this.db.prepare('INSERT INTO publication_snapshots(publication_id,data_json) VALUES(?,?)').run(publicationId, JSON.stringify(snapshot))
   }
@@ -248,20 +266,24 @@ export class WorkflowRepository {
     const clauses: string[] = []
     const params: SQLInputValue[] = []
     if (id) { clauses.push('a.id=?'); params.push(id) }
-    if (query.search?.trim()) { clauses.push('instr(lower(v.raw_markdown),lower(?))>0'); params.push(query.search.trim()) }
+    if (query.search?.trim()) {
+      clauses.push('(instr(lower(v.raw_markdown),lower(?))>0 OR instr(lower(d.content),lower(?))>0)')
+      params.push(query.search.trim(), query.search.trim())
+    }
     if (query.status) { clauses.push('a.status=?'); params.push(query.status) }
     if (query.accountId) { clauses.push('a.account_id=?'); params.push(query.accountId) }
     if (query.dirtyOnly) clauses.push('d.article_id IS NOT NULL AND d.content<>v.raw_markdown')
     const from = `FROM articles a JOIN article_versions v ON v.id=a.current_version_id LEFT JOIN work_drafts d ON d.article_id=a.id ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''}`
     const total = Number(this.db.prepare(`SELECT COUNT(*) AS total ${from}`).get(...params)?.total ?? 0)
     const rows = this.db.prepare(`SELECT a.*,v.raw_markdown,v.provider_id,v.model,v.version_number AS version_count,
-      (d.article_id IS NOT NULL AND d.content<>v.raw_markdown) AS has_draft,
+      (d.article_id IS NOT NULL AND d.content<>v.raw_markdown) AS has_draft, substr(d.content,1,1024) AS draft_head,
       (EXISTS(SELECT 1 FROM article_layouts l WHERE l.article_id=a.id) AND NOT EXISTS(SELECT 1 FROM article_layouts l WHERE l.article_id=a.id AND l.article_version_id=a.current_version_id)) AS layout_stale,
       (SELECT p.status FROM publications p WHERE p.article_id=a.id ORDER BY p.created_at DESC,p.rowid DESC LIMIT 1) AS publication_status
       ${from} ORDER BY a.updated_at DESC,a.rowid DESC LIMIT ? OFFSET ?`)
       .all(...params, Math.min(500, Math.max(1, query.limit ?? 50)), Math.max(0, query.offset ?? 0))
     const items: ArticleSummary[] = rows.map(row => ({
       id: String(row.id), title: String(row.raw_markdown).match(/^#\s+(.+)$/m)?.[1]?.trim() || '未命名文章',
+      draftTitle: row.has_draft ? String(row.draft_head).match(/^#[ \t]+(.+)$/m)?.[1]?.trim() || undefined : undefined,
       frameworkId: row.framework_id ? String(row.framework_id) : undefined, accountId: row.account_id ? String(row.account_id) : undefined,
       materialIds: JSON.parse(String(row.material_ids_json)) as string[], manualOutline: String(row.manual_outline),
       status: row.status as ArticleSummary['status'], currentVersionId: String(row.current_version_id), versionCount: Number(row.version_count),

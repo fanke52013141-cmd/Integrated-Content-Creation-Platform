@@ -4,10 +4,11 @@ import { Download } from 'lucide-react'
 interface ExportMenuProps {
   onExport(format: 'json' | 'markdown'): void
   disabled?: boolean
+  label?: string
 }
 
 /** 页面级导出：默认收起，避免把两个下载按钮长期占在页头。 */
-export function ExportMenu({ onExport, disabled }: ExportMenuProps): React.JSX.Element {
+export function ExportMenu({ onExport, disabled, label = '导出' }: ExportMenuProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
 
@@ -40,7 +41,7 @@ export function ExportMenu({ onExport, disabled }: ExportMenuProps): React.JSX.E
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        <Download size={16} />导出
+        <Download size={16} />{label}
       </button>
       {open && (
         <div className="export-menu-list" role="menu" aria-label="导出格式">

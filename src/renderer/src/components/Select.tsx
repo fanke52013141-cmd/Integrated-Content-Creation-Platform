@@ -21,6 +21,8 @@ interface SelectProps {
   /** 覆盖"多少个选项起启用搜索框"，一般不传 */
   searchable?: boolean
   autoFocus?: boolean
+  /** 标题与来源都需可见时展开较宽的选项面板，仍限制在视口内。 */
+  detailed?: boolean
 }
 
 // 超过这个数量，滚动找选项就比重打一遍标题更累（作品多起来后下拉尤其明显）
@@ -52,7 +54,8 @@ export function Select({
   ariaLabel,
   emptyText = '暂无选项',
   searchable,
-  autoFocus = false
+  autoFocus = false,
+  detailed = false
 }: SelectProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -93,7 +96,7 @@ export function Select({
     const maxHeight = openBelow
       ? Math.min(POPOVER_MAX_HEIGHT, spaceBelow)
       : Math.min(POPOVER_MAX_HEIGHT, spaceAbove)
-    const width = Math.min(rect.width, window.innerWidth - EDGE * 2)
+    const width = Math.min(detailed ? Math.max(rect.width, 480) : rect.width, window.innerWidth - EDGE * 2)
     setPopoverStyle({
       position: 'fixed',
       left: Math.max(EDGE, Math.min(rect.left, window.innerWidth - width - EDGE)),
@@ -108,7 +111,7 @@ export function Select({
       // 必须高于模态遮罩(1100)与 toast(1200)，模态内下拉（如热点智能筛选）才能正常展开点选
       zIndex: 1300
     })
-  }, [])
+  }, [detailed])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -227,6 +230,7 @@ export function Select({
         type="button"
         className={`select-trigger ${open ? 'open' : ''} ${disabled ? 'disabled' : ''}`}
         disabled={disabled}
+        title={detailed && selected ? [selected.label, selected.hint].filter(Boolean).join(' · ') : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}
@@ -242,7 +246,7 @@ export function Select({
       </button>
 
       {open && createPortal(
-        <div ref={popoverRef} className="select-popover" style={popoverStyle} onKeyDown={onListKeydown}>
+        <div ref={popoverRef} className={detailed ? 'select-popover select-detailed' : 'select-popover'} style={popoverStyle} onKeyDown={onListKeydown}>
           {!options.length ? (
             <div className="select-empty">{emptyText}</div>
           ) : (

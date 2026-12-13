@@ -175,14 +175,9 @@ export class VisualAssetService {
       const selectedValid = Boolean(form?.coverAssetId && this.database.getVisualAsset(form.coverAssetId))
       if (!selectedValid) {
         this.database.workflow.saveForm({
+          ...(form ?? { layoutId: '', appId: '', thumbMediaId: '', author: '', digest: '', contentSourceUrl: '' }),
           articleId: pack.articleId,
-          layoutId: form?.layoutId ?? '',
-          appId: form?.appId ?? '',
-          coverAssetId: cover.id,
-          thumbMediaId: form?.thumbMediaId ?? '',
-          author: form?.author ?? '',
-          digest: form?.digest ?? '',
-          contentSourceUrl: form?.contentSourceUrl ?? ''
+          coverAssetId: cover.id
         })
       }
       result.coverAssetId = (form?.coverAssetId && selectedValid ? form.coverAssetId : cover.id)

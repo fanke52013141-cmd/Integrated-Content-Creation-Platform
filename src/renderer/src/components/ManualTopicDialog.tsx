@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { LoaderCircle, Plus, X } from 'lucide-react'
 import type { Topic, TopicSchemaField } from '../../../shared/contracts'
 import { errorMessage } from '../lib'
+import { topicInputError, topicTitleField } from '../../../shared/topic-composer'
 import { ModalBase } from './ModalBase'
 import { orderTopicDialogFields } from '../topic-dialog-fields'
 import type { ToastState } from './Toast'
@@ -11,37 +12,41 @@ const FALLBACK_FIELDS = ['选题主题', '核心观点', '读者价值']
 interface ManualTopicDialogProps {
   open: boolean
   schema: TopicSchemaField[]
-  accountId?: string
+  accounts: { id: string; name: string }[]
+  relatedHotIds: string[]
+  initialTitle: string
   onClose(): void
   onSaved(topic: Topic): void
   showToast(toast: ToastState): void
 }
 
 /** 不依赖模型的手动选题：按当前字段模板生成空白表单。 */
-export function ManualTopicDialog({ open, schema, accountId, onClose, onSaved, showToast }: ManualTopicDialogProps): React.JSX.Element {
+export function ManualTopicDialog({ open, schema, accounts, relatedHotIds, initialTitle, onClose, onSaved, showToast }: ManualTopicDialogProps): React.JSX.Element {
   const names = orderTopicDialogFields(schema.length ? [...schema].sort((a, b) => a.sortOrder - b.sortOrder).map((field) => field.name) : FALLBACK_FIELDS)
+  const titleField = topicTitleField(schema)
   const [values, setValues] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
     if (!open) return
-    setValues(Object.fromEntries(names.map((name) => [name, ''])))
+    setValues({ [titleField]: initialTitle })
     setBusy(false)
     setError('')
-  }, [open, schema])
+  }, [open, initialTitle, titleField])
 
   async function save(): Promise<void> {
-    const fields = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, value.trim()]))
-    const title = (fields['选题主题'] || Object.values(fields).find(Boolean) || '').trim()
-    if (!title) { setError('至少填写“选题主题”或第一个字段'); return }
-    if (!fields['选题主题']) fields['选题主题'] = title
+    const fields = Object.fromEntries(names.map((name) => [name, (values[name] ?? '').trim()]))
+    const title = fields[titleField]
+    if (!title) { setError(`请填写“${titleField}”`); return }
+    const inputError = topicInputError([title], relatedHotIds.length, accounts.length)
+    if (inputError) { setError(inputError); return }
     setBusy(true); setError('')
     try {
       const topic = await window.moliu.topics.save({
-        seedKeyword: title.slice(0, 300),
-        accountIds: accountId ? [accountId] : [],
-        relatedHotIds: [],
+        seedKeyword: title,
+        accountIds: accounts.map(({ id }) => id),
+        relatedHotIds,
         status: 'draft',
         source: 'manual',
         fields
@@ -65,18 +70,20 @@ export function ManualTopicDialog({ open, schema, accountId, onClose, onSaved, s
         <button className="icon-button" aria-label="关闭手动新建选题" onClick={onClose}><X size={20} /></button>
       </header>
       <div className="manual-topic-body">
+        <p className="micro-copy">{accounts.map(({ name }) => name).join('、') || '通用创作'} · 关联 {relatedHotIds.length} 条热点</p>
         <div className="manual-topic-fields">
           {names.map((name, index) => (
             <label className={`field ${name === '目标读者' || name === '情绪基调' ? 'manual-topic-half' : ''}`} key={name}>
-              <span>{name}{name === '选题主题' ? '' : '（可选）'}</span>
+              <span>{name}{name === titleField ? '' : '（可选）'}</span>
               <textarea
                 name={`manualTopic-${name}`}
+                aria-label={name === titleField ? name : `${name}（可选）`}
                 data-autofocus={index === 0 ? true : undefined}
                 autoComplete="off"
-                rows={name === '选题主题' ? 2 : 3}
+                rows={name === titleField ? 2 : 3}
                 value={values[name] ?? ''}
                 onChange={(event) => setValues((current) => ({ ...current, [name]: event.target.value }))}
-                placeholder={name === '选题主题' ? '例如：为什么创作者应该先写框架，再写正文？' : '可以先留空，稍后补充'}
+                placeholder={name === titleField ? '例如：为什么创作者应该先写框架，再写正文？' : '可以先留空，稍后补充'}
               />
             </label>
           ))}

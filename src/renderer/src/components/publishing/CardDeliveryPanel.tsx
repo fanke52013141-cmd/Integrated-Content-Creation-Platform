@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Check, ChevronDown, ChevronUp, Clipboard, Download, ExternalLink, Send } from 'lucide-react'
+import { validPublishedUrl } from '../../../../shared/publish-cards'
 import type { CardDelivery, CardGroup, CardPlatform, CardPublishForm } from '../../../../shared/publish-cards'
 import { CardPreview } from './CardEditor'
 import './card-delivery-panel.css'
@@ -60,7 +61,7 @@ export function CardDeliveryPanel({
 
   useEffect(() => {
     setReferences(current => Object.fromEntries(
-      deliveries.map(delivery => [delivery.id, current[delivery.id] ?? delivery.url ?? delivery.reference ?? ''])
+      deliveries.map(delivery => [delivery.id, current[delivery.id] ?? delivery.url ?? ''])
     ))
   }, [deliveries])
 
@@ -154,7 +155,7 @@ export function CardDeliveryPanel({
       <button type="button" className="button secondary" disabled={busy || !pages.length || !form.title.trim()} onClick={onExport}><Download size={16} />导出组图</button>
       <button type="button" className="button ghost" disabled={busy || !form.title.trim()} onClick={() => void onCopy(form.title.trim(), '已复制标题')}><Clipboard size={16} />复制标题</button>
       <button type="button" className="button ghost" disabled={busy || !publishedContent} onClick={() => void onCopy(publishedContent, platform === 'xiaohongshu' ? '已复制正文和话题' : '已复制图片说明')}><Clipboard size={16} />复制{platform === 'xiaohongshu' ? '正文和话题' : '图片说明'}</button>
-      {onPush ? <button type="button" className="button primary" disabled={busy || !pages.length || !form.title.trim()} onClick={onPush}><Send size={16} />推送小绿书草稿</button> : null}
+      {onPush ? <button type="button" className="button primary" disabled={busy || !pages.length || !form.title.trim() || form.title.trim().length > copy.titleLimit} onClick={onPush}><Send size={16} />推送小绿书草稿</button> : null}
       {onOpenCreator ? <button type="button" className="button ghost" disabled={busy} onClick={onOpenCreator}><ExternalLink size={16} />{platform === 'xiaohongshu' ? '打开创作中心' : '打开公众号后台'}</button> : null}
     </footer>
 
@@ -179,12 +180,14 @@ function DeliveryRow({ delivery, reference, disabled, onReference, onResolve }: 
   onReference(value: string): void
   onResolve?: CardDeliveryPanelProps['onUpdateDelivery']
 }): React.JSX.Element {
+  const validUrl = validPublishedUrl(delivery.platform, reference.trim())
   const canResolve = Boolean(onResolve && (delivery.status === 'unknown' || delivery.status === 'exported' || delivery.status === 'pushed'))
   return <article className="card-delivery-history-row">
     <div>
       <strong>{delivery.title || '未命名图文'}</strong>
       <small>{formatTime(delivery.createdAt)} · {deliveryStatus[delivery.status]} · {delivery.pageIds.length} 张图</small>
       {delivery.error ? <small className="field-error">{delivery.error}</small> : null}
+      {delivery.status === 'exported' && delivery.reference ? <small>导出目录：{delivery.reference}</small> : null}
       {delivery.status === 'pushed' && delivery.reference ? <small>草稿 ID　{delivery.reference}</small> : null}
       {delivery.pages?.length ? <details><summary>查看交付快照</summary>
         <p>{delivery.form.body || delivery.form.digest}</p>
@@ -197,12 +200,17 @@ function DeliveryRow({ delivery, reference, disabled, onReference, onResolve }: 
         value={reference}
         disabled={disabled}
         onChange={event => onReference(event.target.value)}
-        placeholder={delivery.platform === 'xiaohongshu' ? '发布链接' : '草稿标识或发布链接'}
+        aria-label={delivery.status === 'unknown' ? '草稿标识或核对说明' : '发布链接'}
+        placeholder={delivery.status === 'unknown' ? '草稿标识或核对说明' : '发布链接'}
+        aria-invalid={delivery.status !== 'unknown' && Boolean(reference.trim()) && !validUrl}
       />
+      {delivery.status !== 'unknown' && reference.trim() && !validUrl && <small className="field-error" role="alert">
+        请填写{delivery.platform === 'xiaohongshu' ? '小红书' : '公众号'}的 HTTPS 发布链接
+      </small>}
       {delivery.status === 'unknown' ? <>
         <button type="button" className="button ghost compact" disabled={disabled} onClick={() => onResolve?.(delivery.id, 'pushed', reference.trim() || undefined)}><Check size={15} />已找到草稿</button>
         <button type="button" className="button ghost compact" disabled={disabled} onClick={() => onResolve?.(delivery.id, 'failed', reference.trim() || undefined)}>确认失败</button>
-      </> : <button type="button" className="button ghost compact" disabled={disabled || !reference.trim()} onClick={() => onResolve?.(delivery.id, 'published', reference.trim())}><Check size={15} />标为已发布</button>}
+      </> : <button type="button" className="button ghost compact" disabled={disabled || !validUrl} onClick={() => onResolve?.(delivery.id, 'published', reference.trim())}><Check size={15} />标为已发布</button>}
     </div> : delivery.url ? <a href={delivery.url} target="_blank" rel="noreferrer">打开发布链接</a> : null}
   </article>
 }

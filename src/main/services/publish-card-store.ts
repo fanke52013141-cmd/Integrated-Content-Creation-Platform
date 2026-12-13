@@ -1,3 +1,4 @@
+import { validPublishedUrl } from '../../shared/publish-cards.js'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -256,6 +257,13 @@ export class PublishCardStore {
       const index = groups.findIndex(group => group.id === id)
       if (index < 0) throw new Error('卡片组不存在')
       if (groups[index].updatedAt !== expectedUpdatedAt) throw new Error('卡片组已更新，请刷新后再交付')
+      // Importing an article's images again creates a different group ID. Keep the guard
+      // on the source revision and destination too, atomically with recording the attempt.
+      const source = groups[index].source
+      if (delivery.status === 'unknown' && groups.some(group =>
+        (group.id === id || (source && group.source?.articleId === source.articleId && group.source.versionId === source.versionId))
+        && group.deliveries.some(item => item.platform === delivery.platform && item.status === 'unknown' && item.appId === delivery.appId)
+      )) throw new Error('同一公众号的这组图片或来源文章已有推送结果待核对，请先核对原卡片组的交付记录')
       const pageIds = new Set(groups[index].pages.map(page => page.id))
       const selectedPages = delivery.pageIds
         .map(pageId => groups[index].pages.find(page => page.id === pageId))
@@ -283,7 +291,7 @@ export class PublishCardStore {
         throw new Error('该交付记录已经标记为已发布')
       }
       const reference = cleanText(referenceOrUrl, 2_000)
-      if (status === 'published' && reference && !validPublishedUrl(current.platform, reference)) {
+      if (status === 'published' && !validPublishedUrl(current.platform, referenceOrUrl?.trim() ?? '')) {
         throw new Error('发布链接必须是对应平台的 HTTPS 链接')
       }
       const resolved: CardDelivery = {
@@ -300,17 +308,5 @@ export class PublishCardStore {
       await this.write(groups)
       return structuredClone(next)
     })
-  }
-}
-
-function validPublishedUrl(platform: CardPlatform, value: string): boolean {
-  try {
-    const url = new URL(value)
-    if (url.protocol !== 'https:') return false
-    return platform === 'xiaohongshu'
-      ? url.hostname === 'xiaohongshu.com' || url.hostname.endsWith('.xiaohongshu.com')
-      : url.hostname === 'mp.weixin.qq.com' || url.hostname.endsWith('.weixin.qq.com')
-  } catch {
-    return false
   }
 }

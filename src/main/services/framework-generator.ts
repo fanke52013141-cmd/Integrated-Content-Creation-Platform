@@ -1,3 +1,4 @@
+import { currentGenerationId } from './task-runner.js'
 import { buildMaterialContext, contextBudget, modelOutputTokens } from './material-context.js'
 import { escapeXml, serializeAccountXml } from '../../shared/domain.js'
 import type {
@@ -50,6 +51,11 @@ export class FrameworkGenerator {
       throw new Error('部分素材不存在，或图片素材不能作为正文依据')
     }
 
+    const taskId = currentGenerationId('frameworks')
+    if (taskId) this.database.workflow.candidates.plan(taskId, Array.from({ length: input.count }, () => ({
+      label: [template.name, topic?.seedKeyword || manualTopic].filter(Boolean).join(' · '),
+      input
+    })))
     // 深度预研（借鉴 STORM 多视角提问）：整批候选共用一次搜索，失败不阻塞框架生成
     const researchResult = input.research !== false
       ? await this.researchContext(topic, manualTopic, signal)
@@ -68,16 +74,19 @@ export class FrameworkGenerator {
       total: input.count,
       onStream,
       signal
+    }).catch(error => {
+      if (taskId) this.database.workflow.candidates.record(taskId, index + 1, { error: readableError(error) })
+      throw error
     }))
     const settled = await Promise.allSettled(work)
     const frameworks: Framework[] = []
-    const failed: Array<{ index: number; message: string }> = []
+    const failed: GenerateFrameworksResult['failed'] = []
     let skillTrace: SkillRoundTrace[] | undefined
     settled.forEach((result, index) => {
       if (result.status === 'fulfilled') {
         frameworks.push(result.value.framework)
         if (!skillTrace && result.value.skillTrace?.length) skillTrace = result.value.skillTrace
-      } else failed.push({ index: index + 1, message: readableError(result.reason) })
+      } else failed.push({ index: index + 1, ...(taskId ? { taskId } : {}), message: readableError(result.reason) })
     })
     return { frameworks, failed, research: researchResult.status, skillTrace }
   }
@@ -132,6 +141,8 @@ export class FrameworkGenerator {
     onStream?: (event: StreamEvent) => void
     signal?: AbortSignal
   }): Promise<{ framework: Framework; skillTrace?: SkillRoundTrace[] }> {
+    const taskId = currentGenerationId('frameworks')
+    const candidateIndex = (taskId && this.database.workflow.candidates.retryOf(taskId)?.index) || context.index + 1
     context.onStream?.({ phase: 'start', index: context.index, total: context.total })
     const accountXml = context.account
       ? serializeAccountXml(context.account.fields, context.account.redlines, {
@@ -157,7 +168,7 @@ export class FrameworkGenerator {
         {
           role: 'user',
           content: [
-            serializeFrameworkTask(context.template, context.index),
+            serializeFrameworkTask(context.template, candidateIndex - 1),
             serializeFrameworkTopic(context.topic, context.manualTopic),
             accountXml || '<账号定位>未选择</账号定位>',
             context.researchXml,
@@ -188,33 +199,39 @@ export class FrameworkGenerator {
       sections = skill.value
       skillTrace = skill.trace
     }
-    const framework = this.database.saveFramework({
-      topicId: context.topic?.id,
-      accountId: context.account?.id,
-      materialIds: context.materials.map((material) => material.id),
-      templateId: context.template.id,
-      manualTopic: context.manualTopic,
-      status: 'draft',
-      sections,
-      providerId: response.providerId,
-      model: response.model
-    })
-    this.database.workflow.saveEvidence(framework.currentVersionId, evidence)
-    if (context.topic) this.database.createArtifactReference({
-      sourceType: 'topic', sourceId: context.topic.id,
-      sourceVersionId: context.topic.currentVersionId,
-      sourceStatusSnapshot: context.topic.status,
-      targetType: 'framework', targetId: framework.id
-    })
-    if (context.account) this.database.createArtifactReference({
-      sourceType: 'account-profile', sourceId: context.account.id,
-      sourceVersionId: context.account.currentVersionId,
-      sourceStatusSnapshot: context.account.status,
-      targetType: 'framework', targetId: framework.id
-    })
-    for (const material of context.materials) this.database.createArtifactReference({
-      sourceType: 'material', sourceId: material.id, sourceVersionId: material.id,
-      sourceStatusSnapshot: 'locked', targetType: 'framework', targetId: framework.id
+    if (context.signal?.aborted) throw new GatewayError('CancelledError', '已取消本次生成')
+    // 产物和成功标记一起提交，崩溃重开时不重复生成已经落库的候选。
+    const framework = this.database.atomic(() => {
+      const framework = this.database.saveFramework({
+        topicId: context.topic?.id,
+        accountId: context.account?.id,
+        materialIds: context.materials.map((material) => material.id),
+        templateId: context.template.id,
+        manualTopic: context.manualTopic,
+        status: 'draft',
+        sections,
+        providerId: response.providerId,
+        model: response.model
+      })
+      this.database.workflow.saveEvidence(framework.currentVersionId, evidence)
+      if (context.topic) this.database.createArtifactReference({
+        sourceType: 'topic', sourceId: context.topic.id,
+        sourceVersionId: context.topic.currentVersionId,
+        sourceStatusSnapshot: context.topic.status,
+        targetType: 'framework', targetId: framework.id
+      })
+      if (context.account) this.database.createArtifactReference({
+        sourceType: 'account-profile', sourceId: context.account.id,
+        sourceVersionId: context.account.currentVersionId,
+        sourceStatusSnapshot: context.account.status,
+        targetType: 'framework', targetId: framework.id
+      })
+      for (const material of context.materials) this.database.createArtifactReference({
+        sourceType: 'material', sourceId: material.id, sourceVersionId: material.id,
+        sourceStatusSnapshot: 'locked', targetType: 'framework', targetId: framework.id
+      })
+      if (taskId) this.database.workflow.candidates.record(taskId, candidateIndex, { id: framework.id })
+      return framework
     })
     context.onStream?.({ phase: 'complete', index: context.index, total: context.total })
     return { framework, skillTrace }

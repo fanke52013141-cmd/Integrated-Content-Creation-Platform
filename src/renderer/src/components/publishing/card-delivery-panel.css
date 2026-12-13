@@ -18,9 +18,9 @@
 .card-delivery-page-actions { display: flex; flex-shrink: 0; gap: 4px; }
 .card-delivery-page-actions .icon-button { width: 28px; height: 28px; }
 .card-delivery-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 16px; border-top: 1px solid var(--border); }
-.card-delivery-history-row { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 7px; }
+.card-delivery-history-row { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 7px; }
 .card-delivery-history-row > div:first-child { display: grid; gap: 3px; }
-.card-delivery-history-row small { color: var(--text-secondary); }
+.card-delivery-history-row small { overflow-wrap: anywhere; color: var(--text-secondary); }
 .card-delivery-history-row a { color: var(--primary); font-size: 13px; }
 .card-delivery-resolve { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .card-delivery-resolve input { flex: 1 1 230px; min-width: 0; }

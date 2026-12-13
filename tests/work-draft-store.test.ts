@@ -72,3 +72,14 @@ it('连续输入合并待写内容，并在 flush 前持久化最后一次编辑
   expect(saved?.content).toBe('正文 99')
   expect(drafts.getDraftState('article').status).toBe('saved')
 })
+
+it('恢复前等候暂存落库，恢复后同一作品重新读取，不沿用旧缓存', async () => {
+  const drafts = await store()
+  drafts.updateWorkDraft('article', 'version-2', '恢复前内容')
+  await drafts.flushAllWorkDrafts()
+  expect(drafts.getRemote()?.content).toBe('恢复前内容')
+  drafts.commit() // 模拟切换为同一 ID 但没有工作草稿的备份
+  drafts.resetWorkDraftStore()
+  await drafts.flushWorkDraft('article')
+  expect(drafts.getDraftState('article').content).toBeUndefined()
+})

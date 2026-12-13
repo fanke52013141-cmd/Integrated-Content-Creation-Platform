@@ -1,3 +1,4 @@
+import { adoptedArticleImages } from './services/adopted-article-images.js'
 import { randomUUID } from 'node:crypto'
 import { dialog, shell, type IpcMainInvokeEvent } from 'electron'
 import { readFile, realpath, stat, writeFile } from 'node:fs/promises'
@@ -94,18 +95,22 @@ export function registerPublishCardsIpc(handle: Handle, { database, services }: 
   handle('publish-cards:from-article-images', async (_event, articleId: string, versionId: string) => {
     const article = savedArticle(articleId, versionId)
     const title = article.rawMarkdown.match(/^#\s+(.+)$/m)?.[1] ?? '文章配图'
-    const imageAssets = database.listVisualPacks(article.id).flatMap(pack => database.listVisualAssets(pack.id))
+    const inventory = database.listVisualPacks(article.id).flatMap(pack => database.listVisualAssets(pack.id))
+    const form = database.workflow.getForm(article.id)
+    const cover = !form?.appId || form.appId === database.getWechatPublishChannel().appId ? form?.coverAssetId : undefined
+    const imageAssets = adoptedArticleImages(article.rawMarkdown, inventory, cover)
     const group = createCardGroup()
     let bytes = 0
-    for (const asset of [...imageAssets.filter(item => item.kind === 'cover'), ...imageAssets.filter(item => item.kind !== 'cover')]) {
+    for (const asset of imageAssets) {
       const data = await visualAssets.readAssetFile(asset.fileName)
       const image = imageDataUrl(data)
-      if (!image) continue
+      if (!image) throw new Error('已采用的图片无法读取，请先替换为 PNG 或 JPEG 图片')
       bytes += data.length
       if (group.pages.length === 20 || bytes > 32_000_000) throw new Error('文章配图超过组图容量，请选择本地图片分批导入')
       group.pages.push({ id: randomUUID(), type: 'image', title: '', text: '', image })
     }
-    if (!group.pages.length) throw new Error('此文章没有可用的 PNG 或 JPEG 配图')
+    if (!group.pages.length) throw new Error('此文章还没有已采用的图片，请选择封面或将配图应用到正文后再预览')
+    savedArticle(articleId, versionId)
     return {
       ...group, title, source: { articleId, versionId },
       forms: { xiaohongshu: { ...group.forms.xiaohongshu, title }, 'wechat-newspic': { ...group.forms['wechat-newspic'], title } }

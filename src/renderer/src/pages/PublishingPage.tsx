@@ -3,6 +3,8 @@ import { LocalImageImport } from '../components/LocalImageImport'
 import { useEffect, useState, type ReactNode } from 'react'
 import { CheckCircle2, ClipboardList, CloudUpload, ExternalLink, FileUp, Images, KeyRound, Lightbulb, LoaderCircle, RotateCcw, Save, ScanSearch, Send, Sparkles, TestTube2, UploadCloud } from 'lucide-react'
 import type { AccountProfileSummary, ArticleSummary, ArticleLayout, DeliveryCheck, ProviderSummary, Publication, VisualAsset, WechatPublishChannel } from '../../../shared/contracts'
+import type { CardGroup } from '../../../shared/publish-cards'
+import { automaticDigest } from '../../../shared/publish-digest'
 import type { RouteId } from '../components/Layout'
 import type { ToastState } from '../components/Toast'
 import { useSelectedArticle } from '../hooks/useSelectedArticle'
@@ -25,10 +27,11 @@ const statusNames: Record<Publication['status'], { label: string; badge: string 
   failed: { label: '推送失败', badge: 'danger' }, unknown: { label: '结果待确认', badge: 'warning' }
 }
 
-export function PublishingPage({ onNavigate, focusArticleId, currentAccount, showToast, hidden, platformTabs }: {
+export function PublishingPage({ onNavigate, focusArticleId, currentAccount, showToast, hidden, platformTabs, onPreviewNewsPic }: {
   onNavigate(route: RouteId, params?: Record<string, string>): void; focusArticleId?: string; currentAccount?: AccountProfileSummary; showToast(toast: ToastState): void
   hidden?: boolean
   platformTabs?: ReactNode
+  onPreviewNewsPic?(group: CardGroup): void
 }): React.JSX.Element {
   const [channel, setChannel] = useState<WechatPublishChannel>()
   const [articles, setArticles] = useState<ArticleSummary[]>([])
@@ -63,8 +66,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
         providerId: firstModel.provider.id,
         model: firstModel.model.modelId
       })
-      if (result.digest) {
-        update({ digest: result.digest })
+      if (result.digest && update({ digest: result.digest })) {
         showToast({ type: 'success', message: '已生成公众号摘要' })
       }
     } catch (error) {
@@ -92,21 +94,23 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
   const selectedLayout = wechatLayouts.find(item => item.id === layoutId)
   const { article, error: selectionError } = useSelectedArticle(selectedLayout?.articleId ?? focusArticleId ?? '', articles)
   const coverAssets = (assets.articleId === article?.id ? assets.items : []).filter(asset => asset.kind === 'cover')
-  /** 小绿书图片池：文章的全部配图（推送时取前 20 张，首张为封面） */
-  const newsPicImages = assets.articleId === article?.id ? assets.items : []
   const authorDefault = articles.find(item => item.id === article?.id)?.accountId === currentAccount?.id ? currentAccount?.name ?? '' : ''
-  const { form, loaded, error: formError, update } = usePublishForm(article, channel?.appId ?? '', layoutId, authorDefault, formReloadKey)
+  const { form, loaded, error: formError, update, flushForm, reviewDigest } = usePublishForm(article, channel?.appId ?? '', layoutId, authorDefault, formReloadKey)
   const draft = useWorkDraft(article?.id ?? '', article?.rawMarkdown ?? '', article?.currentVersionId ?? '')
   const selectedCover = coverAssets.find(item => item.id === form.coverAssetId)
   const publishTitle = form.publishTitle?.trim() || selectedLayout?.title || markdownTitle(article?.rawMarkdown ?? '')
   const channelReady = Boolean(channel?.enabled && channel.hasAppSecret && channel.appId && channel.lastTestStatus === 'success')
   // A previous delivery to a different公众号 must not mark this connection complete.
   const currentPublications = publications.filter(item => item.articleId === article?.id && item.layoutId === layoutId && Boolean(channel?.appId) && item.snapshot?.appId === channel?.appId)
+  const unresolvedDrafts = publications.filter(item => item.status === 'unknown' && !item.externalDraftId && !item.resolution?.publishTask)
+  const pendingFor = (articleId?: string, versionId?: string, target?: string) => unresolvedDrafts.find(item =>
+    item.articleId === articleId && item.articleVersionId === versionId && (!item.snapshot?.appId || item.snapshot.appId === target))
+  const pendingDraft = pendingFor(article?.id, selectedLayout?.articleVersionId, channel?.appId)
   const hasDraftInWechat = currentPublications.some(item => item.status === 'draft' || item.status === 'published')
   const hasPublishedLink = currentPublications.some(item => item.status === 'published' && Boolean(item.publishedUrl))
   const currentStep = !channelReady ? 'channel' : !selectedLayout || !check?.ready ? 'prepare' : !hasDraftInWechat ? 'push' : !hasPublishedLink ? 'publish' : 'done'
   const input = { articleId: article?.id ?? '', layoutId, appId: channel?.appId, publishTitle: form.publishTitle?.trim() || undefined, coverAssetId: selectedCover?.id, thumbMediaId: selectedCover ? undefined : form.thumbMediaId.trim() || undefined,
-    author: form.author.trim() || undefined, digest: form.digest.trim() || undefined, contentSourceUrl: form.contentSourceUrl.trim() || undefined }
+    author: form.author.trim() || undefined, digest: form.digest.trim() || undefined, digestSource: form.digestSource, digestVersionId: form.digestVersionId, contentSourceUrl: form.contentSourceUrl.trim() || undefined }
   useReportWork(article ? { articleId: article.id, title: markdownTitle(article.rawMarkdown), accountId: article.accountId, versionCount: article.versionCount, status: article.status, savedMarkdown: article.rawMarkdown, currentVersionId: article.currentVersionId } : {}, 'publishing')
 
   const refresh = async (): Promise<void> => {
@@ -128,11 +132,10 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     if (!article) { setAssets({ articleId: '', items: [] }); return }
     const id = article.id
     void window.moliu.visuals.list(id).then(packs => Promise.all(packs.map(pack => window.moliu.visuals.listAssets(pack.id)))).then(groups => {
-      // 保留全部图片（封面选择只用 cover；小绿书推送用全部）
       if (alive) setAssets({ articleId: id, items: groups.flat() })
     }).catch(reason => { if (alive) showToast({ type: 'error', message: `封面读取失败：${errorMessage(reason)}` }) })
     return () => { alive = false }
-  }, [article?.id, publications.length])
+  }, [article?.id, article?.currentVersionId, publications.length])
   useEffect(() => {
     let alive = true
     setCheck(undefined)
@@ -144,7 +147,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
         .finally(() => { if (alive) setChecking(false) })
     }, 200)
     return () => { alive = false; window.clearTimeout(timer) }
-  }, [loaded, article?.id, article?.currentVersionId, layoutId, channel?.appId, channel?.enabled, form.publishTitle, form.coverAssetId, form.thumbMediaId, form.author, form.digest, form.contentSourceUrl, selectedCover?.id, draft.dirty, draft.status])
+  }, [loaded, article?.id, article?.currentVersionId, layoutId, channel?.appId, channel?.enabled, form.publishTitle, form.coverAssetId, form.thumbMediaId, form.author, form.digest, form.digestSource, form.digestVersionId, pendingDraft?.id, form.contentSourceUrl, selectedCover?.id, draft.dirty, draft.status])
 
   const perform = async (operation: () => Promise<void>): Promise<void> => {
     setBusy(true)
@@ -163,7 +166,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     await refresh()
     showToast({ type: result.status === 'draft' ? 'success' : result.status === 'unknown' ? 'warning' : 'error', message: result.status === 'draft' ? '已进入公众号草稿箱，请到公众号后台正式发布' : result.errorMessage ?? '推送未完成' })
   }
-  const push = () => perform(async () => { await draft.flush(); await report(await window.moliu.publishing.pushWechatDraft(input)) })
+  const push = () => perform(async () => { await draft.flush(); await flushForm(); await report(await window.moliu.publishing.pushWechatDraft(input)) })
   const retry = (publication: Publication) => perform(async () => { await report(await window.moliu.publishing.retry(publication.id)) })
   /** 发表（freepublish）：不可撤回且占用当日次数，HITL 确认先行 */
   const publishNow = (publication: Publication) => {
@@ -179,17 +182,16 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
     await refresh()
     showToast({ type: result.status === 'published' ? 'success' : 'warning', message: result.status === 'published' ? `核对完成：已发表${result.publishedUrl ? ` ${result.publishedUrl}` : ''}` : result.errorMessage ?? '发表仍在公众号侧处理，稍后可再核对' })
   })
-  /** 小绿书：文章配图直接推送为图片消息草稿（无正文，≤20 张，首张为封面） */
-  const pushNewsPic = async (): Promise<void> => {
-    if (!article || !channelReady) return
-    const imageAssetIds = newsPicImages.map(asset => asset.id).slice(0, 20)
-    if (!imageAssetIds.length) { showToast({ type: 'error', message: '请先在配图工作台为文章准备图片' }); return }
-    const title = publishTitle.slice(0, 32)
-    await perform(async () => {
-      const result = await window.moliu.publishing.pushNewsPicDraft({ title, imageAssetIds, digest: form.digest?.trim() || undefined })
-      showToast({ type: 'success', message: `小绿书草稿已创建（${result.count} 张图，首张为封面），请到公众号后台核对` })
-    })
-  }
+  const previewNewsPic = () => perform(async () => {
+    if (!article || !onPreviewNewsPic || reviewDigest) return
+    await draft.flush()
+    await flushForm()
+    const group = await window.moliu.publishCards.fromArticleImages(article.id, article.currentVersionId)
+    const title = (form.publishTitle?.trim() || (selectedLayout?.articleVersionId === article.currentVersionId ? selectedLayout.title : group.title)).slice(0, 32)
+    group.title = title
+    group.forms['wechat-newspic'] = { ...group.forms['wechat-newspic'], title, digest: form.digest.trim() }
+    onPreviewNewsPic(group)
+  })
   const markPublished = async (publication: Publication): Promise<void> => {
     const url = urls[publication.id]?.trim(); if (!url) return
     await perform(async () => { await window.moliu.publishing.update({ id: publication.id, status: 'published', publishedUrl: url }); await refresh(); showToast({ type: 'success', message: '发布链接已记录' }) })
@@ -274,10 +276,15 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
         <label className="field"><span>原文链接（可选）</span><input type="url" name="sourceUrl" disabled={!loaded || busy} value={form.contentSourceUrl} onChange={event => update({ contentSourceUrl: event.target.value })} /></label>
         </div>
       <details className="delivery-extra"><summary>摘要与封面设置{form.digest ? ` · 摘要：${form.digest}` : ''}</summary>
-        <label className="field"><span>摘要 {article && <button type="button" className="text-button" disabled={busy || generatingDigest || !loaded || Boolean(form.digest.trim())} title={form.digest.trim() ? '已填写摘要，清空后可生成' : '只生成缺失摘要'} onClick={() => void generateDigest()}><Sparkles size={13} />{generatingDigest ? '生成中…' : 'AI 生成'}</button>}</span><input name="digest" disabled={!loaded || busy} value={form.digest} onChange={event => update({ digest: event.target.value })} maxLength={120} /></label>
+        <label className="field"><span>摘要 {article && <button type="button" className="text-button" disabled={busy || generatingDigest || !loaded || Boolean(form.digest.trim())} title={form.digest.trim() ? '已填写摘要，清空后可生成' : '只生成缺失摘要'} onClick={() => void generateDigest()}><Sparkles size={13} />{generatingDigest ? '生成中…' : 'AI 生成'}</button>}</span><input name="digest" disabled={!loaded || busy || generatingDigest} value={form.digest} onChange={event => update({ digest: event.target.value })} maxLength={120} /></label>
         {article && <LocalImageImport articleId={article.id} kind="cover" onImported={asset => { setAssets(current => ({ articleId: article.id, items: [...current.items, asset] })); update({ coverAssetId: asset.id, thumbMediaId: '' }) }} />}
         <details className="composer-advanced"><summary>手动填写素材标识</summary><label className="field"><span>封面素材标识</span><input name="thumbMediaId" disabled={!loaded || busy} value={form.thumbMediaId} onChange={event => update({ thumbMediaId: event.target.value, coverAssetId: '' })} /></label></details>
       </details>
+      {reviewDigest && article && <div className="inline-alert" role="alert">
+        正文已更新，已保留原摘要「{form.digest}」。请核对后再交付。
+        <button className="text-button" disabled={busy} onClick={() => update({ digest: form.digest })}>沿用此摘要</button>
+        <button className="text-button" disabled={busy} onClick={() => update({ digest: automaticDigest(article.rawMarkdown), digestSource: 'auto' })}>使用当前正文摘要</button>
+      </div>}
       {selectedLayout ? <div className="delivery-preview">
         <div><strong>{publishTitle}</strong><p className="micro-copy">{selectedLayout.articleVersionId === article?.currentVersionId ? `使用当前正文第 ${article.versionCount} 版` : '使用较早的正文版本'} · 推送时上传 {check?.localImageCount ?? 0} 张本地图片</p>
           {article && selectedLayout.articleVersionId !== article.currentVersionId && <p className="inline-alert" role="status">正文已有第 {article.versionCount} 版，本排版稿不会自动更新。请核对下方预览，或<button className="text-button" onClick={() => onNavigate('layouts', { articleId: article.id })}>重新排版</button>。</p>}
@@ -286,6 +293,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
       </div> : <EmptyState icon={Send} title="还没有可交付的排版稿" actionLabel="去排版" onAction={() => onNavigate('layouts', article ? { articleId: article.id } : undefined)} />}
       {formError && <p className="inline-alert">{formError}</p>}
         {check && !check.ready && <ul className="delivery-issues" role="status">{check.issues.map(issue => <li key={issue}>{issue}{article && /封面/.test(issue) && <button className="text-button" onClick={() => onNavigate('visuals', { articleId: article.id })}>去配图选封面</button>}{article && /重新排版|排版稿有/.test(issue) && <button className="text-button" onClick={() => onNavigate('layouts', { articleId: article.id })}>去重新排版</button>}</li>)}</ul>}
+        {pendingDraft && <button type="button" className="text-button" onClick={() => focusPublishStep('delivery-' + pendingDraft.id)}>去核对上次推送</button>}
         {renderIssues.length > 0 && <ul className="delivery-issues" role="status">{renderIssues.map(issue => <li key={`${issue.rule}:${issue.message}`}>{issue.message}{issue.hint && <span className="micro-copy">（{issue.hint}）</span>}</li>)}</ul>}
       <footer className="publish-section-foot"><span className="micro-copy">{checking ? '正在检查交付内容…' : check?.ready ? '内容检查通过' : '请完成上方检查项目。'}</span><span style={{ flex: 1 }} />
         <button className="button secondary large" disabled={!selectedLayout || renderChecking || busy} onClick={() => void runRenderCheck()} title="在真实浏览器环境测量横向溢出与行高叠字（推送前主进程也会自动执行）"><ScanSearch size={16} />{renderChecking ? '渲染检测中…' : '渲染检测'}</button>
@@ -296,9 +304,9 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
           {selectedCover && <a className="button ghost compact" href={selectedCover.url} download={selectedCover.fileName}>下载封面</a>}
           {article && !selectedCover && <button className="button ghost compact" onClick={() => onNavigate('visuals', { articleId: article.id })}>为这篇文章准备封面</button>}
           <button className="button ghost compact" disabled={busy || !selectedCover || !channelReady} onClick={() => void uploadCover()}><UploadCloud size={16} />上传封面</button>
-          <button className="button ghost compact" disabled={busy || !loaded || !channelReady || !newsPicImages.length} onClick={() => void pushNewsPic()} title="把文章配图推送为小绿书图片消息草稿（≤20 张，首张为封面，无需排版稿）"><Images size={16} />推送小绿书</button>
+          <button className="button ghost compact" disabled={busy || !loaded || reviewDigest || draft.dirty || draft.status !== 'saved' || Boolean(formError) || !onPreviewNewsPic || (!selectedCover && !article?.rawMarkdown.includes('moliu-asset://'))} onClick={event => { const menu = event.currentTarget.closest('details'); if (menu) menu.open = false; void previewNewsPic() }} title="只使用所选封面和已插入正文的图片；进入小绿书工作台确认后再推送"><Images size={16} />预览小绿书</button>
         </div></details>
-        <button className="button primary large" disabled={busy || !loaded || !channelReady || !check?.ready || checking || draft.dirty || draft.status !== 'saved' || Boolean(formError)} onClick={() => void push()}>{busy ? <LoaderCircle size={16} className="spin" /> : <CloudUpload size={16} />}{busy ? '正在推送…' : '推送草稿箱'}</button>
+        <button className="button primary large" disabled={busy || !loaded || !channelReady || Boolean(pendingDraft) || reviewDigest || !check?.ready || checking || draft.dirty || draft.status !== 'saved' || Boolean(formError)} onClick={() => void push()}>{busy ? <LoaderCircle size={16} className="spin" /> : <CloudUpload size={16} />}{busy ? '正在推送…' : '推送草稿箱'}</button>
       </footer>
     </section>
     <section id="publication-log" className="publication-log"><header className="publish-section-head"><div><h3><Send size={16} />交付记录与复盘</h3></div>
@@ -306,6 +314,7 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
       <button className="button ghost compact" disabled={busy} onClick={() => { void window.moliu.app.openExternal('https://mp.weixin.qq.com/').then(ok => { if (!ok) showToast({ type: 'error', message: '打开外部链接失败，请手动访问 mp.weixin.qq.com' }) }) }} title="打开微信公众平台后台，核对草稿箱里的排版效果"><ExternalLink size={16} />打开公众号后台</button>
     </header>
       {publications.length ? publications.map(item => <PublicationRow key={item.id} item={item} url={urls[item.id] ?? ''} canRemember={true}
+        retryBlocked={Boolean(item.status === 'failed' && pendingFor(item.articleId, item.articleVersionId, item.snapshot?.appId))}
         onUrl={value => setUrls(current => ({ ...current, [item.id]: value }))} onPublished={() => markPublished(item)} onRetry={() => retry(item)} onOpen={openUrl}
         onPublish={() => publishNow(item)} onCheckPublish={() => checkPublish(item)}
         onResolve={(decision, note, remoteId) => perform(async () => { await window.moliu.publishing.resolveUnknown({ id: item.id, decision, note, remoteId: remoteId || undefined, expectedUpdatedAt: item.updatedAt }); await refresh() })}
@@ -343,9 +352,10 @@ export function PublishingPage({ onNavigate, focusArticleId, currentAccount, sho
   </div>
 }
 
-function PublicationRow({ item, url, canRemember, onUrl, onPublished, onRetry, onOpen, onPublish, onCheckPublish, onSaveRetro, onRemember, onResolve, busy }: {
+function PublicationRow({ item, url, retryBlocked, canRemember, onUrl, onPublished, onRetry, onOpen, onPublish, onCheckPublish, onSaveRetro, onRemember, onResolve, busy }: {
   item: Publication
   url: string
+  retryBlocked: boolean
   canRemember: boolean
   onUrl(value: string): void
   onPublished(): Promise<void>
@@ -367,13 +377,13 @@ function PublicationRow({ item, url, canRemember, onUrl, onPublished, onRetry, o
   const unchanged = retro.goal === (item.retro?.goal ?? '') && retro.result === (item.retro?.result ?? '') && retro.lesson === (item.retro?.lesson ?? '') && JSON.stringify(retro.metrics) === JSON.stringify(item.retro?.metrics ?? {})
   const hasRetro = Boolean(item.retro)
   return (
-    <div className="publication-row">
+    <div className="publication-row" id={'delivery-' + item.id}>
       <div className="publication-main">
         <div className="publication-title">
           <strong>{item.title}</strong>
           <span className={`badge ${status.badge}`}>{status.label}</span>
         </div>
-        <small>{formatDate(item.updatedAt)} · 封面 {item.thumbMediaId ? '已设置' : '未设置'}</small>
+        <small>{formatDate(item.updatedAt)}{item.snapshot?.appId ? ` · 公众号 ${item.snapshot.appId}` : ''} · 封面 {item.thumbMediaId ? '已设置' : '未设置'}</small>
         {item.errorMessage && <em>{item.errorMessage}</em>}
         {item.resolution?.publishTask && <small>发表任务已登记（{formatDate(item.resolution.publishTask.checkedAt)}），等待公众号侧出结果后可点「核对发表结果」</small>}
         {item.resolution && !item.resolution.publishTask && <small>人工核对：{formatDate(item.resolution.checkedAt)} · {item.resolution.note}</small>}
@@ -395,7 +405,7 @@ function PublicationRow({ item, url, canRemember, onUrl, onPublished, onRetry, o
           <button className="button secondary compact" disabled={busy || !url.trim()} onClick={() => void onPublished()}><CheckCircle2 size={16} />标记已发布</button>
         </div>
       ) : item.status === 'failed' ? (
-        <button className="button secondary compact" disabled={busy} onClick={() => void onRetry()}><RotateCcw size={16} />重推</button>
+        <button className="button secondary compact" disabled={busy || retryBlocked} title={retryBlocked ? '同版本推送结果待确认，请先核对草稿箱' : undefined} onClick={() => void onRetry()}><RotateCcw size={16} />重推</button>
       ) : item.publishedUrl ? (
         isSafeUrl(item.publishedUrl)
           ? <button className="button ghost compact" onClick={() => onOpen(item.publishedUrl ?? '')}>查看文章</button>

@@ -46,6 +46,8 @@ import { Select } from '../components/Select'
 import { useConfirm } from '../components/useConfirm'
 import type { ToastState } from '../components/Toast'
 import { errorMessage, formatFullDate } from '../lib'
+import { accountDraftKey, readAccountDraft } from '../../../shared/account-draft'
+import { topicDraftKey } from '../../../shared/topic-composer'
 import { AccountLayoutPanel } from '../components/layout/AccountLayoutPanel'
 
 type AccountMode = 'list' | 'wizard'
@@ -91,7 +93,7 @@ export function AccountPage({
   }
 
   async function mayLeaveEditor(): Promise<boolean> {
-    return !editorDirty || confirm({ title: '有未保存的修改', message: '切换账号后，当前未保存的修改将丢失。', danger: true, confirmLabel: '放弃修改' })
+    return !editorDirty || confirm({ title: '有未保存的修改', message: '尚未保存为正式版本。切换后可回到本账号继续编辑，其他页面仍使用已保存的版本。', confirmLabel: '继续切换' })
   }
 
   useEffect(() => {
@@ -129,13 +131,14 @@ export function AccountPage({
       onRefresh={onRefresh}
       showToast={showToast}
       detail={account || loadingAccount ? <AccountEditor
+        key={account?.id}
         account={account}
         isCurrent={accounts.some(item => item.id === account?.id && item.isCurrent)}
         loading={loadingAccount}
         embedded
         onDirtyChange={setEditorDirty}
         onBack={() => {}}
-        onChanged={(updated) => { setAccount((current) => current?.id === updated.id ? updated : current); void onRefresh() }}
+        onChanged={async (updated) => { setAccount((current) => current?.id === updated.id ? updated : current); await onRefresh() }}
         onNavigate={onNavigate}
         showToast={showToast}
       /> : null}
@@ -181,6 +184,8 @@ function AccountList({
     setDeleting(true)
     try {
       await window.moliu.accounts.remove(account.id)
+      localStorage.removeItem(accountDraftKey(account.id))
+      localStorage.removeItem(topicDraftKey(account.id))
       await onRefresh()
       showToast({ type: 'success', message: '账号已删除' })
     } catch (error) {
@@ -566,7 +571,7 @@ function AccountEditor({
   isCurrent: boolean
   loading: boolean
   onBack(): void
-  onChanged(account: AccountProfile): void
+  onChanged(account: AccountProfile): Promise<void>
   onNavigate(route: RouteId): void
   showToast(toast: ToastState): void
   embedded?: boolean
@@ -575,6 +580,8 @@ function AccountEditor({
   const { confirm, ConfirmPortal } = useConfirm()
   const [fields, setFields] = useState<AccountField[]>([])
   const [dirty, setDirty] = useState(false)
+  const [editingLocked, setEditingLocked] = useState(false)
+  const [storageFailed, setStorageFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [dimension, setDimension] = useState<AccountDimension>('fields')
   const [viewVersionId, setViewVersionId] = useState<string>()
@@ -587,8 +594,11 @@ function AccountEditor({
     // 同账号的红线、样文、平台等刷新不能覆盖尚未保存的定位草稿。
     if (!accountChanged && dirty) return
     setViewVersionId(undefined)
-    setFields(account?.fields ?? [])
-    setDirty(false)
+    const draft = account ? readAccountDraft(localStorage, account) : undefined
+    setFields(draft ?? account?.fields ?? [])
+    setDirty(Boolean(draft))
+    setEditingLocked(Boolean(draft))
+    setStorageFailed(false)
   }, [account])
 
   useEffect(() => { onDirtyChange?.(dirty || layoutDirty) }, [dirty, layoutDirty, onDirtyChange])
@@ -598,19 +608,36 @@ function AccountEditor({
   }
 
   const loadedAccount = account
-  const locked = loadedAccount.status === 'locked'
+  const locked = loadedAccount.status === 'locked' && !editingLocked
   const viewedVersion = loadedAccount.versions.find(version => version.id === viewVersionId && version.id !== loadedAccount.currentVersionId)
   const visibleFields = viewedVersion?.fields ?? fields
 
   function updateFields(next: AccountField[]): void {
     setFields(next)
     setDirty(true)
+    try {
+      localStorage.setItem(accountDraftKey(loadedAccount.id), JSON.stringify({
+        baseVersionId: loadedAccount.currentVersionId, fields: next
+      }))
+      setStorageFailed(false)
+    } catch {
+      setStorageFailed(true)
+    }
+  }
+
+  async function discardChanges(): Promise<void> {
+    if (dirty && !(await confirm({ title: '放弃定位修改？', message: '本地暂存的修改会被清除，恢复到已保存的版本。', confirmLabel: '放弃修改', danger: true }))) return
+    localStorage.removeItem(accountDraftKey(loadedAccount.id))
+    setFields(loadedAccount.fields)
+    setDirty(false)
+    setEditingLocked(false)
+    setStorageFailed(false)
   }
 
   /** 六维扩展数据变更后重拉账号（红线/平台/记忆不入版本库，直接生效） */
   async function reloadDimension(): Promise<void> {
     const updated = await window.moliu.accounts.get(loadedAccount.id)
-    if (updated) onChanged(updated)
+    if (updated) await onChanged(updated)
   }
 
   async function save(status: 'draft' | 'locked' = loadedAccount.status): Promise<void> {
@@ -623,8 +650,11 @@ function AccountEditor({
         status,
         source: 'manual'
       })
+      localStorage.removeItem(accountDraftKey(loadedAccount.id))
       setDirty(false)
-      onChanged(updated)
+      setEditingLocked(false)
+      setStorageFailed(false)
+      await onChanged(updated)
       showToast({ type: 'success', message: status === 'locked' ? '新版本已保存并锁定' : '新版本已保存' })
     } catch (error) {
       showToast({ type: 'error', message: errorMessage(error) })
@@ -633,23 +663,21 @@ function AccountEditor({
     }
   }
 
-  async function unlock(): Promise<void> {
+  async function setCurrent(openHotspots = false): Promise<void> {
+    setSaving(true)
     try {
-      const updated = await window.moliu.accounts.setLocked(loadedAccount.id, false)
-      onChanged(updated)
+      if (!isCurrent) {
+        await window.moliu.accounts.setCurrent(loadedAccount.id)
+        const updated = await window.moliu.accounts.get(loadedAccount.id)
+        if (!updated) throw new Error('账号不存在，未切换账号')
+        await onChanged(updated)
+        showToast({ type: 'success', message: `已设为当前账号：${loadedAccount.name}` })
+      }
+      if (openHotspots) onNavigate('hotspots')
     } catch (error) {
       showToast({ type: 'error', message: errorMessage(error) })
-    }
-  }
-
-  async function setCurrent(): Promise<void> {
-    try {
-      await window.moliu.accounts.setCurrent(loadedAccount.id)
-      const updated = await window.moliu.accounts.get(loadedAccount.id)
-      if (updated) onChanged(updated)
-      showToast({ type: 'success', message: '已设为当前账号' })
-    } catch (error) {
-      showToast({ type: 'error', message: errorMessage(error) })
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -663,18 +691,19 @@ function AccountEditor({
         <div className="editor-title">
           {embedded && <span className="account-profile-label">正在编辑</span>}
           <h1>{loadedAccount.name}</h1>
-          {dirty && <span className="unsaved-dot">未保存</span>}
+          {dirty && <span className="unsaved-dot">{storageFailed ? '暂存失败，请先保存再离开' : '本地暂存 · 未保存版本'}</span>}
         </div>
         <div className="editor-heading-actions">
           {!isCurrent && (
-            <button className="button secondary" onClick={() => void setCurrent()}>设为当前</button>
+            <button className="button secondary" disabled={saving} onClick={() => void setCurrent()}>设为当前</button>
           )}
           {viewedVersion ? null : locked ? (
-            <button className="button secondary" onClick={() => void unlock()}>
+            <button className="button secondary" disabled={saving} onClick={() => setEditingLocked(true)}>
               编辑
             </button>
           ) : (
             <>
+              {(editingLocked || dirty) && <button className="button ghost compact" disabled={saving} onClick={() => void discardChanges()}>{dirty ? '放弃修改' : '取消编辑'}</button>}
               <button className="button secondary" disabled={!dirty || saving} onClick={() => void save('draft')}>
                 <Save size={16} />保存版本
               </button>
@@ -684,7 +713,7 @@ function AccountEditor({
             </>
           )}
           {locked && (
-            <button className="button primary" onClick={() => onNavigate('hotspots')}>
+            <button className="button primary" disabled={saving} onClick={() => void setCurrent(true)}>
               找热点
             </button>
           )}

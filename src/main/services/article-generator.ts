@@ -1,3 +1,5 @@
+import { frameworkIssue, writingOutline } from '../../shared/editorial-context.js'
+import { currentGenerationId } from './task-runner.js'
 import { buildMaterialContext, contextBudget, modelOutputTokens } from './material-context.js'
 import { escapeXml, serializeAccountXml } from '../../shared/domain.js'
 import type {
@@ -19,6 +21,7 @@ import type { ModelGateway } from '../gateway/model-gateway.js'
 import { callModelWithFallback } from '../gateway/stream-helper.js'
 import type { UnifiedRequest } from '../gateway/types.js'
 import type { PromptRegistry } from '../gateway/prompt-registry.js'
+import { GatewayError } from '../gateway/types.js'
 import { contentCompletion, completionMessage } from './content-completion.js'
 import { polishMarkdown } from './article-polisher.js'
 
@@ -42,13 +45,15 @@ export class ArticleGenerator {
   async generate(input: GenerateArticlesInput, onStream?: (event: StreamEvent) => void, signal?: AbortSignal): Promise<GenerateArticlesResult> {
     const framework = input.frameworkId ? this.database.getFramework(input.frameworkId) : null
     if (input.frameworkId && !framework) throw new Error('所选内容框架不存在')
+    const issue = framework && frameworkIssue(framework.sections)
+    if (issue) throw new Error(issue)
     const manualOutline = input.manualOutline?.trim() ?? ''
     if (!framework && !manualOutline) throw new Error('请选择内容框架，或粘贴一个手动框架')
     const selection = input.accountSelection
     const accountId = selection?.mode === 'none' ? undefined : selection?.mode === 'specific' ? selection.accountId : input.accountId ?? framework?.accountId
     const account = this.resolveAccount(accountId)
     const materials = this.resolveMaterials(input.materialIds)
-    const outline = framework?.rawXml ?? `<手动框架>\n${escapeXml(manualOutline)}\n</手动框架>`
+    const outline = writingOutline(framework?.rawXml, manualOutline)
     const total = input.count
     const accountXml = account
       ? serializeAccountXml(account.fields, account.redlines, {
@@ -60,9 +65,9 @@ export class ArticleGenerator {
     const evidence = buildMaterialContext(this.database, materials, outline, contextBudget(this.database, input.providerId, input.model, baseText))
     const requestId = this.database.workflow.createRequest('generate', {
       maxTokens: modelOutputTokens(this.database, input.providerId, input.model, 16_000), evidence, references: this.referenceSnapshot(framework, account, materials),
-      input, save: { frameworkId: framework?.id, accountId: account?.id, materialIds: materials.map(item => item.id), manualOutline: framework ? '' : outline, status: 'draft', source: 'generate', rawMarkdown: '' },
+      input, save: { frameworkId: framework?.id, accountId: account?.id, materialIds: materials.map(item => item.id), manualOutline, status: 'draft', source: 'generate', rawMarkdown: '' },
       messages: [{ role: 'system', content: this.prompts.render('article.generate') }, { role: 'user', content: [accountXml || '<账号定位>未选择</账号定位>', outline, evidence.text].join('\n\n') }]
-    } satisfies PreparedArticleRequest, '按框架写作', total)
+    } satisfies PreparedArticleRequest, '按框架写作', total, undefined, currentGenerationId('articles'))
     const work = Array.from({ length: total }, (_, index) => this.executePrepared(requestId, index + 1, total, onStream, signal))
     return { ...await collect(work), requestId }
   }
@@ -77,6 +82,9 @@ export class ArticleGenerator {
     const framework = input.alignFramework && article.frameworkId
       ? this.database.getFramework(article.frameworkId) : null
     if (input.alignFramework && article.frameworkId && !framework) throw new Error('关联框架已被删除，无法按框架对齐')
+    const issue = framework && frameworkIssue(framework.sections)
+    if (issue) throw new Error(issue)
+    const outline = input.alignFramework ? writingOutline(framework?.rawXml, article.manualOutline) : ''
     const total = input.count
     if (input.revisionMode === 'new-version' && total !== 1) throw new Error('在当前文章生成版本时，只能生成一个结果')
     const evidence = this.database.workflow.getEvidence<import('../../shared/contracts.js').MaterialContext>(article.currentVersionId) ?? buildMaterialContext(this.database, this.resolveMaterials(article.materialIds), instruction)
@@ -86,12 +94,12 @@ export class ArticleGenerator {
           samples: account.styleSamples
         })
       : ''
-    contextBudget(this.database, input.providerId, input.model, this.prompts.render('article.revise') + (input.baseMarkdown?.trim() || article.rawMarkdown) + instruction + (framework?.rawXml ?? '') + accountXml + evidence.text)
+    contextBudget(this.database, input.providerId, input.model, this.prompts.render('article.revise') + (input.baseMarkdown?.trim() || article.rawMarkdown) + instruction + outline + accountXml + evidence.text)
     const requestId = this.database.workflow.createRequest('revise', {
       maxTokens: modelOutputTokens(this.database, input.providerId, input.model, 16_000), evidence, references: this.referenceSnapshot(framework, account, this.resolveMaterials(article.materialIds)),
       input, article, save: { frameworkId: article.frameworkId, accountId: article.accountId, materialIds: article.materialIds, manualOutline: article.manualOutline, status: 'draft', source: 'revise', instruction, rawMarkdown: '' },
-      messages: [{ role: 'system', content: this.prompts.render('article.revise') }, { role: 'user', content: [accountXml || '<账号定位>未选择</账号定位>', `<原稿>\n${escapeXml(input.baseMarkdown?.trim() || article.rawMarkdown)}\n</原稿>`, `<修改指令>\n${escapeXml(instruction)}\n</修改指令>`, framework?.rawXml ?? '<框架>未要求对齐</框架>', evidence.text].join('\n\n') }]
-    } satisfies PreparedArticleRequest, article.rawMarkdown.match(/^#\s+(.+)$/m)?.[1] ?? '改稿', total, article.id)
+      messages: [{ role: 'system', content: this.prompts.render('article.revise') }, { role: 'user', content: [accountXml || '<账号定位>未选择</账号定位>', `<原稿>\n${escapeXml(input.baseMarkdown?.trim() || article.rawMarkdown)}\n</原稿>`, `<修改指令>\n${escapeXml(instruction)}\n</修改指令>`, outline || '<框架>未要求对齐</框架>', evidence.text].join('\n\n') }]
+    } satisfies PreparedArticleRequest, article.rawMarkdown.match(/^#\s+(.+)$/m)?.[1] ?? '改稿', total, article.id, currentGenerationId('articles'))
     const work = Array.from({ length: total }, (_, index) => this.executePrepared(requestId, index + 1, total, onStream, signal))
     return { ...await collect(work), requestId }
   }
@@ -164,12 +172,15 @@ export class ArticleGenerator {
 
   listRequests(): CreationRequest[] { return this.database.workflow.listCreationRequests() }
 
-  async retry(requestId: string, onStream?: (event: StreamEvent) => void, signal?: AbortSignal): Promise<GenerateArticlesResult> {
+  async retry(requestId: string, onStream?: (event: StreamEvent) => void, signal?: AbortSignal, candidateIndex?: number): Promise<GenerateArticlesResult> {
     const request = this.database.workflow.getCreationRequest(requestId)
     if (!request) throw new Error('生成请求不存在')
     if (request.articleId && !this.database.getArticle(request.articleId)) throw new Error('原文章已删除，无法重试')
-    const pending = request.results.filter(item => item.status === 'failed' || item.status === 'pending')
+    const pending = request.results.filter(item => (candidateIndex === undefined || item.index === candidateIndex)
+      && (item.status === 'failed' || item.status === 'pending'))
     if (!pending.length) throw new Error('没有需要补生成的候选')
+    const taskId = currentGenerationId('articles')
+    if (taskId) this.database.workflow.candidates.linkArticleRetry(taskId, requestId, candidateIndex)
     const work = pending.map(item => this.executePrepared(requestId, item.index, request.results.length, onStream, signal))
     return { ...await collect(work, pending.map(item => item.index)), requestId }
   }
@@ -196,7 +207,7 @@ export class ArticleGenerator {
     const snapshot = this.database.workflow.getRequestInput<PreparedArticleRequest>(requestId)
     const continued: PreparedArticleRequest = { ...snapshot, input: { ...snapshot.input, ...('articleId' in snapshot.input ? { revisionMode: 'new-candidates' as const } : {}), count: 1 }, messages: [...snapshot.messages, { role: 'assistant', content: result.content }, { role: 'user', content: '请补完上述未完成内容，输出一份完整的 Markdown 文章（包括原标题和已有正文），不要重复段落。不要仅输出新增部分。' }] }
     contextBudget(this.database, continued.input.providerId, continued.input.model, continued.messages.map(message => message.content).join(''))
-    const nextId = this.database.workflow.createRequest('articleId' in snapshot.input ? 'revise' : 'generate', continued, '续写 · ' + (this.database.workflow.getCreationRequest(requestId)?.title ?? ''), 1, snapshot.article?.id)
+    const nextId = this.database.workflow.createRequest('articleId' in snapshot.input ? 'revise' : 'generate', continued, '续写 · ' + (this.database.workflow.getCreationRequest(requestId)?.title ?? ''), 1, snapshot.article?.id, currentGenerationId('articles'))
     return { ...await collect([this.executePrepared(nextId, 1, 1, onStream, signal)]), requestId: nextId }
   }
 
@@ -240,6 +251,7 @@ export class ArticleGenerator {
         markdown = polish.markdown
         polishSummary = polish.summary
       }
+      if (signal?.aborted) throw new GatewayError('CancelledError', '已取消本次生成')
       const original = prepared.article
       const revise = 'revisionMode' in prepared.input ? prepared.input : undefined
       const current = original ? this.database.getArticle(original.id) : null

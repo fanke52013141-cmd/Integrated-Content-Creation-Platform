@@ -48,11 +48,33 @@ export interface GeneratePictureInput extends VisualModelTarget {
   count?: number
 }
 export interface VisualPlanDraft { planId: string; revision: number; baseRevision: number; plan: VisualPlan | null; updatedAt: string }
+export type EnqueuePictureInput = GeneratePictureInput & { batchId?: string }
+export type VisualJobAction = 'pause' | 'resume' | 'retry' | 'check-result' | 'confirm-not-submitted' | 'cancel'
 export interface VisualImageJob {
+  /** 同一次确认的多图位共享批次标识；旧任务无此字段。 */
+  batchId?: string; candidateIndex?: number
   id: string; planId: string; pictureId: string; signature: string; input: GeneratePictureInput
-  status: 'queued' | 'running' | 'recovering' | 'completed' | 'failed' | 'paused' | 'unknown'
+  status: 'queued' | 'running' | 'recovering' | 'completed' | 'failed' | 'paused' | 'unknown' | 'cancelled'
   remoteTaskId?: string; assetId?: string; error?: string
   createdAt: string; updatedAt: string
+}
+/** 跟踪首次入队和重复点击的区别；兼容既有读取 job.id 的调用方。 */
+export type VisualEnqueueResult = VisualImageJob & { addedCount: number }
+export function pendingPictureJob(jobs: VisualImageJob[], pictureId: string): VisualImageJob | undefined {
+  return jobs.find(job => job.pictureId === pictureId && ['queued', 'running', 'recovering', 'unknown', 'paused'].includes(job.status))
+}
+export function visualJobSummary(jobs: VisualImageJob[]): string {
+  const counts = { completed: 0, failed: 0, cancelled: 0, paused: 0, unknown: 0, queued: 0, running: 0, recovering: 0 }
+  for (const job of jobs) counts[job.status]++
+  const pending = counts.queued + counts.running + counts.recovering
+  return [
+    `${counts.completed}/${jobs.length} 已完成`,
+    pending && `处理中 ${pending}`,
+    counts.failed && `失败 ${counts.failed}`,
+    counts.cancelled && `已取消 ${counts.cancelled}`,
+    counts.paused && `已暂停 ${counts.paused}`,
+    counts.unknown && `待核对 ${counts.unknown}`
+  ].filter(Boolean).join(' · ')
 }
 export interface VisualAssetState { assetId: string; status: 'current' | 'outdated' | 'unverified' }
 export interface StyleSampleTask {
@@ -86,8 +108,8 @@ export interface VisualStudioApi {
   discardDraft(planId: string, revision: number): Promise<void>
   assetStates(planId: string): Promise<VisualAssetState[]>
   jobs(planId: string): Promise<VisualImageJob[]>
-  enqueue(input: GeneratePictureInput): Promise<VisualImageJob>
-  controlJob(input: { id: string; action: 'pause' | 'resume' | 'retry' | 'check-result' | 'confirm-not-submitted' }): Promise<void>
+  enqueue(input: EnqueuePictureInput): Promise<VisualEnqueueResult>
+  controlJob(input: { id: string; action: VisualJobAction }): Promise<void>
   prompts(input: VisualModelTarget & { planId: string; expectedRevision: number; /** 最终提示词翻译为英文（默认关，PRD 开放问题2） */ translateToEnglish?: boolean }): Promise<VisualPlan>
   review(input: VisualModelTarget & { planId: string; expectedRevision: number }): Promise<VisualPlan>
   generate(input: GeneratePictureInput): Promise<VisualAsset>

@@ -80,6 +80,7 @@ const api: MoliuApi = {
     cancel: (domain: string) => ipcRenderer.invoke('generation:cancel', domain),
     active: () => ipcRenderer.invoke('generation:active'),
     list: (limit?: number) => ipcRenderer.invoke('generation:list', limit),
+    retryCandidate: (input) => ipcRenderer.invoke('generation:retry-candidate', input),
     events: (callback: (event: GenerationEvent) => void): (() => void) => {
       const listener = (_e: Electron.IpcRendererEvent, data: GenerationEvent): void => callback(data)
       ipcRenderer.on('generation:events', listener)
@@ -351,7 +352,6 @@ const api: MoliuApi = {
     pushWechatDraft: (input) => ipcRenderer.invoke('publishing:wechat:push-draft', input),
     publish: (input: { publicationId: string }) => ipcRenderer.invoke('publishing:wechat:publish', input),
     checkPublish: (input: { publicationId: string }) => ipcRenderer.invoke('publishing:wechat:check-publish', input),
-    pushNewsPicDraft: (input) => ipcRenderer.invoke('publishing:wechat:push-newspic', input),
     update: (input) => ipcRenderer.invoke('publishing:update', input),
     saveRetro: (input) => ipcRenderer.invoke('publishing:retro', input),
     refreshMetrics: ({ publicationId }) => ipcRenderer.invoke('publishing:refresh-metrics', publicationId),

@@ -267,3 +267,47 @@ describe('Batch A: account memories, redlines, and style samples context injecti
     }
   })
 })
+
+describe('通用选题的历史隔离', () => {
+  it('通用生成和单条重试只带无归属选题，不向模型发送其他账号的历史', async () => {
+    const db = new AppDatabase(':memory:')
+    try {
+      db.saveProvider({
+        id: 'fake',
+        displayName: '测试供应商',
+        protocol: 'openai-compatible',
+        baseUrl: 'http://127.0.0.1:9999/v1',
+        defaultModel: 'm1',
+        enabled: true,
+        isRelay: false,
+        capabilities: { chat: true, jsonMode: true, streaming: true, vision: false, image: false },
+        models: [{ modelId: 'm1', displayName: 'm1', reasoningVariants: [], isDefault: true, enabled: true }]
+      })
+      const prompts = new PromptRegistry(db)
+      prompts.seed()
+      const account = db.saveAccount({
+        fields: createAccountFields({ 账号名称: '甲账号' }), wizardAnswers: [], status: 'locked', source: 'manual'
+      })
+      for (const [title, accountIds] of [['甲账号独有选题', [account.id]], ['通用选题历史', []]] as const) {
+        db.saveTopic({
+          seedKeyword: title, accountIds: [...accountIds], relatedHotIds: [], status: 'draft',
+          source: 'manual', fields: { 选题主题: title }
+        })
+      }
+      const payload = Object.fromEntries(db.getTopicSchema().map(({ name }) => [name, name + '测试']))
+      const { gateway, requests } = createFakeGateway(() => JSON.stringify(payload))
+      const generator = new TopicGenerator(db, gateway, prompts)
+      const options = { providerId: 'fake', model: 'm1', relatedHotFavoriteIds: [] }
+      const result = await generator.generate({ ...options, accountIds: [], seedKeywords: ['通用新建'], count: 1 })
+      expect(result.failed).toEqual([])
+      await generator.retryOne({ ...options, seedKeyword: '通用重试' })
+      expect(requests).toHaveLength(2)
+      for (const request of requests) {
+        expect(request.messages[1].content).toContain('通用选题历史')
+        expect(request.messages[1].content).not.toContain('甲账号独有选题')
+      }
+    } finally {
+      db.close()
+    }
+  })
+})

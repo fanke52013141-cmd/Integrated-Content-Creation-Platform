@@ -1,3 +1,4 @@
+import { frameworkIssue } from '../shared/editorial-context.js'
 import { DatabaseSync } from 'node:sqlite'
 import { copyFileSync, existsSync, readdirSync, rmSync, renameSync } from 'node:fs'
 import { basename as pathBasename, dirname as pathDirname, join as pathJoin } from 'node:path'
@@ -1033,7 +1034,8 @@ export class AppDatabase {
       id: row.id, domain: row.domain, label: row.label, status: row.status,
       detail: row.detail, 
       startedAt: row.started_at, finishedAt: row.finished_at ?? undefined,
-      ...this.workflow.getTaskResults(row.id)
+      ...this.workflow.getTaskResults(row.id),
+      ...this.workflow.candidates.summary(row.id, row.domain, row.status)
     }))
   }
 
@@ -1838,12 +1840,70 @@ export class AppDatabase {
       references: this.listArtifactReferencesForTarget('framework', row.id)
     } : null
   }
+  private validateFrameworkSources(input: SaveFrameworkInput): void {
+    if (input.topicId && !this.getTopic(input.topicId)) throw new Error('所选选题已删除，请重新选择')
+    if (input.accountId && !this.getAccount(input.accountId)) throw new Error('关联账号已删除，请重新选择')
+    for (const id of input.materialIds) {
+      const material = this.getMaterial(id)
+      if (!material || material.kind === 'image') throw new Error('部分引用素材已删除或不可用，请调整素材后再锁定')
+    }
+  }
+
+  /** 手动创建与 AI 生成一样保留原始引用；保存新版本不能用今天的资料覆盖过去的快照。 */
+  saveManualFramework(input: SaveFrameworkInput): Framework {
+    if (input.id) return this.saveFramework({ ...input, status: 'draft' })
+    return this.transaction(() => {
+      this.validateFrameworkSources(input)
+      const framework = this.saveFramework(input)
+      const topic = input.topicId ? this.getTopic(input.topicId) : null
+      const account = input.accountId ? this.getAccount(input.accountId) : null
+      const target = { targetType: 'framework', targetId: framework.id } as const
+      if (topic) this.createArtifactReference({ ...target, sourceType: 'topic', sourceId: topic.id,
+        sourceVersionId: topic.currentVersionId, sourceStatusSnapshot: topic.status })
+      if (account) this.createArtifactReference({ ...target, sourceType: 'account-profile', sourceId: account.id,
+        sourceVersionId: account.currentVersionId, sourceStatusSnapshot: account.status })
+      for (const id of framework.materialIds) this.createArtifactReference({ ...target, sourceType: 'material',
+        sourceId: id, sourceVersionId: id, sourceStatusSnapshot: 'locked' })
+      return this.getFramework(framework.id)!
+    })
+  }
+
   saveFramework(input: SaveFrameworkInput): Framework {
-    const id=input.id??crypto.randomUUID(), versionId=crypto.randomUUID(), now=new Date().toISOString(), existing=input.id?this.getFramework(input.id):null, version=(existing?.versionCount??0)+1, rawXml=serializeFrameworkXml(input.sections)
-    this.transaction(()=>{ if(existing) this.db.prepare(`UPDATE frameworks SET topic_id=?,account_id=?,material_ids_json=?,template_id=?,manual_topic=?,status=?,current_version_id=?,updated_at=? WHERE id=?`).run(input.topicId??null,input.accountId??null,JSON.stringify([...new Set(input.materialIds)]),input.templateId??null,input.manualTopic,input.status,versionId,now,id); else this.db.prepare(`INSERT INTO frameworks(id,topic_id,account_id,material_ids_json,template_id,manual_topic,status,current_version_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`).run(id,input.topicId??null,input.accountId??null,JSON.stringify([...new Set(input.materialIds)]),input.templateId??null,input.manualTopic,input.status,versionId,now,now); this.db.prepare(`INSERT INTO framework_versions(id,framework_id,version_number,provider_id,model,sections_json,raw_xml,created_at) VALUES(?,?,?,?,?,?,?,?)`).run(versionId,id,version,input.providerId??null,input.model??null,JSON.stringify(input.sections),rawXml,now) })
+    const id = input.id ?? crypto.randomUUID()
+    const versionId = crypto.randomUUID()
+    const now = new Date().toISOString()
+    const existing = input.id ? this.getFramework(input.id) : null
+    if (input.id && !existing) throw new Error('内容框架不存在')
+    const status = existing?.status === 'locked' ? 'draft' : input.status
+    if (status === 'locked') {
+      const issue = frameworkIssue(input.sections)
+      if (issue) throw new Error(issue)
+      this.validateFrameworkSources(input)
+    }
+    const values = [input.topicId ?? null, input.accountId ?? null, JSON.stringify([...new Set(input.materialIds)]),
+      input.templateId ?? null, input.manualTopic, status, versionId, now]
+    this.transaction(() => {
+      if (existing) this.db.prepare('UPDATE frameworks SET topic_id=?,account_id=?,material_ids_json=?,template_id=?,manual_topic=?,status=?,current_version_id=?,updated_at=? WHERE id=?')
+        .run(...values, id)
+      else this.db.prepare('INSERT INTO frameworks(id,topic_id,account_id,material_ids_json,template_id,manual_topic,status,current_version_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+        .run(id, ...values, now)
+      this.db.prepare('INSERT INTO framework_versions(id,framework_id,version_number,provider_id,model,sections_json,raw_xml,created_at) VALUES(?,?,?,?,?,?,?,?)')
+        .run(versionId, id, (existing?.versionCount ?? 0) + 1, input.providerId ?? null, input.model ?? null,
+          JSON.stringify(input.sections), serializeFrameworkXml(input.sections), now)
+    })
     return this.getFramework(id)!
   }
-  setFrameworkLocked(id: string, locked: boolean): Framework { this.db.prepare('UPDATE frameworks SET status=?,updated_at=? WHERE id=?').run(locked?'locked':'draft',new Date().toISOString(),id); return this.getFramework(id)! }
+  setFrameworkLocked(id: string, locked: boolean): Framework {
+    const current = this.getFramework(id)
+    if (!current) throw new Error('内容框架不存在')
+    if (locked) {
+      const issue = frameworkIssue(current.sections)
+      if (issue) throw new Error(issue)
+      this.validateFrameworkSources(current)
+    }
+    this.db.prepare('UPDATE frameworks SET status=?,updated_at=? WHERE id=?').run(locked ? 'locked' : 'draft', new Date().toISOString(), id)
+    return this.getFramework(id)!
+  }
   removeFramework(id: string): void { this.db.prepare('DELETE FROM frameworks WHERE id=?').run(id) }
   /** 框架版本历史（PRD §4.7：换模型/重生成→旧版本进历史可回滚）；倒序，含各版本章节快照 */
   listFrameworkVersions(frameworkId: string): FrameworkVersion[] {
@@ -1884,7 +1944,7 @@ export class AppDatabase {
       if (existing) {
         this.db.prepare(`UPDATE articles SET framework_id=?,account_id=?,material_ids_json=?,manual_outline=?,status=?,current_version_id=?,updated_at=? WHERE id=?`).run(
           input.frameworkId ?? null, input.accountId ?? null, JSON.stringify([...new Set(input.materialIds)]),
-          input.manualOutline, input.status, versionId, now, id
+          input.manualOutline, existing.status === 'locked' ? 'draft' : input.status, versionId, now, id
         )
       } else {
         this.db.prepare(`INSERT INTO articles(id,framework_id,account_id,material_ids_json,manual_outline,status,current_version_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`).run(
@@ -1909,7 +1969,7 @@ export class AppDatabase {
     if (!article || !draft) throw new Error('没有需要保存的工作草稿')
     if (draft.revision !== revision) throw new Error('草稿在保存期间发生变化，请重新保存')
     if (!draft.content.trim()) throw new Error('正文为空，请输入内容后保存')
-    return this.saveArticle({ ...article, source: 'manual', rawMarkdown: draft.content,
+    return this.saveArticle({ ...article, status: 'draft', source: 'manual', rawMarkdown: draft.content,
       expectedVersionId: draft.baseVersionId, draftRevision: revision })
   }
 
@@ -1936,7 +1996,12 @@ export class AppDatabase {
   }
 
   setArticleLocked(id: string, locked: boolean): Article {
-    if (!this.getArticle(id)) throw new Error('成稿不存在')
+    const article = this.getArticle(id)
+    if (!article) throw new Error('成稿不存在')
+    if (locked) {
+      const pending = this.workflow.getDraft(id)
+      if (pending && pending.content !== article.rawMarkdown) throw new Error('正文还有未保存修改，请先保存后再锁定')
+    }
     this.db.prepare('UPDATE articles SET status=?,updated_at=? WHERE id=?').run(locked ? 'locked' : 'draft', new Date().toISOString(), id)
     return this.getArticle(id)!
   }

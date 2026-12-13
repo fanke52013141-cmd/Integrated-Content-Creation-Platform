@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto'
 import type { AppDatabase } from '../database.js'
 import type { VisualAssetService } from './visual-asset-service.js'
 import type { VisualStudioService } from './visual-studio-service.js'
-import type { GeneratePictureInput, VisualImageJob } from '../../shared/visual-studio.js'
+import type { EnqueuePictureInput, VisualEnqueueResult, VisualImageJob, VisualJobAction } from '../../shared/visual-studio.js'
 import type { GenerationEvent } from '../../shared/contracts.js'
-import { pictureSignature } from '../../shared/visual-studio.js'
+import { pendingPictureJob, pictureSignature } from '../../shared/visual-studio.js'
 import { beginGenerationChild, endGenerationChild } from './generation-registry.js'
 
 /** The database owns the queue. Closing a page never owns or cancels a job. */
@@ -55,33 +55,47 @@ export class VisualStudioQueue {
       }
     }
   }
-  enqueue(input: GeneratePictureInput): VisualImageJob {
+  enqueue({ batchId = randomUUID(), ...input }: EnqueuePictureInput): VisualEnqueueResult {
+    const count = input.count ?? 1
+    if (!Number.isInteger(count) || count < 1 || count > 4) throw new Error('候选张数须为 1 至 4 的整数')
     const plan = this.store.plan(input.planId), picture = plan.pictures.find(p => p.id === input.pictureId)
     if (plan.revision !== input.expectedRevision || !picture) throw new Error('方案已更新，请重新读取')
     if (!picture.prompt.trim() || (picture.promptStale ?? plan.promptsStale)) throw new Error('请先更新本图提示词')
     const signature = pictureSignature(plan,picture)
-    const live = this.store.jobs(plan.id).find(j => j.pictureId === picture.id && ['queued','running','recovering','unknown','paused'].includes(j.status))
+    const live = pendingPictureJob(this.store.jobs(plan.id), picture.id)
     if (live) {
       if (live.signature !== signature || (['providerId','model','quality','resolution','referenceMode'] as const).some(key=>live.input[key]!==input[key])) throw new Error('本图还有旧方案任务，请先停止或处理旧任务')
-      return live
+      if ((live.input.count ?? 1) !== count) throw new Error('本图已有不同候选张数的任务，请先处理原任务')
+      return { ...live, addedCount: 0 }
     }
     const now = new Date().toISOString()
-    // 多候选（PRD §4.2「数量」）：同参数串行入队 N 个任务，drain 按 FIFO 依次产出；重复点击（参数一致）仍幂等返回首个任务
-    const count = Math.min(Math.max(input.count ?? 1, 1), 4)
-    let first: VisualImageJob | null = null
-    for (let index = 0; index < count; index += 1) {
-      const job: VisualImageJob = { id: randomUUID(),planId:plan.id,pictureId:picture.id,signature,input,status:'queued',createdAt:now,updatedAt:now }
-      this.database.atomic(() => {
+    // 同一图位要么整组入队，要么整组回滚；不能提示失败却在后台继续生成其中几张。
+    const jobs = Array.from({ length: count }, (_, index): VisualImageJob => ({
+      id: randomUUID(), batchId, candidateIndex: index + 1, planId: plan.id, pictureId: picture.id,
+      signature, input, status: 'queued', createdAt: now, updatedAt: now
+    }))
+    this.database.atomic(() => {
+      for (const job of jobs) {
         this.store.saveJob(job)
-        this.database.beginGenerationTask({ id:job.id,domain:'visuals',label:`配图：${picture.subject.slice(0,60)}` })
-      })
-      if (!first) first = job
-    }
+        const suffix = count > 1 ? `（${job.candidateIndex}/${count}）` : ''
+        this.database.beginGenerationTask({ id: job.id, domain: 'visuals', label: `配图：${picture.subject.slice(0,60)}${suffix}` })
+      }
+    })
     void this.drain()
-    return first!
+    return { ...jobs[0], addedCount: jobs.length }
   }
-  async control(id: string, action: 'pause' | 'resume' | 'retry' | 'check-result' | 'confirm-not-submitted'): Promise<void> {
+  async control(id: string, action: VisualJobAction): Promise<void> {
     const job = this.store.job(id)
+    if (action === 'cancel') {
+      // 已提交远端的任务不等同于可免费取消，只允许取消尚未发出的候选。
+      if (!['queued', 'paused'].includes(job.status) || job.remoteTaskId || this.controllers.has(id)) throw new Error('仅可取消尚未提交的候选图')
+      this.database.atomic(() => {
+        this.store.saveJob({ ...job, status: 'cancelled', error: undefined })
+        this.database.finishGenerationTask(id, 'cancelled', '已取消尚未提交的候选图')
+      })
+      this.emit(job, 'done', 'cancelled', '已取消尚未提交的候选图')
+      return
+    }
     if (action === 'pause') {
       if (!['queued','running','recovering'].includes(job.status)) throw new Error('当前任务不可暂停')
       this.store.saveJob({ ...job,status:job.status==='running'&&!job.remoteTaskId?'unknown':'paused',error:job.status==='running'&&!job.remoteTaskId?'提交期间被中止，请核对供应商是否收到':'已暂停，继续时优先续查已提交任务' })
@@ -127,7 +141,7 @@ export class VisualStudioQueue {
           this.store.saveJob({ ...job,status:'running' })
           this.database.resumeGenerationTask(job.id)
           this.emit(job,'started')
-          const asset = await this.service.generate({ ...job.input,expectedRevision:plan.revision },controller.signal,remoteTaskId => {
+          const asset = await this.service.generate({ ...job.input, count: 1, expectedRevision: plan.revision },controller.signal,remoteTaskId => {
             const latest = this.store.job(job.id)
             this.store.saveJob({ ...latest,remoteTaskId })
           })

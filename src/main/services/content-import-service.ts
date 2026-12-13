@@ -1179,6 +1179,9 @@ export class ContentImportService {
               thumbMediaId: fields.thumbMediaId ?? existing?.thumbMediaId ?? '',
               author: fields.author ?? existing?.author ?? '',
               digest: fields.digest ?? existing?.digest ?? '',
+              ...(fields.digest !== undefined && fields.digest !== existing?.digest
+                ? { digestSource: 'manual' as const, digestVersionId: layout.articleVersionId }
+                : { digestSource: existing?.digestSource, digestVersionId: existing?.digestVersionId }),
               contentSourceUrl: fields.contentSourceUrl ?? existing?.contentSourceUrl ?? '',
               importSource: batch.source
             }

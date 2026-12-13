@@ -1,4 +1,4 @@
-import { BookOpenText, FileText, Lightbulb, Settings2, X } from 'lucide-react'
+import { BookOpenText, FileText, Lightbulb, X } from 'lucide-react'
 import type { ProviderSummary } from '../../../shared/contracts'
 import type { RouteId } from './Layout'
 import { ModalBase } from './ModalBase'
@@ -10,7 +10,6 @@ import { completeFirstCreationGuide } from '../../../shared/first-creation-guide
  */
 export function FirstCreationGuide({
   open,
-  providers,
   onClose,
   onNavigate
 }: {
@@ -19,7 +18,6 @@ export function FirstCreationGuide({
   onClose(): void
   onNavigate(route: RouteId, params?: Record<string, string>): void
 }): React.JSX.Element | null {
-  const textReady = providers.some(provider => provider.enabled && provider.hasApiKey && provider.capabilities.chat && provider.verification.verified)
   const finish = (route?: RouteId, params?: Record<string, string>): void => {
     completeFirstCreationGuide(localStorage)
     onClose()
@@ -42,10 +40,10 @@ export function FirstCreationGuide({
           <BookOpenText size={20} aria-hidden />
           <span><strong>我有资料或素材</strong></span>
         </button>
-        <button className="first-creation-option" onClick={() => finish(textReady ? 'topics' : 'providers', textReady ? undefined : { returnTo: 'topics' })}>
+        <button className="first-creation-option" onClick={() => finish('topics')}>
           <Lightbulb size={20} aria-hidden />
           <span><strong>我只有一个想法</strong></span>
-          {!textReady && <span className="first-creation-option-tag"><Settings2 size={14} />需配置</span>}
+          <span className="first-creation-option-tag">可直接保存</span>
         </button>
       </div>
       <footer className="first-creation-footer">

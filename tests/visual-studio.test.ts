@@ -103,6 +103,44 @@ describe('内容配图工作台',()=>{
     const undone=s.service.undo({planId:p.id,expectedVersionId:again.currentVersionId})
     expect(undone.rawMarkdown).toBe(s.article.rawMarkdown);expect(s.db.workflow.getForm(s.article.id)).toBeNull()
   })
+  it('配图应用、重复应用、撤销均保留人工发布信息；只更新封面和过期的排版关联', async () => {
+    const s = setup()
+    let p = s.addPicture(await s.plan(), 'cover', 0)
+    const picture = p.pictures[0], cover = s.asset(p, picture)
+    p = s.service.select({ planId: p.id, expectedRevision: p.revision, pictureId: picture.id, assetId: cover.id })
+    const saved = {
+      articleId: s.article.id, layoutId: 'old-layout', coverAssetId: 'old-cover', thumbMediaId: 'old-thumb',
+      publishTitle: '周六去考场，别走错这个门', author: '作者', digest: '人工改写摘要', appId: 'wx',
+      digestSource: 'manual' as const, digestVersionId: s.article.currentVersionId,
+      contentSourceUrl: 'https://example.org/exam', importSource: { tool: '文档', format: 'markdown' as const, importedAt: '2026-12-10' }
+    }
+    s.db.workflow.saveForm(saved)
+    const applied = s.service.apply({ planId: p.id, expectedRevision: p.revision, baseVersionId: s.article.currentVersionId })
+    const expected = { ...saved, layoutId: '', coverAssetId: cover.id, thumbMediaId: '' }
+    expect(s.db.workflow.getForm(s.article.id)).toEqual(expected)
+    const revision = { publishTitle: '第二次编辑的发布标题', digest: '再次修订摘要' }
+    s.db.workflow.saveForm({ ...expected, ...revision })
+    const again = s.service.apply({ planId: p.id, expectedRevision: p.revision, baseVersionId: applied.currentVersionId })
+    expect(s.db.workflow.getForm(s.article.id)).toEqual({ ...expected, ...revision })
+    s.service.undo({ planId: p.id, expectedVersionId: again.currentVersionId })
+    expect(s.db.workflow.getForm(s.article.id)).toEqual({ ...saved, ...revision })
+  })
+  it('只插入正文图时不更换已选的封面和上传标识', async () => {
+    const s = setup()
+    let p = s.addPicture(await s.plan())
+    const pic = p.pictures[0]
+    p = s.service.select({ planId: p.id, expectedRevision: p.revision, pictureId: pic.id, assetId: s.asset(p, pic).id })
+    const saved = {
+      articleId: p.articleId, layoutId: 'layout', coverAssetId: 'cover', thumbMediaId: 'uploaded',
+      publishTitle: '人工标题', author: '作者', digest: '人工摘要', appId: 'wx', contentSourceUrl: ''
+    }
+    s.db.workflow.saveForm(saved)
+    const applied = s.service.apply({ planId: p.id, expectedRevision: p.revision, baseVersionId: s.article.currentVersionId })
+    expect(s.db.workflow.getForm(p.articleId)).toEqual({ ...saved, layoutId: '' })
+    s.db.workflow.saveForm({ ...saved, layoutId: '', coverAssetId: 'different-cover', thumbMediaId: '' })
+    s.service.undo({ planId: p.id, expectedVersionId: applied.currentVersionId })
+    expect(s.db.workflow.getForm(p.articleId)).toEqual({ ...saved, coverAssetId: 'different-cover', thumbMediaId: '' })
+  })
   it('文章改变导致锚点失效时阻止应用，用户暂存内容也不会被覆盖',async()=>{
     const s=setup();let p=s.addPicture(await s.plan());const picture=p.pictures[0],a=s.asset(p,picture)
     p=s.service.select({planId:p.id,pictureId:picture.id,assetId:a.id,expectedRevision:p.revision})

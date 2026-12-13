@@ -700,7 +700,7 @@ export interface GenerateTopicsInput {
 export interface GenerateTopicsResult {
   topics: Topic[]
   /** 失败项携带当次的账号/关键词分配，供「重试这一条」原位重跑 */
-  failed: Array<{ index: number; message: string; accountId?: string; seedKeyword?: string }>
+  failed: Array<{ index: number; message: string; taskId?: string; accountId?: string; seedKeyword?: string }>
 }
 
 /** 单条重试：按失败项当时的分配重新生成一个选题 */
@@ -820,7 +820,7 @@ export interface FrameworkResearchStatus {
   count: number
   message: string
 }
-export interface GenerateFrameworksResult { frameworks: Framework[]; failed: Array<{ index: number; message: string }>; research?: FrameworkResearchStatus; skillTrace?: SkillRoundTrace[] }
+export interface GenerateFrameworksResult { frameworks: Framework[]; failed: Array<{ index: number; message: string; taskId?: string }>; research?: FrameworkResearchStatus; skillTrace?: SkillRoundTrace[] }
 /** 框架单条重试：沿用失败项当时的完整输入重新生成一个候选 */
 export interface RetryFrameworkInput { topicId?: string; accountId?: string; materialIds: string[]; templateId: string; manualTopic?: string; providerId: string; model: string; research?: boolean; useSkill?: boolean }
 export interface SaveFrameworkInput { id?: string; topicId?: string; accountId?: string; materialIds: string[]; templateId?: string; manualTopic: string; status: FrameworkStatus; sections: FrameworkSection[]; providerId?: string; model?: string }
@@ -846,7 +846,7 @@ export interface CreationRequest { id: string; kind: 'generate' | 'revise'; arti
 export interface SaveArticleInput { id?: string; frameworkId?: string; accountId?: string; materialIds: string[]; manualOutline: string; status: ArticleStatus; rawMarkdown: string; source: ArticleVersionSource; instruction?: string; providerId?: string; model?: string; expectedVersionId?: string; draftRevision?: number }
 export interface WorkDraft { articleId: string; baseVersionId: string; content: string; revision: number; updatedAt: string }
 export interface SaveWorkDraftInput { articleId: string; baseVersionId: string; content: string; expectedRevision?: number }
-export type ArticleSummary = Omit<Article, 'versions' | 'references' | 'rawMarkdown'> & { title: string; excerpt: string; hasWorkDraft: boolean; layoutStale: boolean; publicationStatus?: PublicationStatus }
+export type ArticleSummary = Omit<Article, 'versions' | 'references' | 'rawMarkdown'> & { title: string; draftTitle?: string; excerpt: string; hasWorkDraft: boolean; layoutStale: boolean; publicationStatus?: PublicationStatus }
 export interface ArticleListQuery { offset?: number; limit?: number; search?: string; status?: ArticleStatus; accountId?: string; dirtyOnly?: boolean }
 export interface ArticleListResult { items: ArticleSummary[]; total: number }
 export interface RestoreArticleVersionInput { articleId: string; versionId: string }
@@ -1086,8 +1086,9 @@ export type PublicationStatus = 'draft' | 'published' | 'failed' | 'unknown'
 export interface PublicationResolution { decision: 'received' | 'not-received' | 'unresolved'; note: string; checkedAt: string; remoteId?: string; kind?: 'manual'; publishTask?: { publishId: string; checkedAt: string } }
 export interface PublicationSnapshot { retryOf?: string; appId: string; html: string; input: PushWechatDraftInput }
 export interface Publication { id: string; articleId: string; articleVersionId: string; layoutId: string; channelId: 'wechat-official'; externalDraftId?: string; status: PublicationStatus; title: string; thumbMediaId: string; publishedUrl?: string; errorMessage?: string; retro?: PublicationRetro; /** 发表态消息 ID（msgid）：数据统计的键；当前链路只到草稿箱，待「发表」能力上线后回填 */ publishMsgid?: string; createdAt: string; updatedAt: string; snapshot?: PublicationSnapshot; resolution?: PublicationResolution; retryOf?: string }
-export interface PushWechatDraftInput { articleId: string; layoutId: string; thumbMediaId?: string; coverAssetId?: string; author?: string; digest?: string; contentSourceUrl?: string; appId?: string; publishTitle?: string }
-export interface PublishFormDraft { articleId: string; layoutId: string; appId: string; coverAssetId: string; thumbMediaId: string; author: string; digest: string; contentSourceUrl: string; importSource?: ContentImportSource; publishTitle?: string }
+export interface PublishDigestVersion { digestSource?: 'auto' | 'manual'; digestVersionId?: string }
+export interface PushWechatDraftInput extends PublishDigestVersion { articleId: string; layoutId: string; thumbMediaId?: string; coverAssetId?: string; author?: string; digest?: string; contentSourceUrl?: string; appId?: string; publishTitle?: string }
+export interface PublishFormDraft extends PublishDigestVersion { articleId: string; layoutId: string; appId: string; coverAssetId: string; thumbMediaId: string; author: string; digest: string; contentSourceUrl: string; importSource?: ContentImportSource; publishTitle?: string }
 export interface DeliveryCheck { ready: boolean; issues: string[]; localImageCount: number; title: string; articleVersionNumber: number; appId: string }
 export interface UpdatePublicationInput { id: string; status: 'published'; publishedUrl: string }
 /** 发布复盘：人工记录「目标 / 结果 / 经验」，用来喂给账号记忆 */
@@ -1145,6 +1146,7 @@ export interface GenerationEvent {
   domain: GenerationDomain
   status: 'started' | 'done' | 'failed'
   outcome?: GenerationTask['status']
+  retryOf?: GenerationTask['retryOf']
   message?: string
   at: string
 }
@@ -1160,6 +1162,10 @@ export interface GenerationTask {
   finishedAt?: string
   articleId?: string
   resultIds?: string[]
+  candidates?: Array<{ index: number; label: string; completed: boolean; message?: string; resultId?: string }>
+  retryOf?: { taskId: string; index?: number }
+  /** 本次执行的原始状态不变；所有未完成候选已由后续重试补齐。 */
+  recovered?: boolean
 }
 
 /** 本地导出/备份的返回：path 为 null 表示用户取消 */
@@ -1323,6 +1329,7 @@ export interface MoliuApi {
     cancel(domain: GenerationDomain): Promise<{ cancelled: boolean }>
     active(): Promise<GenerationDomain[]>
     list(limit?: number): Promise<GenerationTask[]>
+    retryCandidate(input: { taskId: string; index: number }): Promise<{ resultId: string }>
     /** 订阅生成任务 started/done/failed 事件（跨页面提示用） */
     events(callback: (event: GenerationEvent) => void): () => void
   }
@@ -1554,8 +1561,6 @@ export interface MoliuApi {
     publish(input: { publicationId: string }): Promise<Publication>
     /** 续查进行中的发表任务（unknown 记录的「核对发表结果」） */
     checkPublish(input: { publicationId: string }): Promise<Publication>
-    /** 小绿书（图片消息 newspic）草稿：≤20 张图，走永久素材，不产生排版稿快照 */
-    pushNewsPicDraft(input: { title: string; imageAssetIds: string[]; digest?: string }): Promise<{ mediaId: string; count: number }>
     /** 上传公众号正文图片并返回可用于粘贴的 HTML；不创建草稿 */
     update(input: UpdatePublicationInput): Promise<Publication>
     /** 记录发布复盘（目标/结果/经验），传空即清除 */

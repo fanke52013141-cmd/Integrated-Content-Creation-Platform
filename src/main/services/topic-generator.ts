@@ -1,3 +1,4 @@
+import { currentGenerationId } from './task-runner.js'
 import { escapeXml, serializeAccountXml } from '../../shared/domain.js'
 import type {
   GenerateTopicsInput,
@@ -72,7 +73,7 @@ export class TopicGenerator {
       const cached = historyCache.get(key)
       if (cached) return cached
       const titles = this.database.listTopics()
-        .filter((topic) => !accountId || topic.accountIds.includes(accountId))
+        .filter((topic) => accountId ? topic.accountIds.includes(accountId) : topic.accountIds.length === 0)
         .slice(0, 30)
         .map((topic) => topic.fields['选题主题'] || Object.values(topic.fields)[0] || '')
         .filter(Boolean)
@@ -80,6 +81,14 @@ export class TopicGenerator {
       return titles
     }
 
+    const taskId = currentGenerationId('topics')
+    if (taskId) this.database.workflow.candidates.plan(taskId, assignments.map(({ account, seedKeyword }) => ({
+      label: [account?.name, seedKeyword].filter(Boolean).join(' · '),
+      input: {
+        providerId: input.providerId, model: input.model, accountId: account?.id,
+        seedKeyword, relatedHotFavoriteIds: favoriteIds
+      }
+    })))
     const work = assignments.map((assignment, index) =>
       this.generateOne({
         accountId: assignment.account?.id,
@@ -96,6 +105,9 @@ export class TopicGenerator {
         total: assignments.length,
         onStream,
         signal
+      }).catch(error => {
+        if (taskId) this.database.workflow.candidates.record(taskId, index + 1, { error: readableError(error) })
+        throw error
       })
     )
     const settled = await Promise.allSettled(work)
@@ -105,6 +117,7 @@ export class TopicGenerator {
       if (result.status === 'fulfilled') topics.push(result.value)
       else failed.push({
         index: index + 1,
+        ...(taskId ? { taskId } : {}),
         message: readableError(result.reason),
         accountId: assignments[index].account?.id,
         seedKeyword: assignments[index].seedKeyword
@@ -126,7 +139,7 @@ export class TopicGenerator {
     const favorites = this.database.listHotFavorites().filter((favorite) => favoriteIds.includes(favorite.id))
     if (favorites.length !== favoriteIds.length) throw new Error('部分收藏热点不存在或已被删除')
     const historyTitles = this.database.listTopics()
-      .filter((topic) => !input.accountId || topic.accountIds.includes(input.accountId))
+      .filter((topic) => input.accountId ? topic.accountIds.includes(input.accountId) : topic.accountIds.length === 0)
       .slice(0, 30)
       .map((topic) => topic.fields['选题主题'] || Object.values(topic.fields)[0] || '')
       .filter(Boolean)
@@ -164,6 +177,8 @@ export class TopicGenerator {
     onStream?: (event: StreamEvent) => void
     signal?: AbortSignal
   }): Promise<Topic> {
+    const taskId = currentGenerationId('topics')
+    const candidateIndex = (taskId && this.database.workflow.candidates.retryOf(taskId)?.index) || input.index + 1
     input.onStream?.({ phase: 'start', index: input.index, total: input.total })
     const request: UnifiedRequest = {
       providerId: input.providerId,
@@ -185,7 +200,7 @@ export class TopicGenerator {
             `<热搜关键词>${escapeXml(input.seedKeyword)}</热搜关键词>`,
             serializeFavoriteHotspotsXml(input.favorites),
             serializeHistoryTitlesXml(input.historyTitles),
-            `<生成任务>第 ${input.index + 1} 个独立选题，请与其他可能的方向保持差异。</生成任务>`
+            `<生成任务>第 ${candidateIndex} 个独立选题，请与其他可能的方向保持差异。</生成任务>`
           ].filter(Boolean).join('\n\n')
         }
       ]
@@ -198,35 +213,41 @@ export class TopicGenerator {
     const fields = parseTopicJson(response.content, input.schema)
     // 三维评估随新提示词输出；旧提示词/旧模型缺该项时不阻断选题生成
     const assessment = extractTopicAssessment(response.content)
-    const topic = this.database.saveTopic({
-      seedKeyword: input.seedKeyword,
-      accountIds: input.accountId ? [input.accountId] : [],
-      relatedHotIds: input.favorites.map((favorite) => favorite.id),
-      status: 'draft',
-      source: 'ai',
-      fields,
-      assessment,
-      providerId: response.providerId,
-      model: response.model
-    })
-    if (input.accountId && input.accountVersionId) this.database.createArtifactReference({
-      sourceType: 'account-profile',
-      sourceId: input.accountId,
-      sourceVersionId: input.accountVersionId,
-      sourceStatusSnapshot: input.accountStatus,
-      targetType: 'topic',
-      targetId: topic.id
-    })
-    for (const favorite of input.favorites) {
-      this.database.createArtifactReference({
-        sourceType: 'hot-favorite',
-        sourceId: favorite.id,
-        sourceVersionId: favorite.id,
-        sourceStatusSnapshot: 'locked',
+    if (input.signal?.aborted) throw new GatewayError('CancelledError', '已取消本次生成')
+    // 产物和成功标记一起提交，崩溃重开时不重复生成已经落库的候选。
+    const topic = this.database.atomic(() => {
+      const topic = this.database.saveTopic({
+        seedKeyword: input.seedKeyword,
+        accountIds: input.accountId ? [input.accountId] : [],
+        relatedHotIds: input.favorites.map((favorite) => favorite.id),
+        status: 'draft',
+        source: 'ai',
+        fields,
+        assessment,
+        providerId: response.providerId,
+        model: response.model
+      })
+      if (input.accountId && input.accountVersionId) this.database.createArtifactReference({
+        sourceType: 'account-profile',
+        sourceId: input.accountId,
+        sourceVersionId: input.accountVersionId,
+        sourceStatusSnapshot: input.accountStatus,
         targetType: 'topic',
         targetId: topic.id
       })
-    }
+      for (const favorite of input.favorites) {
+        this.database.createArtifactReference({
+          sourceType: 'hot-favorite',
+          sourceId: favorite.id,
+          sourceVersionId: favorite.id,
+          sourceStatusSnapshot: 'locked',
+          targetType: 'topic',
+          targetId: topic.id
+        })
+      }
+      if (taskId) this.database.workflow.candidates.record(taskId, candidateIndex, { id: topic.id })
+      return topic
+    })
     input.onStream?.({ phase: 'complete', index: input.index, total: input.total })
     return topic
   }

@@ -26,7 +26,8 @@ import { SourceBadge } from '../components/SourceBadge'
 import { CreationHistory } from '../components/CreationHistory'
 import { MaterialPicker } from '../components/MaterialPicker'
 import { useGenerationStream, isCancelError } from '../hooks/useGenerationStream'
-import { useDraftSelection, useDraftState } from '../hooks/useDraftState'
+import { useEditorialDraft, useFrameworkDraft } from '../hooks/useEditorialDraft'
+import { frameworkIssue, frameworkOptions, frameworkTitle, writingMaterials, writingOutline } from '../../../shared/editorial-context'
 import { useWorkDraft } from '../hooks/useWorkDraft'
 import { useReportWork } from '../active-work'
 import { resolveAccountSelection } from '../../../shared/creation-state'
@@ -37,15 +38,26 @@ import { errorMessage, formatDate, markdownTitle, sanitizeHtml, MISSING_MODEL_ME
 
 const BLANK_ARTICLE = '# 未命名文章\n\n'
 
-interface ArticlesPageProps { accounts: AccountProfileSummary[]; providers: ProviderSummary[]; currentAccountId?: string; onNavigate(route: RouteId, params?: Record<string, string>): void; focusFrameworkId?: string; focusArticleId?: string; importMode?: boolean; onBlankRequested?(): void; dirtyOnly?: boolean; showDrafts?: boolean; showToast(toast: ToastState): void }
+interface ArticlesPageProps { accounts: AccountProfileSummary[]; providers: ProviderSummary[]; currentAccountId?: string; onNavigate(route: RouteId, params?: Record<string, string>): void; focusFrameworkId?: string; focusArticleId?: string; resumeComposer?: boolean; importMode?: boolean; onBlankRequested?(): void; dirtyOnly?: boolean; showDrafts?: boolean; showToast(toast: ToastState): void }
 
-export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate, focusFrameworkId, focusArticleId, importMode, onBlankRequested, dirtyOnly, showDrafts, showToast }: ArticlesPageProps): React.JSX.Element {
+export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate, focusFrameworkId, focusArticleId, resumeComposer, importMode, onBlankRequested, dirtyOnly, showDrafts, showToast }: ArticlesPageProps): React.JSX.Element {
   const { confirm, ConfirmPortal } = useConfirm()
   const stream = useGenerationStream('articles')
   const [articles, setArticles] = useState<ArticleSummary[]>([])
   const [frameworks, setFrameworks] = useState<Framework[]>([])
   const [materials, setMaterials] = useState<Material[]>([])
-  const [selectedId, setSelectedId] = useState('')
+  const [selectedId, setSelectedIdState] = useState('')
+  const activeArticle = useRef('')
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  function setSelectedId(id: string): void {
+    activeArticle.current = id
+    setSelectedIdState(id)
+  }
+  // 后台任务只可切换仍在等待它的编辑器，不能覆盖后来打开的另一篇。
+  function selectIfCurrent(startingId: string, resultId: string): void {
+    if (mounted.current && activeArticle.current === startingId) setSelectedId(resultId)
+  }
   const workspaceRef = useRef<HTMLDivElement>(null)
   const [compactLibrary, setCompactLibrary] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
@@ -56,25 +68,35 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  const [frameworkId, setFrameworkId] = useState('')
-  const [accountId, setAccountId] = useState(currentAccountId ?? '')
-  // F08：勾了哪几条素材也是 composer 的一部分，切去素材库补素材再回来必须还在
-  const [materialIds, setMaterialIds] = useDraftSelection('article-materials')
-  const [manualOutline, setManualOutline] = useDraftState('article-outline')
-  const [count, setCount] = useState(1)
-  // 文风体检自动修正默认开启：只在体检发现 medium/high 问题时才产生额外改稿调用，达标候选零额外成本
-  const [polish, setPolish] = useState(true)
+  // 独立写作与不同框架入口各存一份；从素材库返回时恢复原会话，而非把旧素材附在新稿上。
+  const owner = currentAccountId ?? 'none'
+  const lastOpened = useEditorialDraft('article-last-opened:' + owner, { id: '' })
+  const recent = useEditorialDraft('article-recent:' + owner, { origin: '' })
+  const origin = focusFrameworkId || recent.value.origin
+  const composer = useEditorialDraft('article-composer:' + owner + ':' + (origin || 'manual'), {
+    frameworkId: '', accountId: currentAccountId ?? '', count: 1, polish: true, manualOutline: '',
+    added: [] as string[], excluded: [] as string[], keepAccount: false
+  })
+  const { frameworkId, count, polish, manualOutline, added, excluded } = composer.value
+  const accountId = resolveAccountSelection({ current: composer.value.accountId, accounts, currentAccountId, initialized: composer.stored }).accountId
+  const setCount = (value: number): void => composer.patch({ count: value })
+  function chooseFramework(value: string): void {
+    setComposeError(undefined)
+    if (value !== frameworkId) composer.patch({ frameworkId: value, excluded: [], keepAccount: false })
+  }
   const [revising, setRevising] = useState(false)
-  const [revisionMode, setRevisionMode] = useState<ReviseArticleInput['revisionMode']>('new-version')
+  const revisionOptions = useEditorialDraft('article-revision-options:' + selectedId, {
+    revisionMode: 'new-version' as ReviseArticleInput['revisionMode'], alignFramework: true, count: 1
+  })
+  const { revisionMode, alignFramework, count: revisionCount } = revisionOptions.value
   const [requestId, setRequestId] = useState('')
   const [requests, setRequests] = useState<CreationRequest[]>([])
   const failedRequest = useRef<{ kind: 'generate'; input: GenerateArticlesInput } | { kind: 'revise'; input: ReviseArticleInput } | undefined>(undefined)
   const [lastFailed, setLastFailed] = useState<Array<{ index: number; message: string }>>([])
-  const [instruction, setInstruction, clearInstruction] = useDraftState('article-instruction')
-  const [alignFramework, setAlignFramework] = useState(true)
+  const revision = useEditorialDraft('article-instruction:' + selectedId, { text: '' })
+  const instruction = revision.value.text
+  const setInstruction = (text: string): void => text ? revision.patch({ text }) : revision.clear()
   const [editorMode, setEditorMode] = useState<'visual' | 'source' | 'split' | 'rich'>('source')
-  const [inheritedMaterials, setInheritedMaterials] = useState(false)
-  const [frameworkAccountHint, setFrameworkAccountHint] = useState('')
   const [listQuery, setListQuery] = useState('')
   const [query, setQuery] = useState('')
   const listSequence = useRef(0)
@@ -88,7 +110,8 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
   const listKey = JSON.stringify([page, query, listStatus, accountFilter, dirtyOnly, currentAccountId])
   const listLoading = loadedListKey !== listKey || listQuery !== query
   // F19：写作参数是「一次性」的，进入编辑后默认收起，避免常驻在正文上方抢走注意力
-  const [composerOpen, setComposerOpen] = useState(false)
+  const [composerOpen, setComposerOpen] = useState(Boolean(resumeComposer))
+  const [composerReady, setComposerReady] = useState(false)
   // 必填校验内联提示：跟随缺失字段就近展示，而不是只靠一闪而过的 toast
   const [composeError, setComposeError] = useState<{ field: 'outline' | 'model'; message: string }>()
   const outlineInputRef = useRef<HTMLTextAreaElement>(null)
@@ -105,21 +128,44 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
   const models = useMemo(() => availableModels(providers), [providers])
   const [modelTarget, setModelTarget] = useModelTarget(models, undefined, 'article.generate')
   const [revisionTarget, setRevisionTarget] = useModelTarget(models, 'moliu:revision-model', 'article.revise')
-  const [selected, setSelected] = useState<Article>()
+  const [loadedArticle, setSelected] = useState<Article>()
+  const selected = loadedArticle?.id === selectedId ? loadedArticle : undefined
   useEffect(() => { let alive = true; if (selected?.id !== selectedId) setSelected(undefined); if (selectedId) void window.moliu.articles.get(selectedId).then(value => { if (alive) setSelected(value ?? undefined) }).catch(error => showToast({ type: 'error', message: errorMessage(error) })); return () => { alive = false } }, [selectedId, articles])
   const selectedFramework = frameworks.find((framework) => framework.id === frameworkId)
   const usableMaterials = materials.filter((material) => material.kind !== 'image')
+  const available = new Set(usableMaterials.map(item => item.id))
+  const inherited = selectedFramework?.materialIds ?? []
+  const materialIds = writingMaterials(inherited, added, excluded, available)
+  const inheritedCount = inherited.filter(id => materialIds.has(id) && !added.includes(id)).length
+  const missingCount = new Set([...inherited, ...added].filter(id => !excluded.includes(id) && !available.has(id))).size
+  const frameworkDraft = useFrameworkDraft(selectedFramework)
+  const frameworkAccountHint = !composer.value.keepAccount && selectedFramework?.accountId !== accountId ? selectedFramework?.accountId : undefined
+  const outline = writingOutline(selectedFramework?.rawXml, manualOutline)
+  const outlineIssue = !composerReady ? '正在加载写作资料'
+    : frameworkId && !selectedFramework ? '所选内容框架已删除，请更换或解除关联'
+    : frameworkDraft.stored ? '所选框架有尚未保存的本地暂存，请先保存或放弃暂存'
+    : selectedFramework ? frameworkIssue(selectedFramework.sections) : ''
+  function toggleMaterial(id: string, checked: boolean): void {
+    const manual = new Set(added)
+    const ignored = new Set(excluded)
+    if (checked) { manual.add(id); ignored.delete(id) }
+    else { manual.delete(id); if (inherited.includes(id)) ignored.add(id) }
+    composer.patch({ added: [...manual], excluded: [...ignored] })
+  }
   // 正文按文章隔离的工作草稿：切页、切文章、重启后回到用户最后写下的字
   const { draft, dirty, setDraft, markSaved, discard, flush, status: draftStatus, conflict: draftConflict, error: draftError } = useWorkDraft(selected?.id ?? '', selected?.rawMarkdown ?? '', selected?.currentVersionId ?? '')
-  const accountInitialized = useRef(false)
   useReportWork(selected ? {
     articleId: selected.id,
-    title: articleTitle(selected.rawMarkdown),
+    title: articleTitle(dirty ? draft : selected.rawMarkdown),
     accountId: selected.accountId,
     versionCount: selected.versionCount,
     status: selected.status,
     dirty, savedMarkdown: selected.rawMarkdown, currentVersionId: selected.currentVersionId
   } : {}, 'articles')
+
+  useEffect(() => {
+    if (selected && lastOpened.value.id !== selected.id) lastOpened.patch({ id: selected.id })
+  }, [selected?.id])
 
   // 消费一次性入口，避免刷新、前进/后退或 StrictMode 重放时重复落库。
   const handledBlank = useRef(false)
@@ -155,47 +201,62 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     return () => { alive = false }
   }, [selected?.id])
 
+  const latestList = useRef(refreshList)
+  latestList.current = refreshList
   async function refreshList(): Promise<void> {
     const sequence = ++listSequence.current
     const result = await window.moliu.articles.listSummaries({ limit: 30, offset: page * 30, search: query, status: listStatus === 'all' ? undefined : listStatus, accountId: accountFilter === 'current' ? currentAccountId : undefined, dirtyOnly })
     if (sequence !== listSequence.current) return
     setTotal(result.total); setArticles(result.items); setLoadedListKey(listKey)
-    setSelectedId(current => current || focusArticleId || result.items[0]?.id || '')
+    const current = activeArticle.current
+    const filtered = Boolean(query || page || accountFilter === 'current' || listStatus !== 'all' || dirtyOnly)
+    if (!current || (filtered && !result.items.some(item => item.id === current))) {
+      const resumeId = !filtered && !focusArticleId && !importMode && !onBlankRequested &&
+        result.items.some(item => item.id === lastOpened.value.id) ? lastOpened.value.id : ''
+      setSelectedId(resumeId || result.items[0]?.id || '')
+    }
   }
   async function refresh(): Promise<void> {
-    const [nextFrameworks, nextMaterials, nextRequests] = await Promise.all([window.moliu.frameworks.list(), window.moliu.materials.list(), window.moliu.articles.listRequests(), refreshList()])
+    const [nextFrameworks, nextMaterials, nextRequests] = await Promise.all([window.moliu.frameworks.list(), window.moliu.materials.list(), window.moliu.articles.listRequests(), latestList.current()])
     setRequests(nextRequests); setFrameworks(nextFrameworks); setMaterials(nextMaterials)
-    // 勾选可跨页保留，但素材可能已在素材库被删除：留着的 id 会让生成整体报错
-    setMaterialIds((current) => new Set([...current].filter((id) => nextMaterials.some((item) => item.id === id && item.kind !== 'image'))))
-    if (focusFrameworkId && nextFrameworks.some((f) => f.id === focusFrameworkId)) { setFrameworkId(focusFrameworkId); setComposerOpen(true) }
+    setComposerReady(true)
   }
+  const handledFramework = useRef('')
+  useEffect(() => {
+    if (!focusFrameworkId) { handledFramework.current = ''; return }
+    if (!composerReady || handledFramework.current === focusFrameworkId) return
+    handledFramework.current = focusFrameworkId
+    if (!frameworks.some(item => item.id === focusFrameworkId)) {
+      showToast({ type: 'warning', message: '原框架不存在，请重新选择' })
+      return
+    }
+    if (frameworkId !== focusFrameworkId) {
+      composer.patch({ frameworkId: focusFrameworkId, added: [], excluded: [], manualOutline: '', keepAccount: false })
+    }
+    recent.patch({ origin: focusFrameworkId })
+    setComposerOpen(true)
+  }, [focusFrameworkId, composerReady])
   useEffect(() => { void refresh().catch(error => showToast({ type: 'error', message: errorMessage(error) })) }, [])
   useEffect(() => { if (listQuery === query) return; const timer = window.setTimeout(() => { setQuery(listQuery); setPage(0) }, 250); return () => window.clearTimeout(timer) }, [listQuery, query])
   useEffect(() => { void refreshList().catch(error => showToast({ type: 'error', message: errorMessage(error) })); return () => { listSequence.current++ } }, [page, query, listStatus, accountFilter, dirtyOnly, currentAccountId])
   useEffect(() => { setPage(0) }, [listStatus, accountFilter, dirtyOnly, currentAccountId])
   useEffect(() => { listResultsRef.current?.scrollTo({ top: 0 }) }, [loadedListKey])
   useEffect(() => { if (focusArticleId) setSelectedId(focusArticleId) }, [focusArticleId])
-  useEffect(() => {
-    // 未初始化才补默认账号；用户主动选「不使用账号定位」必须保持为空
-    const next = resolveAccountSelection({ current: accountId, accounts, currentAccountId, initialized: accountInitialized.current })
-    accountInitialized.current = next.initialized
-    if (next.accountId !== accountId) setAccountId(next.accountId)
-  }, [accountId, accounts, currentAccountId])
-  useEffect(() => {
-    if (!selectedFramework) { setFrameworkAccountHint(''); return }
-    // 框架带素材时直接沿用（用户改过会覆盖用户选择，因此仅在切换框架时执行一次）
-    if (selectedFramework.materialIds.length) {
-      setMaterialIds(new Set(selectedFramework.materialIds))
-      setInheritedMaterials(true)
+  function openResult(id: string): void {
+    if (!articles.some(item => item.id === id)) {
+      setListQuery(''); setQuery(''); setPage(0); setAccountFilter('all'); setListStatus('all')
     }
-    // 框架账号与当前写作账号不同属实质变更，交给用户显式确认而非静默覆盖
-    setFrameworkAccountHint(selectedFramework.accountId && selectedFramework.accountId !== accountId ? selectedFramework.accountId : '')
-  }, [selectedFramework?.id])
-
+    setSelectedId(id)
+    setLibraryOpen(false)
+  }
   const filteredArticles = articles
 
   async function generate(candidateCount: number = count): Promise<void> {
     const target = decodeModelTarget(modelTarget)
+    if (outlineIssue) {
+      setComposeError({ field: 'outline', message: outlineIssue })
+      return
+    }
     if (!frameworkId && !manualOutline.trim()) {
       setComposeError({ field: 'outline', message: '还差写作基线：选择内容框架，或粘贴手动框架，二选一即可开始。' })
       outlineInputRef.current?.focus()
@@ -212,8 +273,15 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
       failedRequest.current = { kind: 'generate', input: request }
       const result = await stream.run(() => window.moliu.articles.generate(request))
       setRequestId(result.requestId ?? '')
-      await refresh(); if (result.articles[0]) setSelectedId(result.articles[0].id)
-      if (result.articles.length) setComposerOpen(false)
+      await refresh()
+      if (result.articles[0]) {
+        if (mounted.current && (activeArticle.current === selectedId || !selectedId)) openResult(result.articles[0].id)
+        setComposerOpen(false)
+        if (!result.failed.length) {
+          composer.clear(true)
+          recent.clear(true)
+        }
+      }
       setLastFailed(result.failed)
       if (stream.isCancelled()) { showToast({ type: 'info', message: `已取消，保留 ${result.articles.length} 篇已完成结果` }); return }
       // 体检轨迹在折叠的生成历史里，第一触点的 toast 要带上，用户不用翻记录就能看到改了什么
@@ -233,17 +301,31 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     setRevising(true)
     try {
       const persistedDraft = await flush()
-      const request: ReviseArticleInput = { articleId: selected.id, revisionMode, instruction: instruction.trim(), alignFramework, providerId: target.providerId, model: target.modelId, count: revisionMode === 'new-version' ? 1 : count, baseMarkdown: dirty ? draft : undefined, expectedVersionId: selected.currentVersionId, draftRevision: persistedDraft?.revision ?? 0 }
+      const request: ReviseArticleInput = { articleId: selected.id, revisionMode, instruction: instruction.trim(), alignFramework, providerId: target.providerId, model: target.modelId, count: revisionMode === 'new-version' ? 1 : revisionCount, baseMarkdown: dirty ? draft : undefined, expectedVersionId: selected.currentVersionId, draftRevision: persistedDraft?.revision ?? 0 }
       failedRequest.current = { kind: 'revise', input: request }
       const result = await stream.run(() => window.moliu.articles.revise(request))
       setRequestId(result.requestId ?? '')
       // 写回方式由显式模式决定。另存候选时，
       // 原稿的工作草稿仍是用户尚未决定是否采纳的内容，不能因生成候选被清除。
       const revisedCurrentArticle = result.articles.some((article) => article.id === selected.id)
-      await refresh(); if (result.articles[0]) setSelectedId(result.articles[0].id); clearInstruction()
-      if (revisedCurrentArticle) { const saved = result.articles.find(item => item.id === selected.id)!; setSelected(saved); await markSaved({ currentVersionId: saved.currentVersionId, consumedContent: request.baseMarkdown ?? selected.rawMarkdown, rebase: false }) }
+      const saved = result.articles.find(item => item.id === selected.id)
+      if (result.articles.length > 0 && !result.failed.length) revision.clear(true)
+      if (saved) {
+        if (mounted.current && activeArticle.current === selected.id) setSelected(saved)
+        await markSaved({ currentVersionId: saved.currentVersionId, consumedContent: request.baseMarkdown ?? selected.rawMarkdown, rebase: false })
+      }
+      await refresh()
+      const resultId = result.articles[0]?.id
+      const inBackground = !mounted.current || activeArticle.current !== selected.id
+      if (!inBackground && resultId && revisionMode !== 'new-version') selectIfCurrent(selected.id, resultId)
       setLastFailed(result.failed)
       if (stream.isCancelled()) { showToast({ type: 'info', message: `已取消，保留 ${result.articles.length} 篇已完成结果` }); return }
+      if (resultId && inBackground) {
+        showToast({ type: result.failed.length ? 'warning' : 'success',
+          message: '《' + articleTitle(selected.rawMarkdown).slice(0, 40) + '》改稿已完成' + (result.failed.length ? '，部分候选失败' : ''),
+          action: { label: '查看', onClick: () => mounted.current ? openResult(resultId) : onNavigate('articles', { articleId: resultId }) } })
+        return
+      }
       showToast({ type: result.failed.length ? 'warning' : 'success', message: result.failed.length ? `已完成 ${result.articles.length} 个改稿候选，${result.failed.length} 个失败` : revisedCurrentArticle ? '改稿新版本已保存' : '改稿备选稿已保存，请比较并采纳' })
     } catch (error) {
       showToast(isCancelError(error) ? { type: 'info', message: '已取消改稿' } : { type: 'error', message: errorMessage(error) })
@@ -259,7 +341,7 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     try {
       if (!requestId) throw new Error('未找到原始请求，请打开生成结果记录')
       const result = await stream.run(() => window.moliu.articles.retryRequest(requestId))
-      await refresh(); if (result.articles[0]) setSelectedId(result.articles[0].id)
+      await refresh(); if (result.articles[0]) selectIfCurrent(selectedId, result.articles[0].id)
       setLastFailed(result.failed)
       showToast({ type: !result.articles.length ? 'error' : result.failed.length ? 'warning' : 'success', message: result.failed.length ? `补生成 ${result.articles.length} 篇，${result.failed.length} 篇失败` : `已生成 ${result.articles.length} 篇成稿` })
     } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
@@ -267,7 +349,7 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
   }
   async function saveManual(): Promise<void> {
     if (!selected || !draft.trim()) return
-    try { const persisted = await flush(); if (!persisted) return; const saved = await window.moliu.articles.commitDraft(selected.id, persisted.revision); setSelected(saved); setSelectedId(saved.id); await markSaved({ currentVersionId: saved.currentVersionId, consumedContent: persisted.content }); await refresh(); showToast({ type: 'success', message: '手动编辑已保存为新版本' }) }
+    try { const persisted = await flush(); if (!persisted) return; const saved = await window.moliu.articles.commitDraft(selected.id, persisted.revision); if (activeArticle.current === selected.id) setSelected(saved); await markSaved({ currentVersionId: saved.currentVersionId, consumedContent: persisted.content }); await refresh(); showToast({ type: 'success', message: '手动编辑已保存为新版本' }) }
     catch (error) { showToast({ type: 'error', message: `保存失败，内容仍留在本地草稿：${errorMessage(error)}` }) }
   }
   async function saveAsNew(): Promise<void> {
@@ -275,7 +357,7 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     try {
       const local = await flush()
       const saved = await window.moliu.articles.save({ frameworkId: selected.frameworkId, accountId: selected.accountId, materialIds: selected.materialIds, manualOutline: selected.manualOutline, status: 'draft', source: 'manual', rawMarkdown: local?.content ?? draft })
-      await refresh(); setSelectedId(saved.id); showToast({ type: 'success', message: '已另存为新文章，原文章及其修改仍保留' })
+      await refresh(); selectIfCurrent(selected.id, saved.id); showToast({ type: 'success', message: '已另存为新文章，原文章及其修改仍保留' })
     } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
   }
   async function toggleLock(): Promise<void> {
@@ -289,15 +371,17 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     try { await window.moliu.articles.setLocked(selected.id, selected.status !== 'locked'); await refresh(); showToast({ type: 'success', message: selected.status === 'locked' ? '已恢复为草稿' : '已锁定成稿版本' }) } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
   }
   async function renameVersion(versionId: string, label: string): Promise<void> { if (!selected) return; try { await window.moliu.articles.renameVersion({ articleId: selected.id, versionId, label }); await refresh(); showToast({ type: 'success', message: label.trim() ? `已把这一版命名为「${label.trim()}」` : '已清除这一版的名称' }) } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) } }
-  async function restore(versionId: string): Promise<void> { if (!selected) return; if (dirty && !(await confirm({ title: '恢复历史版本', message: '恢复会放弃当前未保存修改，是否继续？', confirmLabel: '恢复' }))) return; try { await discard(); const saved = await window.moliu.articles.restore({ articleId: selected.id, versionId }); if (!saved) throw new Error('本地服务没有返回恢复结果，文章保持原样'); setSelected(saved); await markSaved({ currentVersionId: saved.currentVersionId }); await refresh(); showToast({ type: 'success', message: '已从历史版本创建新草稿' }) } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) } }
+  async function restore(versionId: string): Promise<void> { if (!selected) return; if (dirty && !(await confirm({ title: '恢复历史版本', message: '恢复会放弃当前未保存修改，是否继续？', confirmLabel: '恢复' }))) return; try { await discard(); const saved = await window.moliu.articles.restore({ articleId: selected.id, versionId }); if (!saved) throw new Error('本地服务没有返回恢复结果，文章保持原样'); if (activeArticle.current === selected.id) setSelected(saved); await markSaved({ currentVersionId: saved.currentVersionId }); await refresh(); showToast({ type: 'success', message: '已从历史版本创建新草稿' }) } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) } }
   async function remove(): Promise<void> {
     if (!selected || !(await confirm({ title: '删除这篇成稿？', message: '其全部本地版本会一并删除。', danger: true, confirmLabel: '确认' }))) return
     try {
       await window.moliu.articles.remove(selected.id)
-      setSelectedId('')
+      selectIfCurrent(selected.id, '')
+      revision.clear()
+      revisionOptions.clear()
       // 删除作品必须同时删掉浏览器中的工作草稿；否则同一设备上的后续用户
       // 仍可能从 localStorage 恢复已删除正文。
-      discard(selected.rawMarkdown)
+      await discard(selected.rawMarkdown)
       await refresh()
       showToast({ type: 'success', message: '成稿已删除' })
     } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
@@ -310,13 +394,13 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     setImporting(true)
     try {
       const saved = await window.moliu.articles.save({
-        frameworkId: fresh ? undefined : frameworkId || undefined,
-        accountId: fresh ? currentAccountId : accountId || undefined,
-        materialIds: fresh ? [] : [...materialIds],
+        // 粘贴、导入和空白都是独立稿；只有显式导入修订稿才沿用原关联。
+        accountId: currentAccountId,
+        materialIds: [],
         manualOutline: '', status: 'draft', rawMarkdown, source: 'manual'
       })
       if (fresh) { focusBlankId.current = saved.id; setEditorMode('source') }
-      setImportOpen(false); setSelectedId(saved.id); setComposerOpen(false); await refresh()
+      setImportOpen(false); openResult(saved.id); setComposerOpen(false); await refresh()
       showToast({ type: 'success', message: `${label}已保存为本地草稿` })
     } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
     finally { setImporting(false) }
@@ -353,14 +437,14 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
           {articles.length ? <VirtualList items={filteredArticles} estimateSize={() => 100} renderItem={(article) => (
             <button key={article.id} disabled={listLoading} aria-current={article.id === selectedId ? 'true' : undefined} className={`article-list-item ${article.id === selectedId ? 'active' : ''}`} onClick={() => { setSelectedId(article.id); setLibraryOpen(false) }}>
               <span className={`badge ${article.status === 'locked' ? 'primary' : 'warning'}`}>{article.status === 'locked' ? '已锁定' : '草稿'}</span>
-              <strong title={article.title}>{article.title}</strong>
+              <strong title={article.title}>{('draftTitle' in article && typeof article.draftTitle === 'string' && article.draftTitle) || article.title}</strong>
               <small>第 {article.versionCount} 版 · {formatDate(article.updatedAt)}</small>
-              {article.hasWorkDraft && <em>待保存修改</em>}
+              {article.hasWorkDraft && <em>本地暂存 · 待保存修改</em>}
             </button>
           )} /> : !listLoading && <div className="article-list-empty"><BookOpenText size={28} /><span>{query || listStatus !== 'all' || accountFilter !== 'all' || dirtyOnly ? '没有匹配的文章' : '暂无文章'}</span></div>}
         </div>
         <Pagination className="article-pagination" page={page} pageSize={30} total={total} disabled={listLoading} onPageChange={setPage} />
-        <CreationHistory requests={requests} run={stream.run} refresh={refresh} openArticle={(id) => { setSelectedId(id); setLibraryOpen(false) }} showToast={showToast} />
+        <CreationHistory requests={requests} run={stream.run} refresh={refresh} openArticle={openResult} currentArticleId={selectedId} showToast={showToast} />
 
       </>
 
@@ -386,15 +470,29 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     <ModalBase open={composerOpen} onClose={() => { if (!stream.active) { setComposerOpen(false); setComposeError(undefined) } }} titleId="article-composer-title" className="article-composer-dialog" closeOnOverlay={!stream.active}>
       <header className="article-composer-heading"><div><h2 id="article-composer-title">新建草稿</h2></div><button className="icon-button" aria-label="关闭新建草稿" disabled={stream.active} onClick={() => { setComposerOpen(false); setComposeError(undefined) }}><X size={20} /></button></header>
       <div className="article-composer-body">
-      <div className="article-compose-grid"><label className="field"><span>内容框架</span><Select value={frameworkId} onChange={(value) => { setComposeError(undefined); setFrameworkId(value) }} placeholder="不关联框架" ariaLabel="内容框架" options={[{ value: '', label: '不关联框架' }, ...frameworks.map((framework) => ({ value: framework.id, label: framework.manualTopic || `框架 · ${framework.sections.length} 个章节`, hint: `V${framework.versionCount}` }))]} /></label><label className="field"><span>账号定位</span><Select value={accountId} onChange={setAccountId} placeholder="不使用账号定位" ariaLabel="账号定位" options={[{ value: '', label: '不使用账号定位' }, ...accounts.map((account) => ({ value: account.id, label: account.name, hint: account.status === 'draft' ? '草稿' : undefined }))]} /></label><label className="field"><span>模型</span><Select value={modelTarget} onChange={(value) => { setComposeError(undefined); setModelTarget(value) }} placeholder="选择模型" ariaLabel="模型" options={[{ value: '', label: '选择模型' }, ...models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))]} /></label></div>
-      <label className="field article-outline-field"><span>手动框架</span><textarea ref={outlineInputRef} name="manualOutline" aria-invalid={composeError?.field === 'outline' || undefined} autoComplete="off" rows={3} value={manualOutline} maxLength={30000} onChange={(event) => { setComposeError(undefined); setManualOutline(event.target.value) }} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); void generate() } }} placeholder="输入文章结构（Ctrl+Enter 直接生成）" /></label>
+      <div className="article-compose-grid"><label className="field"><span>内容框架</span><Select detailed value={frameworkId} onChange={chooseFramework} placeholder="不关联框架" ariaLabel="内容框架" options={[{ value: '', label: '不关联框架' }, ...frameworkOptions(frameworks)]} /></label><label className="field"><span>账号定位</span><Select value={accountId} onChange={value => composer.patch({ accountId: value, keepAccount: false })} placeholder="不使用账号定位" ariaLabel="账号定位" options={[{ value: '', label: '不使用账号定位' }, ...accounts.map((account) => ({ value: account.id, label: account.name, hint: account.status === 'draft' ? '草稿' : undefined }))]} /></label><label className="field"><span>模型</span><Select value={modelTarget} onChange={(value) => { setComposeError(undefined); setModelTarget(value) }} placeholder="选择模型" ariaLabel="模型" options={[{ value: '', label: '选择模型' }, ...models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))]} /></label></div>
+      <label className="field article-outline-field"><span>{frameworkId ? '补充提纲（与框架冲突时优先）' : '手动框架'}</span><textarea ref={outlineInputRef} name="manualOutline" aria-invalid={composeError?.field === 'outline' || undefined} autoComplete="off" rows={3} value={manualOutline} maxLength={30000} onChange={(event) => { setComposeError(undefined); composer.patch({ manualOutline: event.target.value }) }} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); void generate() } }} placeholder="输入文章结构（Ctrl+Enter 直接生成）" /></label>
+      {composerReady && outlineIssue && !composeError && <p role="alert" className="inline-alert">{outlineIssue}</p>}
       {composeError && <p className="inline-alert" role="alert">{composeError.message}</p>}
-      <details className="editorial-input-summary"><summary>核对本次写作基线：{accounts.find(account => account.id === accountId)?.name ?? '通用创作'} · {materialIds.size} 条资料</summary><p>主题与框架：{selectedFramework?.manualTopic || '使用所选框架章节或手动框架'}</p>{selectedFramework?.sections.map(section => <p key={section.name}><strong>{section.name}</strong>：{section.content}</p>)}<p>资料：{materials.filter(material => materialIds.has(material.id)).map(material => material.title).join('、') || '尚未提供资料，事实与数字需要人工核对'}</p>{(() => { const stale = [...materialIds].filter(id => !materials.some(material => material.id === id)).length; return stale > 0 ? <p>已失效素材 {stale} 条（素材库中已被删除，不参与本次 AI 上下文）。</p> : null })()}</details>
-      {inheritedMaterials && <p className="inline-alert article-inherited-materials">已沿用所选框架的 {materialIds.size} 条素材，可在下方调整。</p>}
-      {frameworkAccountHint && <p className="inline-alert">所选框架使用账号「{accounts.find((account) => account.id === frameworkAccountHint)?.name ?? '已删除'}」定位，当前写作账号不同。<button className="text-button" onClick={() => { setAccountId(frameworkAccountHint); setFrameworkAccountHint('') }}>改用框架账号</button><button className="text-button" onClick={() => setFrameworkAccountHint('')}>保持当前</button></p>}
-      <MaterialPicker materials={usableMaterials} selected={materialIds} onToggle={(id, checked) => { setInheritedMaterials(false); setMaterialIds((current) => { const next = new Set(current); checked ? next.add(id) : next.delete(id); return next }) }} onNavigate={onNavigate} maxHeight={158} />
-      <div className="article-composer-options"><MaterialContextPreview ids={materialIds} query={selectedFramework?.rawXml ?? manualOutline} baseText={selectedFramework?.rawXml ?? manualOutline} providerId={decodeModelTarget(modelTarget)?.providerId} model={decodeModelTarget(modelTarget)?.modelId} />
-      <details className="composer-advanced"><summary><Sliders size={16} />高级选项</summary><div className="field article-count"><span className="field-label">每批生成</span><Segmented ariaLabel="每批生成" value={String(count)} onChange={(value) => setCount(Number(value))} options={[1, 2, 3].map((value) => ({ value: String(value), label: `${value} 篇` }))} /></div><label className="field article-polish-toggle"><span className="field-label">文风体检自动修正</span><span className="check-line"><input type="checkbox" checked={polish} onChange={(event) => setPolish(event.target.checked)} />生成后自动按文风体检意见改写并复检（最多 2 轮，不改善则保留原稿）</span></label></details></div>
+      <details className="editorial-input-summary">
+        <summary>核对本次写作基线：{accounts.find(account => account.id === accountId)?.name ?? '通用创作'} · {materialIds.size} 条资料</summary>
+        <p>主题与框架：{selectedFramework ? frameworkTitle(selectedFramework) + ' · V' + selectedFramework.versionCount : '手动框架'}</p>
+        {selectedFramework?.sections.map(section => <p key={section.name}><strong>{section.name}</strong>：{section.content}</p>)}
+        {manualOutline.trim() && <p><strong>{selectedFramework ? '补充提纲' : '手动框架'}</strong>：{manualOutline.trim()}</p>}
+        <p>资料：{[...materialIds].map(id => usableMaterials.find(material => material.id === id)?.title).join('、') || '尚未提供资料，事实与数字需要人工核对'}</p>
+        {missingCount > 0 && <p>已失效素材 {missingCount} 条，不参与本次 AI 上下文。</p>}
+      </details>
+      {inheritedCount > 0 && <p className="inline-alert article-inherited-materials">已沿用所选框架的 {inheritedCount} 条素材，可在下方调整。</p>}
+      {frameworkAccountHint && <p className="inline-alert">所选框架使用账号「{accounts.find((account) => account.id === frameworkAccountHint)?.name ?? '已删除'}」定位，当前写作账号不同。
+        <button className="text-button" onClick={() => composer.patch({ accountId: frameworkAccountHint })}>改用框架账号</button>
+        <button className="text-button" onClick={() => composer.patch({ keepAccount: true })}>保持当前</button>
+      </p>}
+      <MaterialPicker materials={usableMaterials} selected={materialIds} onToggle={toggleMaterial} onNavigate={route => {
+        recent.patch({ origin })
+        onNavigate(route, { returnTo: 'articles' })
+      }} maxHeight={158} />
+      <div className="article-composer-options"><MaterialContextPreview ids={materialIds} query={outline} baseText={outline} providerId={decodeModelTarget(modelTarget)?.providerId} model={decodeModelTarget(modelTarget)?.modelId} />
+      <details className="composer-advanced"><summary><Sliders size={16} />高级选项</summary><div className="field article-count"><span className="field-label">每批生成</span><Segmented ariaLabel="每批生成" value={String(count)} onChange={(value) => setCount(Number(value))} options={[1, 2, 3].map((value) => ({ value: String(value), label: `${value} 篇` }))} /></div><label className="field article-polish-toggle"><span className="field-label">文风体检自动修正</span><span className="check-line"><input type="checkbox" checked={polish} onChange={(event) => composer.patch({ polish: event.target.checked })} />生成后自动按文风体检意见改写并复检（最多 2 轮，不改善则保留原稿）</span></label></details></div>
       {stream.active && <StreamingPreview progress={stream.progress} content={stream.content} label="正在写作…" />}
       </div>
       <footer className="article-composer-footer">
@@ -403,7 +501,7 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
           ? <button className="button danger" onClick={stream.cancel}><X size={16} />取消生成</button>
           : <button
               className="button primary"
-              disabled={!models.length}
+              disabled={!models.length || Boolean(outlineIssue)}
               onClick={() => void generate()}
               title={!models.length ? MISSING_MODEL_MESSAGE : undefined}
             >
@@ -421,18 +519,18 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     {draftError && <p className="inline-alert" role="alert">{draftError}。请先保留正文副本，再重新加载。</p>}
     <section className="article-workbench page-workspace">
       {compactLibrary ? <ModalBase open={libraryOpen} onClose={() => setLibraryOpen(false)} titleId="article-library-title" className="article-library-dialog"><div className="article-list">{articleLibrary}</div></ModalBase> : <aside className="article-list" aria-label="文章列表">{articleLibrary}</aside>}
-      {selected && selected.id === selectedId ? <ArticleEditor revisionModelControl={<label className="field"><span>改稿模型</span><Select ariaLabel="改稿模型" value={revisionTarget} onChange={setRevisionTarget} options={models.map(({provider,model}) => ({value: encodeModelTarget(provider.id, model.modelId),label:model.displayName,hint:provider.displayName}))} /></label>} revisionTarget={revisionTarget} hasModels={models.length > 0} showToast={showToast} article={selected} draft={draft} dirty={dirty} editorMode={editorMode} imageAssets={imageAssets} onAssetImported={asset => setImageAssets(current => [...current, asset])} instruction={instruction} alignFramework={alignFramework} count={count} revisionMode={revisionMode} onRevisionModeChange={setRevisionMode} onDraftChange={setDraft} loadingDraft={draftStatus === 'loading'} draftStatus={draftStatus} onDiscard={() => { void confirm({ title: '放弃修改', message: '确认放弃当前未保存修改？', danger: true, confirmLabel: '放弃修改' }).then(ok => { if (ok) void discard() }) }} onModeChange={setEditorMode} onInstructionChange={setInstruction} onAlignChange={setAlignFramework} onCountChange={setCount} onSave={() => void saveManual()} onRevise={() => void revise()} onLock={() => void toggleLock()} onRemove={() => void remove()} onRestore={(versionId) => void restore(versionId)} onRenameVersion={(versionId, label) => void renameVersion(versionId, label)} revising={revising} onExport={(format) => void exportAs(format)} /> : <div className="article-empty"><LibraryBig size={40} /><h3>{articles.length ? '没有匹配的文章' : '还没有文章'}</h3></div>}
+      {selected && selected.id === selectedId ? <ArticleEditor key={selected.id} revisionModelControl={<label className="field"><span>改稿模型</span><Select ariaLabel="改稿模型" value={revisionTarget} onChange={setRevisionTarget} options={models.map(({provider,model}) => ({value: encodeModelTarget(provider.id, model.modelId),label:model.displayName,hint:provider.displayName}))} /></label>} revisionTarget={revisionTarget} hasModels={models.length > 0} showToast={showToast} article={selected} draft={draft} dirty={dirty} editorMode={editorMode} imageAssets={imageAssets} onAssetImported={asset => setImageAssets(current => [...current, asset])} instruction={instruction} alignFramework={alignFramework} count={revisionCount} revisionMode={revisionMode} onRevisionModeChange={value => revisionOptions.patch({ revisionMode: value })} onDraftChange={setDraft} loadingDraft={draftStatus === 'loading'} draftStatus={draftStatus} onDiscard={() => { void confirm({ title: '放弃修改', message: '确认放弃当前未保存修改？', danger: true, confirmLabel: '放弃修改' }).then(ok => { if (ok) void discard() }) }} onModeChange={setEditorMode} onInstructionChange={setInstruction} onAlignChange={value => revisionOptions.patch({ alignFramework: value })} onCountChange={value => revisionOptions.patch({ count: value })} onSave={() => void saveManual()} onRevise={() => void revise()} onLock={() => void toggleLock()} onRemove={() => void remove()} onRestore={(versionId) => void restore(versionId)} onRenameVersion={(versionId, label) => void renameVersion(versionId, label)} revising={revising} onExport={(format) => void exportAs(format)} /> : <div className="article-empty"><LibraryBig size={40} /><h3>{articles.length ? '没有匹配的文章' : '还没有文章'}</h3></div>}
     </section>
     <ImportDraftDialog open={importOpen} busy={importing} onClose={() => setImportOpen(false)} onImport={(markdown, label) => void importArticle(markdown, label)} />
     <ImportDialog
       open={fileImportOpen}
       kind="article"
-      associations={revisionImport ? { articleId: revisionImport.articleId, articleVersionId: revisionImport.articleVersionId } : { accountId: accountId || undefined }}
+      associations={revisionImport ? { articleId: revisionImport.articleId, articleVersionId: revisionImport.articleVersionId } : { accountId: currentAccountId }}
       articleTargetLabel={revisionImport?.label}
       onClose={() => { setFileImportOpen(false); setRevisionImport(undefined) }}
       onImported={(result) => {
         void refresh().then(() => {
-          if (result.created[0]) setSelectedId(result.created[0].id)
+          if (result.created[0]) openResult(result.created[0].id)
         })
       }}
       showToast={showToast}
@@ -566,13 +664,14 @@ function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showTo
     try {
       const existing = await window.moliu.publishing.getForm(article.id)
       await window.moliu.publishing.saveForm({
+        ...existing,
         articleId: article.id,
         layoutId: existing?.layoutId ?? '',
         appId: existing?.appId ?? '',
         coverAssetId: existing?.coverAssetId ?? '',
         thumbMediaId: existing?.thumbMediaId ?? '',
         author: existing?.author ?? '',
-        digest: clean,
+        digest: clean, digestSource: 'manual', digestVersionId: article.currentVersionId,
         contentSourceUrl: existing?.contentSourceUrl ?? ''
       })
       showToast({ type: 'success', message: '摘要已同步到发布管理表单' })

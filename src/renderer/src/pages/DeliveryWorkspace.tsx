@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import type { ArticleSummary, ProviderSummary, WechatPublishChannel } from '../../../shared/contracts'
 import { createCardGroup, orderedCardPages, PUBLISH_VIEWS, type CardAngle, type CardGroup, type CardPage, type CardPlatform, type CardPublishForm, type PublishView } from '../../../shared/publish-cards'
 import { PageHeader } from '../components/PageHeader'
@@ -13,6 +13,7 @@ import './delivery-workspace.css'
 
 type Props = ComponentProps<typeof PublishingPage>
 export function DeliveryWorkspace({ view, ...props }: Props & { view: PublishView }): React.JSX.Element {
+  const [pendingPreview, setPendingPreview] = useState<CardGroup>()
   const [lastCardView, setLastCardView] = useState<CardPlatform | undefined>(view === 'wechat' ? undefined : view)
   useEffect(() => { if (view !== 'wechat') setLastCardView(view) }, [view])
   const cardPlatform = view === 'wechat' ? lastCardView : view
@@ -28,12 +29,17 @@ export function DeliveryWorkspace({ view, ...props }: Props & { view: PublishVie
       }}>{item.label}</button>)}
   </div>
   return <>
-    <PublishingPage {...props} platformTabs={platformTabs} hidden={view !== 'wechat'} />
-    {cardPlatform && <CardWorkspace {...props} platformTabs={platformTabs} platform={cardPlatform} hidden={view === 'wechat'} />}
+    <PublishingPage {...props} platformTabs={platformTabs} hidden={view !== 'wechat'} onPreviewNewsPic={group => {
+      setPendingPreview(group)
+      props.onNavigate('publishing', { ...(group.source ? { articleId: group.source.articleId } : {}), platform: 'wechat-newspic' })
+    }} />
+    {cardPlatform && <CardWorkspace {...props} pendingPreview={pendingPreview} clearPreview={() => setPendingPreview(undefined)} platformTabs={platformTabs} platform={cardPlatform} hidden={view === 'wechat'} />}
   </>
 }
 
-function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTabs }: Props & { platform: CardPlatform }): React.JSX.Element {
+function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTabs, pendingPreview, clearPreview }: Props & {
+  platform: CardPlatform; pendingPreview?: CardGroup; clearPreview(): void
+}): React.JSX.Element {
   const [group, setGroup] = useState<CardGroup>(() => createCardGroup())
   const [groups, setGroups] = useState<CardGroup[]>([])
   const [article, setArticle] = useState<ArticleSummary | null>(null)
@@ -119,6 +125,14 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
     })
   }
 
+  const openedPreview = useRef('')
+  useEffect(() => {
+    if (!pendingPreview || hidden || platform !== 'wechat-newspic' || busy || openedPreview.current === pendingPreview.id) return
+    openedPreview.current = pendingPreview.id
+    clearPreview()
+    void replace(() => pendingPreview)
+  }, [pendingPreview, hidden, platform, busy])
+
   async function generate(fillOnly: boolean): Promise<void> {
     const selectedArticle = fillOnly ? sourceArticle : article
     const model = models[modelIndex]
@@ -157,6 +171,11 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
   }
 
   async function deliver(action: 'export' | 'push'): Promise<void> {
+    if (action === 'push' && !await confirm({
+      title: '推送小绿书草稿',
+      message: `将「${group.forms[platform].title.trim()}」的 ${orderedCardPages(group, platform).length} 张图片按预览顺序推送到公众号 ${channel?.appId} 的草稿箱，首张为封面。不会直接发表。`,
+      confirmLabel: '确认推送'
+    })) return
     await run(async () => {
       const saved = await persist()
       try {
@@ -212,7 +231,9 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
 
   const canPush = platform === 'wechat-newspic' && channel?.enabled && channel.hasAppSecret && channel.lastTestStatus === 'success'
   const isXiaohongshu = platform === 'xiaohongshu'
-  const previewPages = isXiaohongshu ? orderedCardPages(group, platform) : []
+  const previewPages = orderedCardPages(group, platform)
+  const unresolved = platform === 'wechat-newspic' && group.deliveries.some(item =>
+    item.platform === platform && item.status === 'unknown' && item.appId === channel?.appId)
 
   function updatePages(pages: CardPage[]): void {
     edit(current => {
@@ -283,9 +304,9 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
     </div>
     <div className="card-workspace-columns">
     <div className="card-workspace-editor-column">
-    {isXiaohongshu && <section className="xiaohongshu-gallery" aria-label="小红书图片预览">
+    <section className="xiaohongshu-gallery" aria-label={isXiaohongshu ? '小红书图片预览' : '小绿书图片预览'}>
       <header className="xiaohongshu-gallery-head">
-        <h2>笔记图片 <small>{previewPages.length} 张</small></h2>
+        <h2>{isXiaohongshu ? '笔记图片' : '小绿书预览'} <small>{previewPages.length} 张</small></h2>
         <button type="button" className="button secondary compact" aria-expanded={editingCards}
           onClick={() => setEditingCards(value => !value)}>{editingCards ? '收起卡片编辑' : '编辑卡片'}</button>
       </header>
@@ -293,7 +314,7 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
         {previewPages.map((page, index) => <li key={page.id}>
           <figure>
             <CardPreview page={page} />
-            <figcaption>{index === 0 ? '首图' : `第 ${index + 1} 张`}</figcaption>
+            <figcaption>{index === 0 ? (isXiaohongshu ? '首图' : '第 1 张 · 封面') : `第 ${index + 1} 张`}</figcaption>
           </figure>
         </li>)}
       </ol> : <div className="xiaohongshu-gallery-empty">
@@ -301,8 +322,8 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
         {!group.pages.length && <button type="button" className="button secondary compact"
           onClick={() => setShowImport(true)}>导入图片</button>}
       </div>}
-    </section>}
-    {(!isXiaohongshu || editingCards) && <>
+    </section>
+    {(editingCards || (!isXiaohongshu && !group.pages.length)) && <>
     <div className="card-workspace-tools">
       <label className="field"><span>组名</span><input value={group.title} disabled={busy} maxLength={120} onChange={event => edit(current => ({ ...current, title: event.target.value }))} /></label>
       {group.source && <span>{sourceArticle?.title ?? '来源文章'} · {sourceStale ? '正文已更新，当前使用原卡片组' : '已关联文章版本'}</span>}
@@ -311,9 +332,10 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
     </>}
     </div>
     <aside className="card-workspace-delivery-column" aria-label="发布设置">
+    {unresolved && <p role="alert" className="inline-alert">上次推送结果待核对。请在下方交付记录中确认草稿箱结果。</p>}
     <CardDeliveryPanel platform={platform} group={group} form={group.forms[platform]} busy={busy}
       onChange={form => edit(current => ({ ...current, forms: { ...current.forms, [platform]: form } }))}
-      onExport={() => void deliver('export')} onPush={canPush ? () => void deliver('push') : undefined}
+      onExport={() => void deliver('export')} onPush={canPush && !unresolved ? () => void deliver('push') : undefined}
       onCopy={(text, label) => void run(async () => {
         await navigator.clipboard.writeText(text)
         showToast({ type: 'success', message: label })

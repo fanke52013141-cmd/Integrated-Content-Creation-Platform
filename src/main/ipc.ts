@@ -71,6 +71,22 @@ function sendToStream(event: IpcMainInvokeEvent, channel: string, payload: unkno
 /** 供应商 ID 允许非 UUID（如历史/预设 ID `wx-cloud-ai`、`doubao-search`） */
 const providerIdSchema = z.string().trim().min(1).max(120)
 
+const retryTopicsSchema = z.object({
+  providerId: providerIdSchema,
+  model: z.string().trim().min(1).max(160),
+  accountId: z.string().uuid().optional(),
+  seedKeyword: z.string().trim().min(1).max(4_000),
+  relatedHotFavoriteIds: z.array(z.string().uuid()).max(30)
+})
+
+const retryFrameworksSchema = z.object({
+  topicId: z.string().uuid().optional(), accountId: z.string().uuid().optional(),
+  materialIds: z.array(z.string().uuid()).max(30), templateId: z.string().min(1).max(100),
+  manualTopic: z.string().trim().max(2_000).optional(), providerId: providerIdSchema,
+  model: z.string().trim().min(1).max(160), research: z.boolean().optional(),
+  useSkill: z.boolean().optional()
+})
+
 const providerSchema = z.object({
   id: z.string().optional(),
   displayName: z.string().trim().min(1).max(80),
@@ -344,6 +360,29 @@ export function registerIpc(container: AppContainer): void {
   handle('generation:list', (_event, limit?: number) => database.listGenerationTasks(
     typeof limit === 'number' && limit > 0 && limit <= 100 ? limit : 30
   ))
+
+  // 重试只接受索引，不信任页面当前表单，也不让页面替换原任务的模型或账号。
+  handle('generation:retry-candidate', async (event, raw: unknown) => {
+    const { taskId, index } = z.object({ taskId: z.string().min(1).max(160), index: z.number().int().min(1).max(60) }).parse(raw)
+    const ledger = database.workflow.candidates
+    const { domain, input, requestId } = ledger.retryInput(taskId, index)
+    const label = `补生成第 ${index} 项`
+    if (domain === 'articles' && requestId) {
+      const result = await runGeneration(event, 'articles', signal => articleGenerator.retry(
+        requestId, item => sendToStream(event, 'articles:stream', item), signal, index
+      ), { label })
+      if (!result.articles.length) throw new Error(result.failed[0]?.message || '补生成失败')
+      return { resultId: result.articles[0].id }
+    }
+    if (domain !== 'topics' && domain !== 'frameworks') throw new Error('此任务不支持逐项补生成')
+    const result = await taskRunner.run({ domain, origin: 'ui', label }, async (signal, context) => {
+      ledger.linkRetry(context.taskId, taskId, index)
+      return domain === 'topics'
+        ? topicGenerator.retryOne(retryTopicsSchema.parse(input), item => sendToStream(event, 'topics:stream', item), signal)
+        : frameworkGenerator.retryOne(retryFrameworksSchema.parse(input), item => sendToStream(event, 'frameworks:stream', item), signal)
+    })
+    return { resultId: result.id }
+  })
 
   handle('providers:presets', () => PROVIDER_PRESETS)
   handle('providers:list', () => database.listProviders())
@@ -755,13 +794,7 @@ export function registerIpc(container: AppContainer): void {
       topicGenerator.generate(input, (streamEvent) => sendToStream(event, 'topics:stream', streamEvent), signal))
   })
   handle('topics:retry-one', (event, raw: RetryTopicInput) => {
-    const input = z.object({
-      providerId: providerIdSchema,
-      model: z.string().trim().min(1).max(160),
-      accountId: z.string().uuid().optional(),
-      seedKeyword: z.string().trim().min(1).max(4_000),
-      relatedHotFavoriteIds: z.array(z.string().uuid()).max(30)
-    }).parse(raw)
+    const input = retryTopicsSchema.parse(raw)
     return runGeneration(event, 'topics', (signal) =>
       topicGenerator.retryOne(input, (streamEvent) => sendToStream(event, 'topics:stream', streamEvent), signal))
   })
@@ -902,13 +935,7 @@ export function registerIpc(container: AppContainer): void {
       frameworkGenerator.generate(input, (streamEvent) => sendToStream(event, 'frameworks:stream', streamEvent), signal))
   })
   handle('frameworks:retry-one', (event, raw: RetryFrameworkInput) => {
-    const input = z.object({
-      topicId: z.string().uuid().optional(), accountId: z.string().uuid().optional(),
-      materialIds: z.array(z.string().uuid()).max(30), templateId: z.string().min(1).max(100),
-      manualTopic: z.string().trim().max(2_000).optional(), providerId: providerIdSchema,
-      model: z.string().trim().min(1).max(160), research: z.boolean().optional(),
-      useSkill: z.boolean().optional()
-    }).parse(raw)
+    const input = retryFrameworksSchema.parse(raw)
     return runGeneration(event, 'frameworks', (signal) =>
       frameworkGenerator.retryOne(input, (streamEvent) => sendToStream(event, 'frameworks:stream', streamEvent), signal))
   })
@@ -922,7 +949,7 @@ export function registerIpc(container: AppContainer): void {
       sections: frameworkSectionsSchema, providerId: providerIdSchema.optional(),
       model: z.string().trim().min(1).max(160).optional()
     }).parse(raw)
-    return database.saveFramework(input)
+    return database.saveManualFramework(input)
   })
   handle('frameworks:set-locked', (_event, id: string, locked: boolean) =>
     database.setFrameworkLocked(requireId(id), Boolean(locked))

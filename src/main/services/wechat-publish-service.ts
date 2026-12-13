@@ -1,3 +1,4 @@
+import { digestNeedsReview } from '../../shared/publish-digest.js'
 import { createHash } from 'node:crypto'
 import { basename, extname } from 'node:path'
 import type { DeliveryCheck, Publication, PublicationSnapshot, PushWechatDraftInput, SaveWechatPublishChannelInput, VisualAsset } from '../../shared/contracts.js'
@@ -18,6 +19,7 @@ export class WechatNewsPicUnknownError extends Error {
 }
 /** 轮询窗口内公众号侧还没出结果：记录已落 unknown（可续查），外层不得覆盖为 failed */
 class PublishPendingError extends Error {}
+const DRAFT_PENDING = '同一公众号的这版正文已有推送结果待确认，请先在交付记录中核对草稿箱，避免重复推送'
 const MIME_BY_EXT: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' }
 
 /**
@@ -117,6 +119,10 @@ export class WechatPublishService {
       const errors = violations.filter((violation) => violation.level === 'error')
       if (errors.length) issues.push(`排版稿有${errors.length} 处格式会被公众号丢弃：${formatViolations(errors)}`)
     }
+    if (article && digestNeedsReview(article, input)) issues.push('摘要与当前正文版本不一致，请核对摘要后再推送')
+    if (layout && this.database.workflow.hasUnconfirmedDraft(input.articleId, layout.articleVersionId, channel.appId)) {
+      issues.push(DRAFT_PENDING)
+    }
     if (article && layout && layout.articleVersionId !== article.currentVersionId) issues.push('正文已有新版本，请重新排版')
     if (article) { try { this.database.workflow.assertSaved(article.id) } catch (error) { issues.push(errorMessage(error)) } }
     if (!channel.enabled || !channel.appId || !channel.hasAppSecret) issues.push('请先保存并启用公众号连接')
@@ -177,42 +183,14 @@ export class WechatPublishService {
     if (this.pushing || this.configurationBusy) throw new Error('公众号操作进行中，请完成后再核对结果')
     const record = this.database.getPublication(input.id)
     if (!record || record.status !== 'unknown' || record.updatedAt !== input.expectedUpdatedAt) throw new Error('交付记录已变化，请刷新后核对')
-    if (record.externalDraftId) throw new Error('这是发表结果待确认的记录，请先到公众号后台核对；不能按草稿推送结果处理')
+    if (record.externalDraftId || record.resolution?.publishTask) throw new Error('这是发表结果待确认的记录，请先到公众号后台核对；不能按草稿推送结果处理')
+    if (!input.note.trim()) throw new Error('请填写核对说明')
+    const remoteId = input.decision === 'received' ? input.remoteId?.trim() || undefined : undefined
     return this.database.atomic(() => {
-      this.database.workflow.saveResolution(input.id, { ...input, checkedAt: new Date().toISOString() })
+      this.database.workflow.saveResolution(input.id, { ...input, remoteId, checkedAt: new Date().toISOString() })
       return this.database.updatePublicationOutcome(input.id, input.decision === 'received' ? 'draft' : input.decision === 'not-received' ? 'failed' : 'unknown', record.thumbMediaId,
-        input.decision === 'not-received' ? `人工核对未收到：${input.note}` : input.decision === 'unresolved' ? `仍待确认：${input.note}` : undefined, input.remoteId)
+        input.decision === 'not-received' ? `人工核对未收到：${input.note}` : input.decision === 'unresolved' ? `仍待确认：${input.note}` : undefined, remoteId)
     })
-  }
-
-  /**
-   * 推送「小绿书」图片消息草稿（article_type=newspic，官方 draft/add 支持）。
-   *
-   * 与图文草稿的差异：newspic 没有 content 正文，只有 image_info.image_list
-   * （≤20 张，首张即封面），且要求**永久 MediaID**——走 add_material 而非
-   * uploadimg（uploadimg 只返回图床 URL，不能用于 image_list，两者不可混用）。
-   * 不创建 Publication 交付记录：图片消息没有排版稿快照，结果直接以草稿
-   * media_id 返回，由调用方提示用户到公众号后台核对。
-   */
-  async pushNewsPicDraft(input: { title: string; imageAssetIds: string[]; digest?: string }): Promise<{ mediaId: string; count: number }> {
-    if (this.pushing || this.configurationBusy) throw new Error('公众号操作进行中，请稍后再推送')
-    const imageAssetIds = input.imageAssetIds.slice(0, 20)
-    this.assertNewsPicInput(input.title, input.digest, imageAssetIds.length)
-    this.pushing = true
-    try {
-      // 先逐张上传为永久素材（顺序即展示顺序，首张即封面），再建图片消息草稿
-      const mediaIds: string[] = []
-      for (const assetId of imageAssetIds) {
-        const asset = this.database.getVisualAsset(assetId)
-        if (!asset) throw new Error('图片不存在或已被删除，请刷新后重试')
-        const payload = await this.uploadImageFile(asset.fileName, 'cover')
-        if (!payload.media_id) throw new Error('图片上传未返回永久素材标识')
-        mediaIds.push(payload.media_id)
-      }
-      return await this.createNewsPicDraft({ title: input.title, digest: input.digest, mediaIds })
-    } finally {
-      this.pushing = false
-    }
   }
 
   /**
@@ -394,7 +372,16 @@ export class WechatPublishService {
         body: JSON.stringify({ articles: [{ title, author: snapshot.input.author?.trim() || undefined, digest: snapshot.input.digest?.trim() || undefined,
           content: html, content_source_url: snapshot.input.contentSourceUrl?.trim() || undefined, thumb_media_id: thumbMediaId, show_cover_pic: 1, need_open_comment: 0, only_fans_can_comment: 0 }] })
       })
-      this.database.updatePublicationOutcome(record.id, 'unknown', thumbMediaId, '请求已发起，请核对公众号草稿箱后确认结果')
+      // Preflight, uploads and token acquisition all yield. Recheck and reserve the
+      // durable slot in one transaction immediately before the irreversible request.
+      this.database.atomic(() => {
+        this.assertExpectedAppId(snapshot.appId)
+        const articleId = snapshot.input.articleId
+        if (this.database.getArticle(articleId)?.currentVersionId !== versionId) throw new Error('正文已有新版本，请重新排版')
+        this.database.workflow.assertSaved(articleId)
+        if (this.database.workflow.hasUnconfirmedDraft(articleId, versionId, snapshot.appId)) throw new Error(DRAFT_PENDING)
+        this.database.updatePublicationOutcome(record.id, 'unknown', thumbMediaId, '请求已发起，请核对公众号草稿箱后确认结果')
+      })
       draftRequestSent = true
       let payload = await push(token)
       if (payload.errcode === 40001 || payload.errcode === 42001) {

@@ -255,7 +255,7 @@ try {
 
   // 9. 小绿书：无图时应禁用；导入图片后可用并真实推送
   await page.locator('.delivery-more-actions > summary').click()
-  const newsBtn = page.getByRole('button', { name: '推送小绿书' }).first()
+  const newsBtn = page.getByRole('button', { name: '预览小绿书' }).first()
   if (await newsBtn.isDisabled()) ok('小绿书：无配图时按钮正确禁用')
   else note('小绿书：无配图时按钮仍可点击')
   await page.locator('.delivery-extra > summary').click()
@@ -266,7 +266,7 @@ try {
   await page.setInputFiles('input[type="file"][accept="image/png,image/jpeg"]', tinyPng)
   // isEnabled 不等待：用轮询等导入完成后的按钮启用
   const newsEnabled = await page.waitForFunction(() => {
-    const button = [...document.querySelectorAll('button')].find(item => item.textContent?.includes('推送小绿书'))
+    const button = [...document.querySelectorAll('button')].find(item => item.textContent?.includes('预览小绿书'))
     return button ? !button.disabled : false
   }, { timeout: 10000 }).then(() => true).catch(() => false)
   if (newsEnabled) ok('小绿书：导入图片后按钮启用')
@@ -278,7 +278,10 @@ try {
   if (!(await page.locator('.delivery-more-actions').evaluate(el => el.open))) await page.locator('.delivery-more-actions > summary').click()
   if (await newsBtn.isEnabled()) {
     await newsBtn.click()
-    await page.getByText('小绿书草稿已创建（1 张图，首张为封面）').waitFor({ timeout: 20000 }).then(
+    await page.getByRole('region', { name: '小绿书图片预览' }).waitFor()
+    await page.getByRole('button', { name: '推送小绿书草稿' }).click()
+    await page.getByRole('button', { name: '确认推送' }).click()
+    await page.getByText('小绿书已推送草稿箱').waitFor({ timeout: 20000 }).then(
       () => ok('小绿书：真实推送成功（mock 微信 API）')
     ).catch(async () => {
       const err = await page.locator('.toast.error').last().textContent().catch(() => null)

@@ -1,7 +1,7 @@
 import { NumberInput } from '../components/NumberInput'
 import { PageHeader } from '../components/PageHeader'
 import { SourcePlatformIcon } from '../components/SourcePlatformIcon'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -45,7 +45,10 @@ import { ManualHotDialog, type ManualHotInput } from '../components/ManualHotDia
 import type { ToastState } from '../components/Toast'
 import { useConfirm } from '../components/useConfirm'
 import { useGenerationStream, isCancelError } from '../hooks/useGenerationStream'
-import { useModelTarget } from '../lib/models'
+import { availableModels as textModels, useModelTarget } from '../lib/models'
+import {
+  MAX_TOPIC_FAVORITES, readTopicDraft, replacesTopicDraft, topicFromFavorites, writeTopicDraft
+} from '../../../shared/topic-composer'
 import { ModalBase } from '../components/ModalBase'
 import { Select } from '../components/Select'
 
@@ -97,16 +100,13 @@ export function HotspotsPage({
     () => accounts.filter((account) => account.status === 'locked'),
     [accounts]
   )
-  const availableModels = useMemo(
-    () => providers
-      .filter((provider) => provider.enabled && provider.hasApiKey)
-      .flatMap((provider) => provider.models
-        .filter((model) => model.enabled)
-        .map((model) => ({ provider, model }))),
-    [providers]
-  )
-  const initialAccount = lockedAccounts.find((account) => account.id === currentAccountId)
-    ?? lockedAccounts[0]
+  const availableModels = useMemo(() => textModels(providers), [providers])
+  const initialAccount = currentAccountId
+    ? lockedAccounts.find((account) => account.id === currentAccountId)
+    : lockedAccounts[0]
+  const [topicSelection, setTopicSelection] = useState<Set<string>>()
+  const [offlineAdditions, setOfflineAdditions] = useState<string[]>([])
+  const accountEpoch = useRef(0)
   const stream = useGenerationStream('hotspots')
   const [filterModelTarget, setFilterModelTarget] = useModelTarget(availableModels, undefined, 'hotspot.filter')
   const [filterDialogOpen, setFilterDialogOpen] = useState(false)
@@ -119,6 +119,17 @@ export function HotspotsPage({
   const [filterResult, setFilterResult] = useState<FilterHotspotsResult>()
   const [fitFilter, setFitFilter] = useState<'all' | 'high' | 'high-medium'>('all')
   const [ignoredAssessmentKeys, setIgnoredAssessmentKeys] = useState<Set<string>>(new Set())
+
+  useLayoutEffect(() => {
+    accountEpoch.current += 1
+    setFilterAccountId(initialAccount?.id ?? '')
+    setFilterResult(undefined)
+    setFilterError('')
+    setFilterDialogOpen(false)
+    setTopicSelection(undefined)
+    setOfflineAdditions([])
+    setView('wall')
+  }, [currentAccountId, initialAccount?.id])
 
   const filtering = stream.active
   const favoriteKeys = useMemo(
@@ -170,17 +181,70 @@ export function HotspotsPage({
     })
   }, [filterResult, fitFilter, ignoredAssessmentKeys])
 
-  function openTopicsFromFavorites(): void {
-    localStorage.setItem('moliu:topic-favorite-ids', JSON.stringify(activeFavorites.map((item) => item.id)))
-    // 把收藏标题拼成种子关键词，选题页自动预填，省去手抄
-    const seed = activeFavorites
-      .slice(0, 3)
-      .map((item) => item.hotItem.title)
-      .join('；')
-      .slice(0, 200)
-    if (seed) localStorage.setItem('moliu:topic-seed-keyword', seed)
-    onNavigate('topics')
+  async function transferFavorites(chosen: HotFavorite[]): Promise<void> {
+    if (!chosen.length) return onNavigate('topics')
+    const epoch = accountEpoch.current
+    try {
+      const next = topicFromFavorites(chosen)
+      const previous = readTopicDraft(localStorage, currentAccountId)
+      if (replacesTopicDraft(previous, next) && !(await confirm({
+        title: '替换当前选题草稿？',
+        message: `「${previous.seedKeyword.slice(0, 48) || '未命名主题'}」及其 ${previous.favoriteIds.length} 条引用将替换为「${next.seedKeyword.slice(0, 48)}」和 ${chosen.length} 条热点。取消可保留原草稿。`,
+        confirmLabel: '使用新热点'
+      }))) return
+      if (epoch !== accountEpoch.current) return
+      writeTopicDraft(localStorage, currentAccountId, next)
+      setTopicSelection(undefined)
+      onNavigate('topics')
+    } catch (error) {
+      showToast({ type: 'error', message: `未能带入热点：${errorMessage(error)}` })
+    }
   }
+
+  function openTopicsFromFavorites(): void {
+    const candidates = bootError && offlineAdditions.length
+      ? activeFavorites.filter((item) => offlineAdditions.includes(item.id))
+      : activeFavorites
+    // 收藏夹是全局的，其他账号收藏的热点只能明确选中，不能默认加入本次请求。
+    const matching = candidates.filter((item) => !item.accountId || item.accountId === currentAccountId)
+    if (matching.length !== candidates.length || candidates.length > MAX_TOPIC_FAVORITES) {
+      setTopicSelection(new Set(matching.slice(0, MAX_TOPIC_FAVORITES).map((item) => item.id)))
+      return
+    }
+    void transferFavorites(matching)
+  }
+
+  const topicSelectionDialog = topicSelection && (
+    <ModalBase open onClose={() => setTopicSelection(undefined)} titleId="hot-topic-picker-title" className="hot-topic-picker" scrollBody>
+      <header>
+        <h2 id="hot-topic-picker-title">选择带入选题的热点</h2>
+        <button className="icon-button" aria-label="关闭选择" onClick={() => setTopicSelection(undefined)}><X size={18} /></button>
+      </header>
+      <div>
+        <p className="micro-copy">共 {activeFavorites.length} 条，单次最多 {MAX_TOPIC_FAVORITES} 条。默认只勾选当前账号和通用收藏，前 3 条标题用于预填主题。</p>
+        <fieldset className="filter-item-picker">
+          {activeFavorites.map((favorite) => (
+            <label key={favorite.id}>
+              <input type="checkbox" name="topicTransferFavorite" checked={topicSelection.has(favorite.id)}
+                disabled={!topicSelection.has(favorite.id) && topicSelection.size >= MAX_TOPIC_FAVORITES}
+                onChange={(event) => {
+                  const next = new Set(topicSelection)
+                  if (event.target.checked) next.add(favorite.id)
+                  else next.delete(favorite.id)
+                  setTopicSelection(next)
+                }}
+              />
+              <span>{favorite.hotItem.title} · {favorite.accountId ? accounts.find(a => a.id === favorite.accountId)?.name || '其他账号' : '通用收藏'}</span>
+            </label>
+          ))}
+        </fieldset>
+      </div>
+      <footer>
+        <button className="button ghost compact" onClick={() => setTopicSelection(new Set())}>清空勾选</button>
+        <button className="button primary" disabled={!topicSelection.size} onClick={() => void transferFavorites(activeFavorites.filter(item => topicSelection.has(item.id)))}>带入 {topicSelection.size} 条热点</button>
+      </footer>
+    </ModalBase>
+  )
 
   const refreshBatch = useCallback(async (batch: string[]): Promise<void> => {
     setLoadingIds((current) => new Set([...current, ...batch]))
@@ -228,9 +292,12 @@ export function HotspotsPage({
     let disposed = false
     void (async () => {
       try {
-        const [bootstrap, savedFavorites, weiboStatus] = await Promise.all([
+        // 本地收藏不依赖热榜服务；服务离线也能继续手动添加、导入和交接。
+        const savedFavorites = await window.moliu.hotspots.listFavorites(true)
+        if (disposed) return
+        setFavorites(savedFavorites)
+        const [bootstrap, weiboStatus] = await Promise.all([
           window.moliu.hotspots.bootstrap(),
-          window.moliu.hotspots.listFavorites(true),
           window.moliu.hotspots.getWeiboStatus()
         ])
         if (disposed) return
@@ -244,7 +311,6 @@ export function HotspotsPage({
             .filter((preference) => preference.hidden)
             .map((preference) => preference.sourceId)
         ))
-        setFavorites(savedFavorites)
         setBootError(undefined)
         const initiallyVisible = orderedSources.filter((source) => !bootstrap.preferences.find((preference) => preference.sourceId === source.id)?.hidden)
         await refreshAll(initiallyVisible)
@@ -280,6 +346,7 @@ export function HotspotsPage({
         accountId: currentAccountId,
         tags: ['待选题']
       })
+      if (bootError && result.created) setOfflineAdditions((ids) => [result.favorite.id, ...ids])
       setFavorites((current) => {
         if (current.some((favorite) => favorite.id === result.favorite.id)) return current
         return [result.favorite, ...current]
@@ -411,7 +478,7 @@ export function HotspotsPage({
       showToast({ type: 'error', message: MISSING_MODEL_MESSAGE })
       return
     }
-    if (!filterAccountId) setFilterAccountId(initialAccount?.id ?? lockedAccounts[0].id)
+    if (!filterAccountId) setFilterAccountId(initialAccount?.id ?? '')
     changeFilterScope(scope)
     setFilterError('')
     setFilterDialogOpen(true)
@@ -441,6 +508,7 @@ export function HotspotsPage({
     }
 
     setFilterError('')
+    const epoch = accountEpoch.current
     try {
       const result = await stream.run(() => window.moliu.hotspots.filter({
         accountId: filterAccountId,
@@ -448,6 +516,7 @@ export function HotspotsPage({
         model: target.modelId,
         items: filterCandidates
       }))
+      if (epoch !== accountEpoch.current) return
       setFilterResult(result)
       setIgnoredAssessmentKeys(new Set())
       setFitFilter('all')
@@ -458,6 +527,7 @@ export function HotspotsPage({
         message: `已完成 ${result.assessments.length}\u00A0条热点筛选 · ${result.latencyMs}ms`
       })
     } catch (error) {
+      if (epoch !== accountEpoch.current) return
       // 对话框内直接显示错误：只靠 toast 的话 8 秒就消失，用户不知道为何失败
       setFilterError(isCancelError(error) ? '已取消筛选' : errorMessage(error))
       showToast(isCancelError(error) ? { type: 'info', message: '已取消筛选' } : { type: 'error', message: errorMessage(error) })
@@ -491,7 +561,10 @@ export function HotspotsPage({
       targetFields={['标题', '链接', '来源', '热度', '摘要']}
       associations={{ accountId: currentAccountId }}
       onClose={() => setHotImportOpen(false)}
-      onImported={() => { void window.moliu.hotspots.listFavorites(true).then(setFavorites) }}
+      onImported={() => { void window.moliu.hotspots.listFavorites(true).then((items) => {
+        if (bootError) setOfflineAdditions((ids) => [...items.filter(item => !favorites.some(old => old.id === item.id)).map(item => item.id), ...ids])
+        setFavorites(items)
+      }).catch((error) => showToast({ type: 'error', message: errorMessage(error) })) }}
       showToast={showToast}
     />
   </>
@@ -507,8 +580,11 @@ export function HotspotsPage({
         </button>
         <button className="button secondary" onClick={() => setManualHotOpen(true)}>手动添加</button>
         <button className="button secondary" onClick={() => setHotImportOpen(true)}>导入热点</button>
-        <button className="button secondary" onClick={() => onNavigate('topics')}>去选题</button>
+        <p className="micro-copy">本地收藏可用，本次可带入 {offlineAdditions.length || activeFavorites.length} 条热点，单次最多 {MAX_TOPIC_FAVORITES} 条。</p>
+        <button className="button secondary" onClick={openTopicsFromFavorites}>去选题</button>
         {manualEntryDialogs}
+        {topicSelectionDialog}
+        {ConfirmPortal}
       </section>
     )
   }
@@ -658,6 +734,7 @@ export function HotspotsPage({
                 {!displayedFavorites.length && <div className="hotspot-mini-empty">{showArchived ? '暂无归档' : '暂无待处理收藏'}</div>}
               </div>
               {!showArchived && <div className="hotspot-saved-footer">
+                {activeFavorites.length >= MAX_TOPIC_FAVORITES && <small className="micro-copy">共 {activeFavorites.length} 条 · 单次最多带入 {MAX_TOPIC_FAVORITES} 条</small>}
                 <button className="button secondary" disabled={!activeFavorites.length} onClick={() => openFilterDialog('favorites')}><Funnel aria-hidden="true" size={16} />智能筛选</button>
                 <button className="button primary" disabled={!activeFavorites.length} onClick={openTopicsFromFavorites}>生成选题</button>
               </div>}
@@ -1026,6 +1103,7 @@ export function HotspotsPage({
             </footer>
         </ModalBase>
       )}
+      {topicSelectionDialog}
       {ConfirmPortal}
       {manualEntryDialogs}
     </div>
