@@ -1,4 +1,4 @@
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { GenerateVisualAssetInput, EditVisualAssetInput, VisualAsset, VisualAssetKind } from '../../shared/contracts.js'
@@ -332,6 +332,27 @@ export class VisualAssetService {
       }
     }
     return restored
+  }
+
+  /** 先独占创建图片，再同步提交正文、版本与资产登记；写盘或入库失败时只撤回本次新文件。 */
+  async withStagedArticleImages(images: Array<{ fileName: string; data: Buffer }>, store: () => void): Promise<void> {
+    await this.ensureDir()
+    const staged: string[] = []
+    try {
+      for (const { fileName, data } of images) {
+        if (!/^[a-f0-9-]{36}\.(png|jpg)$/.test(fileName) || !fileName.endsWith(sniffImageExt(data)) || data.length > 10 * 1024 * 1024) {
+          throw new Error('Word 图片文件无效')
+        }
+        const path = join(this.imagesDir, fileName)
+        const file = await open(path, 'wx')
+        staged.push(path)
+        try { await file.writeFile(data) } finally { await file.close() }
+      }
+      store()
+    } catch (error) {
+      await Promise.all(staged.map(path => unlink(path).catch(() => undefined)))
+      throw error
+    }
   }
 
   /** 渲染层直接上传文件内容（沙箱下拿不到本地路径） */

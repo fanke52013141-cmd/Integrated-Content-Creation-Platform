@@ -8,7 +8,6 @@ import { toFriendlyIpcError } from './ipc-errors.js'
 import { PROVIDER_PRESETS } from './gateway/presets.js'
 import { dreaminaLogin, dreaminaStatus } from './gateway/dreamina-cli.js'
 import { listArticleGenres, listLayoutThemes } from './services/layout-themes.js'
-import { renderLayoutMarkdown } from './services/article-layout-service.js'
 import { checkLayoutRendering } from './services/layout-render-check.js'
 import { validateWechatLayout } from './services/layout-validator.js'
 import { DEFAULT_LAYOUT_SECTION_ORDER } from '../shared/layout-config.js'
@@ -197,6 +196,18 @@ const layoutPlanSchema = z.object({
   }).optional()
 }).strict()
 
+/** 同一份请求同时用于预览与保存，避免省略字段、默认绑定或基准版本解释不同。 */
+const articleLayoutInputSchema = z.object({
+  articleId: z.string().uuid(),
+  expectedArticleVersionId: z.string().uuid().optional(),
+  expectedLayoutVersionId: z.string().uuid().nullable().optional(),
+  platform: z.enum(['wechat', 'xiaohongshu', 'web']),
+  themeId: z.string().trim().min(1).max(60).optional(),
+  customCss: z.string().max(20_000).optional(),
+  styleConfig: layoutStyleConfigSchema.optional(),
+  plan: layoutPlanSchema.optional()
+})
+
 const hotItemSchema = z.object({
   id: z.string().trim().min(1).max(300),
   title: z.string().trim().min(1).max(2_000),
@@ -308,8 +319,8 @@ export function registerIpc(container: AppContainer): void {
     const input = z.object({ layoutId: z.string().uuid(), targetDir: z.string().min(1).max(1_000).optional() }).parse(raw)
     return workspace.exportLayout(input)
   })
-  handle('app:export-layout-image', (_event, raw: { layoutId: string; targetDir?: string }) => {
-    const input = z.object({ layoutId: z.string().uuid(), targetDir: z.string().min(1).max(1_000).optional() }).parse(raw)
+  handle('app:export-layout-image', (_event, raw: unknown) => {
+    const input = z.object({ layoutId: z.string().uuid(), targetDir: z.string().min(1).max(1_000).optional(), mode: z.enum(['long', 'pages']).optional() }).parse(raw)
     return workspace.exportLayoutLongImage(input)
   })
   handle('app:export-layout-preset', (_event, raw: unknown) => {
@@ -1100,12 +1111,7 @@ export function registerIpc(container: AppContainer): void {
       platform:z.enum(['wechat','xiaohongshu','web']).default('wechat'),
       themeId:z.string().trim().min(1).max(60).optional()
     }).parse(raw)
-    const accountId=input.articleId?database.getArticle(input.articleId)?.accountId:undefined
-    const binding=accountId&&!input.themeId?database.getAccountLayoutDefault(accountId,input.platform):null
-    const rendered=renderLayoutMarkdown(input.markdown,input.platform,input.themeId??binding?.themeId,binding?.customCss,binding?.styleConfig)
-    // 一并返回合规校验结果：预览时就能告知「这个写法发出去会丢格式」，
-    // 这是实时预览独有的价值——不预览就看不到
-    return { ...rendered, violations: validateWechatLayout({ html: rendered.html, title: rendered.title }) }
+    return articleLayoutService.previewMarkdown(input)
   })
   // 发布相关 IPC 由独立模块注册（远端提交已重构为 registerPublishingIpc）
   registerPublishingIpc(handle, database, keyStore, wechatPublishService)
@@ -1120,8 +1126,7 @@ export function registerIpc(container: AppContainer): void {
     return articleLayoutService.previewSample(input)
   })
   handle('layouts:preview-article',(_e,raw:unknown)=>{
-    const input=z.object({articleId:z.string().uuid(),platform:z.enum(['wechat','xiaohongshu','web']),themeId:z.string().trim().min(1).max(60).optional(),customCss:z.string().max(20_000).optional(),styleConfig:layoutStyleConfigSchema.optional(),plan:layoutPlanSchema.optional()}).parse(raw)
-    if(input.themeId&&input.themeId!=='custom'&&!listLayoutThemes().some((theme)=>theme.id===input.themeId))throw new Error('排版主题不存在')
+    const input = articleLayoutInputSchema.parse(raw)
     return articleLayoutService.previewArticle(input)
   })
   // 渲染级检测（阶段四）：隐藏 BrowserWindow 真实测量溢出/叠字。
@@ -1134,7 +1139,9 @@ export function registerIpc(container: AppContainer): void {
   handle('layouts:check-wechat-output', (_e, layoutId: string) => {
     const layout = database.getArticleLayout(requireId(layoutId))
     if (!layout || layout.platform !== 'wechat') throw new Error('请选择微信公众号排版稿')
-    return validateWechatLayout({ html: layout.html, title: layout.title })
+    const structure = layout.layoutConfigSnapshot?.structure
+    const warnings = structure?.version === 1 ? structure.warnings ?? [] : []
+    return [...warnings, ...validateWechatLayout(layout)]
   })
   handle('layouts:account-default:get',(_e,accountId:string,platform:unknown)=>database.getAccountLayoutDefault(requireId(accountId),z.enum(['wechat','xiaohongshu','web']).parse(platform)))
   handle('layouts:account-versions:list',(_e,accountId:string,platform:unknown)=>database.listAccountLayoutVersions(requireId(accountId),z.enum(['wechat','xiaohongshu','web']).parse(platform)))
@@ -1182,7 +1189,7 @@ export function registerIpc(container: AppContainer): void {
     return database.setAccountLayoutDefault(input)
   })
   handle('layouts:create',(_e,raw:unknown)=>{
-    const input=z.object({articleId:z.string().uuid(),platform:z.enum(['wechat','xiaohongshu','web']),themeId:z.string().trim().min(1).max(60).optional(),customCss:z.string().max(20_000).optional(),styleConfig:layoutStyleConfigSchema.optional(),plan:layoutPlanSchema.optional()}).parse(raw)
+    const input = articleLayoutInputSchema.parse(raw)
     const context = { operation: randomUUID(), phase: 'layout', stage: 'layout' } as const
     recordDiagnostic({ ...context, outcome: 'started' })
     try {

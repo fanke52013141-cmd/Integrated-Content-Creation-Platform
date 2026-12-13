@@ -1,4 +1,4 @@
-import MarkdownIt from 'markdown-it'
+import MarkdownIt, { type Token } from 'markdown-it'
 import { resolveLayoutAnnotations } from '../../shared/layout-annotations.js'
 import juice from 'juice'
 import hljs from 'highlight.js/lib/core'
@@ -13,14 +13,16 @@ import xml from 'highlight.js/lib/languages/xml'
 import sql from 'highlight.js/lib/languages/sql'
 import yaml from 'highlight.js/lib/languages/yaml'
 import markdownLang from 'highlight.js/lib/languages/markdown'
-import type { LayoutPreviewSampleInput, LayoutStyleConfig, CreateArticleLayoutInput, LayoutPlatform, LayoutPlan, LayoutPlanInsertion } from '../../shared/contracts.js'
+import type { LayoutPreviewSampleInput, LayoutStyleConfig, CreateArticleLayoutInput, LayoutPlatform, LayoutPlan, LayoutPlanInsertion, LayoutPreviewResult, LayoutStructureSnapshot } from '../../shared/contracts.js'
 import type { AppDatabase } from '../database.js'
 import { articleBlocks } from '../../shared/visual-studio.js'
-import { resolveLayoutSectionOrder } from '../../shared/layout-config.js'
+import { normalizeStyleConfig, resolveLayoutSectionOrder } from '../../shared/layout-config.js'
 import { WECHAT_LAYOUT_SAMPLE_IMAGES, WECHAT_LAYOUT_SAMPLE_MARKDOWN } from './wechat-layout-samples.js'
 import { buildLayoutThemeCss, DEFAULT_LAYOUT_THEME_ID, listLayoutThemes } from './layout-themes.js'
 import { validateWechatLayout } from './layout-validator.js'
-import { decorateDivider, injectSectionNumbers, injectToc, renderSlots, stripCustomTags, transformComponents } from './layout-components.js'
+import { decorateDivider, injectSectionNumbers, injectToc, installLayoutComponents, stripCustomTags } from './layout-components.js'
+import { parseLayoutStructure, snapshotLayoutStructure } from './layout-structure.js'
+import { renderXiaohongshuLayout } from './layout-xiaohongshu.js'
 import { annotateWideTables, markNumericCells } from './layout-table.js'
 
 hljs.registerLanguage('javascript', javascript)
@@ -88,13 +90,16 @@ md.renderer.rules.fence = (tokens, idx) => {
     + `<section style="padding:11px 14px;">${bodyHtml}</section>`
     + '</section>'
 }
+md.renderer.rules.code_block = md.renderer.rules.fence
 md.renderer.rules.image = (tokens, index, options, _env, renderer): string => {
   const token = tokens[index]
   token.attrSet('alt', renderer.renderInlineAsText(token.children ?? [], options, _env))
   const image = `<img${renderer.renderAttrs(token)}${options.xhtmlOut ? ' />' : '>'}`
-  const caption = String(token.attrGet('alt') ?? '').trim()
+  const caption = String(token.attrGet('title') ?? '').trim() || String(token.attrGet('alt') ?? '').trim()
   return `<span class="mly-image-block">${image}${caption ? `<span class="mly-image-caption">${escapeHtml(caption)}</span>` : ''}</span>`
 }
+
+installLayoutComponents(md)
 
 const LAYOUT_SAMPLE_MARKDOWN = `# 固定版式标准样稿
 
@@ -142,15 +147,53 @@ const LAYOUT_SAMPLE_MARKDOWN = `# 固定版式标准样稿
 export class ArticleLayoutService {
   constructor(private readonly database: AppDatabase) {}
 
-  previewArticle(input: CreateArticleLayoutInput) {
+  /** 账号绑定、单篇覆盖和默认样式只在这里决议一次。显式空 CSS / 空配置不能偷偷继承账号设置。 */
+  private presentation(input: Omit<CreateArticleLayoutInput, 'articleId'>, accountId?: string) {
+    if (input.themeId && input.themeId !== 'custom' && !listLayoutThemes().some(theme => theme.id === input.themeId)) throw new Error('排版主题不存在')
+    const binding = accountId ? this.database.getAccountLayoutDefault(accountId, input.platform) : null
+    const useDefault = input.themeId === undefined && input.styleConfig === undefined && input.customCss === undefined
+    if (input.expectedLayoutVersionId !== undefined && (binding?.id ?? null) !== input.expectedLayoutVersionId) {
+      throw new Error('账号版式已更新，请重新加载文章后再排版')
+    }
+    const styleConfig = input.styleConfig ?? binding?.styleConfig
+    return {
+      themeId: input.themeId ?? binding?.themeId,
+      customCss: input.customCss ?? binding?.customCss,
+      styleConfig,
+      renderStyle: input.platform === 'wechat' ? normalizeStyleConfig(styleConfig) : styleConfig,
+      layoutVersionId: useDefault ? binding?.id : undefined
+    }
+  }
+
+  /** 写作页和配图页可预览未保存的正文，不生成排版记录。 */
+  previewMarkdown(input: { articleId?: string; markdown: string; platform: LayoutPlatform; themeId?: string }) {
+    const accountId = input.articleId ? this.database.getArticle(input.articleId)?.accountId : undefined
+    const config = this.presentation(input, accountId)
+    const rendered = renderLayoutMarkdown(input.markdown, input.platform, config.themeId, config.customCss, config.renderStyle)
+    const checks = input.platform === 'wechat' ? validateWechatLayout(rendered) : []
+    return { ...rendered, violations: [...(rendered.violations ?? []), ...checks] }
+  }
+
+  private renderArticle(input: CreateArticleLayoutInput, save: boolean) {
     const article = this.database.getArticle(input.articleId)
     if (!article) throw new Error('文章不存在')
-    return renderLayoutMarkdown(prepareLayoutMarkdown(article, input.platform, input.plan), input.platform, input.themeId, input.customCss, input.styleConfig)
+    if (input.expectedArticleVersionId && input.expectedArticleVersionId !== article.currentVersionId) {
+      throw new Error('正文已有新版本，请重新加载文章后再排版')
+    }
+    if (save) this.database.workflow.assertSaved(input.articleId)
+    const config = this.presentation(input, article.accountId)
+    const rendered = renderLayoutMarkdown(prepareLayoutMarkdown(article, input.platform, input.plan), input.platform,
+      config.themeId, config.customCss, config.renderStyle, save ? article.currentVersionId : undefined)
+    return { article, config, rendered }
+  }
+
+  previewArticle(input: CreateArticleLayoutInput) {
+    return this.renderArticle(input, false).rendered
   }
 
   previewSample(input: LayoutPreviewSampleInput) {
     const markdown = input.sampleId ? WECHAT_LAYOUT_SAMPLE_MARKDOWN[input.sampleId] : LAYOUT_SAMPLE_MARKDOWN
-    const rendered = renderLayoutMarkdown(markdown, input.platform, input.themeId, input.customCss, input.styleConfig)
+    const rendered = renderLayoutMarkdown(markdown, input.platform, input.themeId, input.customCss, input.platform === 'wechat' ? normalizeStyleConfig(input.styleConfig) : input.styleConfig)
     const sampleImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4/eErAAWaAtFiNrgxAAAAAElFTkSuQmCC'
     const fixtureImage = input.sampleId && WECHAT_LAYOUT_SAMPLE_IMAGES[input.sampleId]
     const html = rendered.html.replaceAll(
@@ -161,85 +204,56 @@ export class ArticleLayoutService {
   }
 
   create(input: CreateArticleLayoutInput) {
-    if (input.themeId && input.themeId !== 'custom' && !listLayoutThemes().some((theme) => theme.id === input.themeId)) throw new Error('排版主题不存在')
-    const article = this.database.getArticle(input.articleId)
-    if (!article) throw new Error('文章不存在')
-    this.database.workflow.assertSaved(input.articleId)
-    const accountLayout = article.accountId
-      ? this.database.getAccountLayoutDefault(article.accountId, input.platform)
-      : null
-    const usesAccountLayout = Boolean(accountLayout && input.themeId === undefined && input.styleConfig === undefined && input.customCss === undefined)
-    const themeId = input.themeId ?? accountLayout?.themeId
-    const customCss = input.customCss ?? accountLayout?.customCss
-    const styleConfig = input.styleConfig ?? accountLayout?.styleConfig
-    const rendered = renderLayoutMarkdown(prepareLayoutMarkdown(article, input.platform, input.plan), input.platform, themeId, customCss, styleConfig)
-    const violations = input.platform === 'wechat' ? validateWechatLayout({ html: rendered.html, title: rendered.title }) : []
+    const { article, config, rendered } = this.renderArticle(input, true)
+    const { customCss, styleConfig, layoutVersionId } = config
+    const { structure, violations = [], ...output } = rendered
+    const checks = input.platform === 'wechat' ? validateWechatLayout(output) : []
     const saved = this.database.saveArticleLayout({
       articleId: article.id,
       articleVersionId: article.currentVersionId,
       articleStatusSnapshot: article.status,
       platform: input.platform,
-      layoutVersionId: usesAccountLayout ? accountLayout?.id : undefined,
-      // plan 随快照存档：排版稿可复现当时的 AI 编排内容
-      layoutConfigSnapshot: { themeId: rendered.themeId, ...(customCss ? { customCss } : {}), ...(styleConfig ? { styleConfig } : {}), ...(input.plan ? { plan: input.plan } : {}) },
-      renderEngineVersion: 'mly-layout-v6',
-      ...rendered
+      layoutVersionId,
+      layoutConfigSnapshot: {
+        themeId: output.themeId, ...(customCss ? { customCss } : {}), ...(styleConfig ? { styleConfig } : {}),
+        ...(input.plan ? { plan: input.plan } : {}), ...(structure ? { structure } : {})
+      },
+      renderEngineVersion: 'mly-layout-v7',
+      ...output
     })
-    // 校验结果随返回对象带出，供渲染层在界面上提示；不影响保存
-    return { ...saved, violations }
+    return { ...saved, violations: [...violations, ...checks] }
   }
 }
 
-/**
- * 排版渲染管线（微信兼容）：
- * markdown → 组件语法转换 → markdown-it 语义 HTML → 主题 CSS → juice 全内联。
- * 微信后台会过滤 class 与 <style>，只有内联 style 能存活；
- * wechat 平台的正文外链会转为「文本 + 上标序号 + 文末参考链接」。
- */
+/** Markdown → 只读结构树 → 平台正文与纯文 → 主题 CSS → juice 全内联。 */
 export function renderLayoutMarkdown(
   markdown: string,
   platform: LayoutPlatform,
   themeId?: string,
   customCss?: string,
-  styleConfig: LayoutStyleConfig = {}
-): { title: string; html: string; plainText: string; themeId: string } {
-  const { title, body } = extractArticleTitle(markdown)
+  styleConfig: LayoutStyleConfig = {},
+  articleVersionId?: string
+): LayoutPreviewResult & { structure?: LayoutStructureSnapshot } {
+  const doc = parseLayoutStructure(markdown, md)
+  const { title, plainText: plainBody } = doc
   const resolvedThemeId = themeId || DEFAULT_LAYOUT_THEME_ID
+  const sourceWarnings = doc.warnings.length ? { violations: doc.warnings } : {}
+  const refs: Array<{ text: string; href: string }> = []
+  let bodyHtml = platform === 'wechat' ? renderWechatMarkdown(doc.tokens, refs) : md.renderer.render(doc.tokens, md.options, {})
+  // 指令有各自的 token；编号先于目录，顺序互换也不会删掉目录位置或用户原文。
+  if (doc.tokens.some(token => token.type === 'layout_secnum')) bodyHtml = injectSectionNumbers(bodyHtml)
+  bodyHtml = injectToc(bodyHtml)
+  if (platform === 'xiaohongshu') {
+    return { ...renderXiaohongshuLayout(title, bodyHtml, plainBody, resolvedThemeId), ...sourceWarnings }
+  }
+  if (platform === 'wechat') bodyHtml = stripCustomTags(decorateDivider(bodyHtml))
 
-  const showTitle = platform === 'web' || (platform === 'wechat' && styleConfig.showTitleInBody === true)
-  const brandHeader = platform !== 'xiaohongshu' ? normalizeBrandText(styleConfig.brandHeaderText) : ''
-  const brandFooter = platform !== 'xiaohongshu' ? normalizeBrandText(styleConfig.brandFooterText) : ''
-  // 组件的结构标记只参与渲染，不进入纯文本剪贴板。
-  const { markdown: withSlots, slots } = platform === 'wechat'
-    ? transformComponents(body)
-    : { markdown: body, slots: new Map() }
-  let plainMarkdown = withSlots
-  for (const [id, slot] of slots) plainMarkdown = plainMarkdown.replace(id, () => slot.body)
-  const plainBody = stripMarkdown(plainMarkdown)
+  const showTitle = platform === 'web' || styleConfig.showTitleInBody === true
+  const brandHeader = normalizeBrandText(styleConfig.brandHeaderText)
+  const brandFooter = normalizeBrandText(styleConfig.brandFooterText)
   const sectionOrder = resolveLayoutSectionOrder(styleConfig.sectionOrder)
   const textSections = { brandHeader, title: showTitle ? title : '', body: plainBody, references: '', brandFooter }
-  const plainText = platform === 'xiaohongshu'
-    ? toXiaohongshu(title, plainBody)
-    : sectionOrder.map(section => textSections[section]).filter(Boolean).join('\n\n')
-
-  if (platform === 'xiaohongshu') {
-    return { title, html: `<article class="mly-body"><h1 class="mly-title">${escapeHtml(title)}</h1><p>${escapeHtml(plainText).replace(/\n/g, '<br>')}</p></article>`, plainText, themeId: resolvedThemeId }
-  }
-
-  // 组件语法先转为占位段落，渲染后再回填为组件 HTML。
-  // 顺序很重要：目录注入必须在 markdown-it 之后（要看到渲染出的 h2/h3）。
-  const refs: Array<{ text: string; href: string }> = []
-  let bodyHtml = platform === 'wechat' ? renderWechatMarkdown(withSlots, refs) : md.render(withSlots)
-  if (platform === 'wechat') {
-    // 组件内容重新走一遍 markdown-it，保留加粗、列表等行内格式
-    bodyHtml = renderSlots(bodyHtml, slots, (inner) => renderWechatMarkdown(inner, refs))
-    // 章节编号必须先于目录注入：目录条目会自然带上编号
-    const hasSectionNumbers = [...slots.values()].some(slot => slot.label === '__SECNUM__')
-    if (hasSectionNumbers) bodyHtml = injectSectionNumbers(bodyHtml)
-    bodyHtml = injectToc(bodyHtml)
-    bodyHtml = decorateDivider(bodyHtml)
-    bodyHtml = stripCustomTags(bodyHtml)
-  }
+  const plainText = sectionOrder.map(section => textSections[section]).filter(Boolean).join('\n\n')
   const css = buildLayoutThemeCss(resolvedThemeId, styleConfig, customCss)
 
   const refsSection = refs.length
@@ -258,7 +272,10 @@ export function renderLayoutMarkdown(
   const sections = { brandHeader: brandHeaderMarkup, title: titleMarkup, body: bodyForInline, references: refsSection, brandFooter: brandFooterMarkup }
   const composed = `<style>${css}</style><article class="mly-body">${sectionOrder.map(section => sections[section]).join('')}</article>`
   const inlined = juice(composed, { inlinePseudoElements: false }).replace(/<style[\s\S]*?<\/style>/g, '')
-  return { title, html: finalizeWechatHtml(inlined, platform), plainText, themeId: resolvedThemeId }
+  return {
+    title, html: finalizeWechatHtml(inlined, platform), plainText, themeId: resolvedThemeId, ...sourceWarnings,
+    ...(platform === 'wechat' && articleVersionId ? { structure: snapshotLayoutStructure(doc, articleVersionId, markdown) } : {})
+  }
 }
 
 /**
@@ -314,8 +331,7 @@ export function extractArticleTitle(markdown: string): { title: string; body: st
 
   const heading = tokens[headingIndex]
   const inline = tokens[headingIndex + 1]
-  const titleHtml = inline?.type === 'inline' ? md.renderInline(inline.content) : ''
-  const title = md.utils.unescapeAll(titleHtml.replace(/<[^>]*>/g, '')).trim() || '未命名文章'
+  const title = md.renderer.renderInlineAsText(inline?.children ?? [], md.options, {}).trim() || '未命名文章'
   const [start, end] = heading.map ?? []
   if (start === undefined || end === undefined) return { title, body: markdown }
   lines.splice(start, end - start)
@@ -364,8 +380,9 @@ export function applyLayoutPlan(markdown: string, plan?: LayoutPlan): string {
       offset = blocks.at(-1)?.end ?? 0
       text = `\n\n${imageMarkdown(insertion)}`
     } else {
-      const index = Math.min(Math.max((insertion.paragraph ?? 1) - 1, 0), Math.max(blocks.length - 1, 0))
-      offset = blocks[index]?.end ?? 0
+      const index = (insertion.paragraph ?? 1) - 1
+      if (!blocks[index]) throw new Error(`第 ${index + 1} 段已不存在，请重新确认配图位置`)
+      offset = blocks[index].end
       text = `\n\n${imageMarkdown(insertion)}`
     }
     pending.push({ offset, text })
@@ -387,12 +404,11 @@ export function applyLayoutPlan(markdown: string, plan?: LayoutPlan): string {
     composed += source.slice(cursor, item.offset) + item.text
     cursor = item.offset
   }
-  return (composed + source.slice(cursor)).trim()
+  return (composed + source.slice(cursor)).trimEnd()
 }
 
 /** 在 token 层移除外链锚点并追加脚注，保留链接内部的加粗、代码等 Markdown 结构。 */
-function renderWechatMarkdown(markdown: string, refs: Array<{ text: string; href: string }>): string {
-  const tokens = md.parse(markdown, {})
+function renderWechatMarkdown(tokens: Token[], refs: Array<{ text: string; href: string }>): string {
   for (const block of tokens) {
     if (block.type !== 'inline' || !block.children) continue
     const children = block.children
@@ -405,7 +421,7 @@ function renderWechatMarkdown(markdown: string, refs: Array<{ text: string; href
       if (closeIndex < 0) continue
       const inner = children.slice(index + 1, closeIndex)
       const text = inner.map((token) => token.type === 'image'
-        ? token.attrGet('alt') ?? ''
+        ? md.renderer.renderInlineAsText(token.children ?? [], md.options, {})
         : token.type === 'text' || token.type === 'code_inline'
           ? token.content
           : '').join('').trim() || href
@@ -423,36 +439,6 @@ function renderWechatMarkdown(markdown: string, refs: Array<{ text: string; href
     }
   }
   return md.renderer.render(tokens, md.options, {})
-}
-
-/** 从 markdown 提取可读纯文本（图片转占位、链接保留文字、表格/代码合理降级） */
-function stripMarkdown(markdown: string): string {
-  return markdown
-    .replace(/```[\s\S]*?```/g, (block) => block.replace(/```\w*\n?/g, '').trim())
-    .replace(/!\[([^\]]*)\]\(([^)]*)\)/g, '[图：$1]')
-    .replace(/\[([^\]]*)\]\(([^)]*)\)/g, '$1（$2）')
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/(\*\*|__)(.*?)\1/g, '$2')
-    .replace(/(\*|_)(.*?)\1/g, '$2')
-    .replace(/`([^`]*)`/g, '$1')
-    .replace(/^>\s?/gm, '')
-    .replace(/^\s*[-*+]\s+/gm, '· ')
-    .replace(/^\s*\|.*\|\s*$/gm, (row) => row.replace(/\|/g, ' ').trim())
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-}
-
-function toXiaohongshu(title: string, plain: string): string {
-  return plain
-    .split('\n')
-    .map((line) => {
-      if (line.startsWith('· ')) return `　 · ${line.slice(2)}`
-      return line
-    })
-    .join('\n')
-    .replace(/^(?!　)/m, `✨ ${title}\n\n`)
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
 }
 
 function escapeHtml(value: string): string {

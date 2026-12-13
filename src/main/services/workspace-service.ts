@@ -7,7 +7,9 @@ import { basename, extname, join, resolve, sep } from 'node:path'
 import type { LayoutPresetPackage, LocalFileResult } from '../../shared/contracts.js'
 import type { AppDatabase } from '../database.js'
 import { renderLayoutMarkdown } from './article-layout-service.js'
-import { renderLayoutLongImage } from './layout-long-image.js'
+import { renderLayoutLongImage, renderLayoutPages } from './layout-long-image.js'
+import { xiaohongshuPackageBody } from './layout-xiaohongshu.js'
+import { writePublishCardPackage } from './publish-card-export.js'
 import { localAssetNames, replaceLocalAssets } from './local-assets.js'
 
 export type ExportFormat = 'markdown' | 'html'
@@ -76,15 +78,31 @@ export class WorkspaceService {
     return { path: target }
   }
 
-  /** 排版稿导出长图 PNG（375px 宽、高度自适应），用于小红书等图片流渠道 */
-  async exportLayoutLongImage(input: { layoutId: string; targetDir?: string }): Promise<LocalFileResult> {
+  /** 只导出所选排版快照。分页是显式选项，不改变原有单张长图的返回值。 */
+  async exportLayoutLongImage(input: {
+    layoutId: string; targetDir?: string; mode?: 'long' | 'pages'
+  }): Promise<LocalFileResult & { pageCount?: number }> {
     const layout = this.database.getArticleLayout(input.layoutId)
     if (!layout) throw new Error('排版稿不存在')
     this.database.workflow.assertSaved(layout.articleId)
-    const png = await renderLayoutLongImage(layout.html)
-    const fileName = `${slug(layout.title)}-长图-${layout.id.slice(0, 8)}.png`
+    if (input.mode === 'pages' && layout.platform !== 'xiaohongshu') throw new Error('请先选择小红书排版稿，再导出分页图')
+    if (input.mode === 'pages' && layout.html.startsWith('<article class="mly-body"><h1 class="mly-title">')) {
+      // 旧版快照只有含标题、图片占位符的纯文本，不能从当前文章覆盖旧稿或假装图片齐全。
+      throw new Error('旧版小红书稿未保留完整图文，请重新排版后再导出分页图')
+    }
     const directory = input.targetDir ? this.insideData(input.targetDir) : await this.pickDirectory([formatFilter('PNG 图片', ['png'])])
     if (!directory) return { path: null }
+    if (input.mode === 'pages') {
+      const body = xiaohongshuPackageBody(layout.title, layout.plainText)
+      // 同发布管理的卡片组容量对齐，避免再导入时静默截掉文案。
+      if (layout.title.length > 64 || body.length > 4_000) throw new Error('图文包标题最多 64 字，正文最多 4000 字，请缩短标题或拆分正文')
+      const images = await renderLayoutPages(layout.html)
+      await mkdir(directory, { recursive: true })
+      const path = await writePublishCardPackage(directory, { title: layout.title, body, topics: '', digest: '', images })
+      return { path, pageCount: images.length }
+    }
+    const png = await renderLayoutLongImage(layout.html)
+    const fileName = `${slug(layout.title)}-长图-${layout.id.slice(0, 8)}.png`
     await mkdir(directory, { recursive: true })
     const target = await this.writeUnique(directory, fileName, png)
     return { path: target }

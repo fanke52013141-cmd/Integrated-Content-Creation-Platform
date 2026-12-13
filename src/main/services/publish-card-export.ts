@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { dialog } from 'electron'
 
@@ -31,10 +31,14 @@ export async function exportPublishCardPackage(input: PublishCardExportInput): P
   })
   if (result.canceled || !result.filePaths[0]) return null
 
-  const directory = resolve(result.filePaths[0])
+  return writePublishCardPackage(resolve(result.filePaths[0]), input)
+}
+
+/** 仅供主进程使用：directory 来自系统选目录框或受限的工作区目录。 */
+export async function writePublishCardPackage(directory: string, input: PublishCardExportInput): Promise<string> {
+  if (!input.images.length) throw new Error('请至少选择 1 张图片后再导出')
   const timestamp = formatTimestamp(new Date())
   const title = safeName(input.title) || '未命名图文'
-  const finalDirectory = await uniqueDirectory(directory, '心流-图文发布包-' + title + '-' + timestamp)
   const temporaryDirectory = join(directory, '.心流-图文发布包-' + randomUUID())
   await mkdir(temporaryDirectory, { recursive: false })
 
@@ -51,8 +55,7 @@ export async function exportPublishCardPackage(input: PublishCardExportInput): P
       digest: input.digest.trim(),
       images: imageNames
     }, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' })
-    await rename(temporaryDirectory, finalDirectory)
-    return finalDirectory
+    return await finishPackage(temporaryDirectory, directory, '心流-图文发布包-' + title + '-' + timestamp)
   } catch (error) {
     await rm(temporaryDirectory, { recursive: true, force: true }).catch(() => undefined)
     throw error
@@ -82,18 +85,17 @@ function renderCopyText(input: PublishCardExportInput): string {
   return sections.join('\n\n') + '\n'
 }
 
-async function uniqueDirectory(parent: string, base: string): Promise<string> {
-  for (let suffix = 0; suffix < 1000; suffix += 1) {
-    const candidate = join(parent, suffix ? base + '-' + suffix : base)
-    try {
-      await mkdir(candidate, { recursive: false })
-      await rm(candidate, { recursive: true, force: true })
-      return candidate
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-    }
+/** 仅在包完整后生成独立随机名，避免同秒并发争用同一目录；不再 mkdir 后递归删除试探目录。 */
+async function finishPackage(temporary: string, parent: string, base: string): Promise<string> {
+  const candidate = join(parent, base + '-' + randomUUID().replaceAll('-', ''))
+  try {
+    await lstat(candidate)
+    throw new Error('存在同名图文发布包，请重新导出')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
-  throw new Error('同名图文发布包过多，请选择其他保存位置')
+  await rename(temporary, candidate)
+  return candidate
 }
 
 function safeName(value: string): string {
@@ -101,7 +103,7 @@ function safeName(value: string): string {
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
     .replace(/\s+/g, ' ')
     .replace(/[. ]+$/g, '')
-    .slice(0, 80)
+    .slice(0, 60)
 }
 
 function safeExtension(fileName: string): string {

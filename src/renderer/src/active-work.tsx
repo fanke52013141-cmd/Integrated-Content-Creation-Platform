@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { ArticleStatus } from '../../shared/contracts'
+import type { PublishLayoutTarget } from '../../shared/publish-layout'
 import { ALL_ROUTE_IDS } from '../../shared/creation-flow'
 import type { RouteId } from './components/Layout'
 
@@ -17,6 +18,8 @@ export interface ActiveWork {
   dirty?: boolean
   savedMarkdown?: string
   currentVersionId?: string
+  /** 仅用于从排版页经侧栏/快捷键交接当下预览，不在新会话复用。 */
+  publishLayout?: PublishLayoutTarget
 }
 
 const STORAGE_KEY = 'moliu:active-work'
@@ -61,7 +64,7 @@ export function ActiveWorkProvider({ children }: { children: ReactNode }): React
     setWorkState((current) => {
       if (JSON.stringify(current) === JSON.stringify(next)) return current
       try {
-        if (next) { const { savedMarkdown: _body, ...metadata } = next; localStorage.setItem(STORAGE_KEY, JSON.stringify(metadata)) }
+        if (next) { const { savedMarkdown: _body, publishLayout: _layout, ...metadata } = next; localStorage.setItem(STORAGE_KEY, JSON.stringify(metadata)) }
         else localStorage.removeItem(STORAGE_KEY)
       } catch { /* 当前作品仍可在内存中继续使用 */ }
       return next
@@ -81,11 +84,11 @@ export function useActiveWork(): ActiveWorkValue {
 /** 页面把当前选中作品上报给统一页头；未选中时不覆盖已有上下文 */
 export function useReportWork(input: Partial<ActiveWork> & { articleId?: string }, stage: RouteId): void {
   const { setWork } = useActiveWork()
-  const { articleId, title, accountId, versionCount, status, dirty, savedMarkdown, currentVersionId } = input
+  const { articleId, title, accountId, versionCount, status, dirty, savedMarkdown, currentVersionId, publishLayout } = input
   useEffect(() => {
     if (!articleId || !title) return
-    setWork({ articleId, title, accountId, versionCount: versionCount ?? 1, status: status ?? 'draft', stage, dirty, savedMarkdown, currentVersionId })
-  }, [articleId, title, accountId, versionCount, status, dirty, savedMarkdown, currentVersionId, stage, setWork])
+    setWork({ articleId, title, accountId, versionCount: versionCount ?? 1, status: status ?? 'draft', stage, dirty, savedMarkdown, currentVersionId, publishLayout })
+  }, [articleId, title, accountId, versionCount, status, dirty, savedMarkdown, currentVersionId, publishLayout, stage, setWork])
 }
 
 /** 打开某篇作品：写入上下文并跳到指定阶段 */

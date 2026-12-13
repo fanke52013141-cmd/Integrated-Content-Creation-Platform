@@ -64,15 +64,56 @@ try {
   if (await page.getByText('来自《排版测试》').count()) throw new Error('排版预览串到了另一篇文章')
   await capture(page, { path: resolve(artifactDir, 'layout-selection-scoped.png'), animations: 'disabled' })
 
-  // F19：125%/150% 缩放等效于 944/787 CSS px 宽，排版工作台要换行而不是把操作挤出屏幕
-  const originalViewport = page.viewportSize()
-  for (const width of [944, 787]) {
+  // F19：不仅检查整页溢出。1001/1024px 时曾有稿件信息被工具栏挤成 0px；
+  // 预览外框也曾标 375px 而正文仅 325px，导致换行与长图不一致。
+  const originalViewport = page.viewportSize() ?? await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+  const info = page.locator('.layout-preview-info > summary')
+  await info.click() // 收起上一步已展开的信息，逐档验证折叠状态的点击入口。
+  await page.frameLocator('iframe[title="公众号排版预览"]').getByText('第二篇的正文。').waitFor()
+  for (const width of [1280, 1024, 1001, 944, 787]) {
     await page.setViewportSize({ width, height: 800 })
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-    if (overflow > 1) throw new Error(`${width}px 宽度下排版页出现 ${overflow}px 横向滚动`)
+    const metrics = await page.locator('.layout-workbench').evaluate(board => {
+      const frame = board.querySelector('.layout-preview-frame')
+      const pane = board.querySelector('.layout-preview-pane').getBoundingClientRect()
+      const controls = [...board.querySelectorAll('.layout-preview-info > summary, .layout-actions > *')]
+      return {
+        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        panelOverflow: board.scrollWidth - board.clientWidth,
+        controlsFit: controls.every(control => {
+          const rect = control.getBoundingClientRect()
+          return rect.width > 0 && rect.left >= pane.left - 1 && rect.right <= pane.right + 1
+        }),
+        contentWidth: frame.contentDocument.body.clientWidth
+      }
+    })
+    if (metrics.pageOverflow > 1 || metrics.panelOverflow > 1 || !metrics.controlsFit || metrics.contentWidth !== 375) {
+      throw new Error(`${width}px 宽度下排版预览异常：${JSON.stringify(metrics)}`)
+    }
+    await info.click()
+    await page.getByText('来自《另一篇文章》').waitFor()
+    await info.click()
   }
   await capture(page, { path: resolve(artifactDir, 'layout-narrow-width.png'), animations: 'disabled' })
-  if (originalViewport) await page.setViewportSize(originalViewport)
+
+  // 787px 单列模式：设置面板要按内容撑开，底部入口不能被排版预览盖住。
+  const advanced = page.locator('summary').filter({ hasText: '高级排版设置' })
+  const fixedStyle = page.locator('summary').filter({ hasText: '固定版式设计' })
+  await advanced.click()
+  await fixedStyle.click()
+  await page.getByRole('button', { name: '导出当前参数', exact: true }).click({ trial: true })
+  if (await page.locator('.layout-setup').evaluate(el => el.scrollWidth > el.clientWidth + 1)) throw new Error('固定版式设置出现横向滚动')
+  await fixedStyle.click()
+  await advanced.click()
+  await page.getByRole('button', { name: '预览完整组件样稿' }).click()
+  await page.getByRole('button', { name: '兼容样稿', exact: true }).click()
+  await page.getByRole('option', { name: '兼容样稿 · 图表长文' }).click()
+  await page.frameLocator('iframe[title="固定版式组件样稿预览"]').locator('table').first().waitFor()
+  await page.waitForFunction(() => {
+    const doc = document.querySelector('iframe[title="固定版式组件样稿预览"]')?.contentDocument
+    return doc?.body?.clientWidth === 375 && doc.documentElement.scrollHeight <= doc.documentElement.clientHeight + 1
+  })
+  await page.getByRole('button', { name: '返回文章预览' }).click()
+  await page.setViewportSize(originalViewport)
 
   // F12：一键复制带格式正文，供直接粘贴进公众号编辑器
   await page.locator('.layout-more-actions > summary').click()

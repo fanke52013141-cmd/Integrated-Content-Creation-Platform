@@ -1,3 +1,5 @@
+import type { MarkdownIt, Token } from 'markdown-it'
+
 /**
  * 版式组件：把 Markdown 语法映射为适合公众号的版式块。
  *
@@ -12,9 +14,8 @@
  * 3. **不用虚线框做强调**。四周虚线框笨重抢戏，只留给"待补素材"占位。
  *    强调一律用左竖条或药丸标签。
  *
- * 实现说明：用「占位段落」而非自定义 HTML 标签。
- * markdown-it 配置了 html:false，自定义标签会被转义成文本；
- * 而段落占位（带唯一 id 的 <p>）走的是正常渲染路径，替换时按 id 精确回填。
+ * 通过 markdown-it 的块规则识别组件。内容与普通正文走同一个解析器，
+ * 保留行号、围栏、引用和嵌套列表；不再把某个用户可输入的段落文字当作占位符。
  *
  * 语法约定：
  *   ::: tip 提示内容      → 提示块（tip / warn / key / ok / note）
@@ -27,13 +28,13 @@
 
 /** 组件语法说明。展示给用户，让"能用什么"是可发现的 */
 export const LAYOUT_COMPONENT_SYNTAX: Array<{ syntax: string; result: string }> = [
-  { syntax: '::: lead 引言内容', result: '引言卡（开篇核心判断）' },
-  { syntax: '::: hero 金句内容', result: '金句卡（居中强化的核心观点）' },
-  { syntax: '::: tip 提示内容', result: '提示块，标签为「提示」' },
-  { syntax: '::: warn 注意内容', result: '提示块，标签为「注意」' },
-  { syntax: '::: key 重点内容', result: '提示块，标签为「重点」' },
-  { syntax: '::: ok 结论内容', result: '提示块，标签为「结论」' },
-  { syntax: '::: note 旁注内容', result: '提示块，标签为「旁注」' },
+  { syntax: '::: lead 引言内容\n:::', result: '引言卡（开篇核心判断）' },
+  { syntax: '::: hero 金句内容\n:::', result: '金句卡（居中强化的核心观点）' },
+  { syntax: '::: tip 提示内容\n:::', result: '提示块，标签为「提示」' },
+  { syntax: '::: warn 注意内容\n:::', result: '提示块，标签为「注意」' },
+  { syntax: '::: key 重点内容\n:::', result: '提示块，标签为「重点」' },
+  { syntax: '::: ok 结论内容\n:::', result: '提示块，标签为「结论」' },
+  { syntax: '::: note 旁注内容\n:::', result: '提示块，标签为「旁注」' },
   { syntax: '[[toc]]', result: '目录（自动汇总二三级标题）' },
   { syntax: '[[secnum]]', result: '章节自动编号（h2 → 一、二…；h3 → 1. 2.…）' },
   { syntax: '---', result: '装饰分割线' }
@@ -47,122 +48,88 @@ const CALLOUT_LABELS: Record<string, string> = {
   note: '旁注'
 }
 
-/** 占位段落的前缀。用 improbable 字符串避免与用户内容冲突 */
-const SLOT_PREFIX = 'mly-slot-'
+const OPEN = /^:::[ \t]*(tip|warn|key|ok|note|lead|hero)(?:[ \t]+(.*))?$/i
+const DIRECTIVE = /^\[\[(toc|secnum)\]\]$/i
+const TOC_MARKER = '<!--mly-toc-->'
 
-/**
- * 预处理Markdown：把组件语法转成占位段落。
- *
- * 用逐行扫描而非正则：多行块的正则容易因非贪婪匹配产生歧义，
- * 而组件语法是「开标签行 → 内容若干行 →闭标签行」的结构，扫描更直观也更好维护。
- *
- * @returns 转换后的 Markdown 与需要回填的组件内容
- */
-export function transformComponents(markdown: string): {
-  markdown: string
-  slots: Map<string, { kind: 'lead' | 'callout' | 'hero'; label?: string; body: string }>
-} {
-  const slots = new Map<string, { kind: 'lead' | 'callout' | 'hero'; label?: string; body: string }>()
-  const lines = markdown.split(/\r?\n/)
-  const out: string[] = []
-  let counter = 0
-
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i]
-    const trimmed = line.trim()
-
-    // 目录占位
-    if (/^\[\[toc\]\]$/i.test(trimmed)) {
-      const id = `${SLOT_PREFIX}${counter++}`
-      slots.set(id, { kind: 'callout', label: '__TOC__', body: '' })
-      out.push('', id, '')
-      continue
-    }
-
-    // 章节编号占位：编号结果注入 h2/h3，占位本身随后移除
-    if (/^\[\[secnum\]\]$/i.test(trimmed)) {
-      const id = `${SLOT_PREFIX}${counter++}`
-      slots.set(id, { kind: 'callout', label: '__SECNUM__', body: '' })
-      out.push('', id, '')
-      continue
-    }
-
-    // 组件开标签行。两种写法都要支持：
-    //   ::: tip 同行内容      （单行块）
-    //   ::: tip               （多行块，内容在下一行直到 :::）
-    const openMatch = trimmed.match(/^:::[ \t]*(tip|warn|key|ok|note|lead|hero)(?:[ \t]+(.*))?$/i)
-    if (!openMatch) {
-      out.push(line)
-      continue
-    }
-
-    const type = openMatch[1].toLowerCase()
-    const inline = (openMatch[2] ?? '').trim()
-    const bodyLines: string[] = []
-    let closed = false
-
-    if (inline) {
-      // 单行块：::: tip 内容。仍需确认后面有闭标签，否则退回普通文本
-      let j = i + 1
-      for (; j < lines.length; j += 1) {
-        if (lines[j].trim() === ':::') { closed = true; i = j; break }
+/** 只识别独立块，不在代码围栏或缩进代码中展开组件。html:false 会转义用户输入的同名注释。 */
+export function installLayoutComponents(md: MarkdownIt): void {
+  md.block.ruler.before('table', 'layout_component', (state, start, end, silent) => {
+    if (state.sCount[start] - state.blkIndent >= 4 || state.level !== 0) return false
+    const lineAt = (line: number) => state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]).trimEnd()
+    const text = lineAt(start)
+    const directive = DIRECTIVE.exec(text)
+    if (directive) {
+      if (!silent) {
+        state.push('layout_' + directive[1].toLowerCase(), '', 0).map = [start, start + 1]
+        state.line = start + 1
       }
-      if (!closed) { out.push(line); continue }
-      bodyLines.push(inline)
-    } else {
-      // 多行块：收集到闭标签为止
-      for (let j = i + 1; j < lines.length; j += 1) {
-        if (lines[j].trim() === ':::') { closed = true; i = j; break }
-        bodyLines.push(lines[j])
+      return true
+    }
+    const open = OPEN.exec(text)
+    if (!open) return false
+
+    // 不跨越另一个开标签寻找闭标签；围栏示例里的 ::: 不能提前关卡。
+    let close = start + 1
+    let fence = ''
+    for (; close < end; close++) {
+      const line = lineAt(close)
+      if (fence) {
+        if (line.length >= fence.length && line[0] === fence[0] && /^(?:`+|~+)$/.test(line)) fence = ''
+        continue
       }
-      if (!closed) { out.push(line); continue }
+      if (state.sCount[close] >= 4) continue
+      fence = /^(`{3,}|~{3,})/.exec(line)?.[0] ?? ''
+      if (line === ':::') break
+      if (OPEN.test(line)) return false
     }
+    if (close >= end) return false
+    if (silent) return true
 
-    const body = bodyLines.join('\n').trim()
-    // 空内容视为未使用语法，不生成空块
-    if (!body) continue
-
-    const id = `${SLOT_PREFIX}${counter++}`
-    if (type === 'lead') {
-      slots.set(id, { kind: 'lead', body })
-    } else if (type === 'hero') {
-      slots.set(id, { kind: 'hero', body })
-    } else {
-      slots.set(id, { kind: 'callout', label: CALLOUT_LABELS[type] ?? '提示', body })
+    const inline = open[2] ?? ''
+    const first = inline ? start : start + 1
+    const rest = state.getLines(start + 1, close, 0, false)
+    const body = inline ? inline + '\n' + rest : rest
+    if (body.trim()) {
+      const token = state.push('layout_component_open', 'section', 1)
+      token.map = [start, close + 1]
+      token.info = open[1].toLowerCase()
+      // 只切块，不提前解析行内语法；正文和组件由同一轮 inline 规则解析，链接定义能跨块引用。
+      const inner: Token[] = []
+      state.md.block.parse(body, state.md, state.env, inner)
+      for (const child of inner) {
+        child.level += 1
+        if (child.map) child.map = [child.map[0] + first, child.map[1] + first]
+        state.tokens.push(child)
+      }
+      state.push('layout_component_close', 'section', -1)
     }
-    out.push('', id, '')
-  }
+    state.line = close + 1
+    return true
+  }, { alt: ['paragraph', 'blockquote'] })
 
-  return { markdown: out.join('\n'), slots }
-}
-
-/** 渲染后的 HTML 里，占位段落长这样 */
-const SLOT_RE = new RegExp(`<p[^>]*>\\s*${SLOT_PREFIX}(\\d+)\\s*</p>`, 'g')
-
-/**
- * 把占位段落替换为组件 HTML。
- * 组件内容需要重新走一遍 markdown-it 才能保留加粗、列表等格式。
- */
-export function renderSlots(
-  html: string,
-  slots: Map<string, { kind: 'lead' | 'callout' | 'hero'; label?: string; body: string }>,
-  renderInline: (markdown: string) => string
-): string {
-  if (!slots.size) return html
-  return html.replace(SLOT_RE, (whole, rawIndex: string) => {
-    const slot = slots.get(`${SLOT_PREFIX}${rawIndex}`)
-    if (!slot) return whole
-
-    if (slot.label === '__TOC__' || slot.label === '__SECNUM__') {
-      // 目录与章节编号依赖全部标题，因此留到最终阶段注入
-      return whole
+  // 卡片常把报名、缴费等不同事项分行列出。只在卡片内保留可见换行，普通段落仍遵守 Markdown。
+  md.core.ruler.after('inline', 'layout_card_breaks', state => {
+    let inCard = false
+    for (const token of state.tokens) {
+      if (token.type === 'layout_component_open') inCard = true
+      else if (token.type === 'layout_component_close') inCard = false
+      else if (inCard && token.type === 'inline') {
+        for (const child of token.children ?? []) if (child.type === 'softbreak') child.type = 'hardbreak'
+      }
     }
-
-    const inner = renderInline(slot.body)
-    if (slot.kind === 'lead') return `<section class="mly-lead">${inner}</section>`
-    if (slot.kind === 'hero') return `<section class="mly-hero">${inner}</section>`
-    return `<section class="mly-callout"><p class="mly-callout-tag"><span leaf="">${slot.label}</span></p>${inner}</section>`
   })
+
+  md.renderer.rules.layout_component_open = (tokens, index) => {
+    const kind = tokens[index].info
+    if (kind === 'lead' || kind === 'hero') return `<section class="mly-${kind}">`
+    return `<section class="mly-callout"><p class="mly-callout-tag"><span leaf="">${CALLOUT_LABELS[kind]}</span></p>`
+  }
+  md.renderer.rules.layout_component_close = () => '</section>\n'
+  md.renderer.rules.layout_toc = () => '\n' + TOC_MARKER + '\n'
+  md.renderer.rules.layout_secnum = () => ''
+  md.renderer.rules.layout_raw = (tokens, index) =>
+    '<p>' + md.utils.escapeHtml(tokens[index].content).replaceAll('\n', '<br>') + '</p>\n'
 }
 
 /** 中文序号：1-10 直取，11 起按「十X」组合（章节编号上限 99，足够长文使用） */
@@ -180,24 +147,21 @@ function chineseNumeral(value: number): string {
  * 章节自动编号：h2 → 「一、二、…」，h3 → 「1. 2. …」（每个 h2 内重新计数）。
  * 在 [[secnum]] 占位处触发；编号以独立 span 承载，主色标记，正文标题文字不动。
  * 编号先于目录注入执行，目录条目会自然带上编号。
- * 占位以非全局替换移除一个：若同时存在 [[toc]]，其余占位留给 injectToc。
  */
 export function injectSectionNumbers(html: string): string {
   let h2Count = 0
   let h3Count = 0
-  const numbered = html.replace(/<h([23])(\b[^>]*)>([\s\S]*?)<\/h\1>/g, (whole, level: string, attrs: string, inner: string) => {
+  return html.replace(/<h([23])(\b[^>]*)>([\s\S]*?)<\/h\1>/g, (whole, level: string, attrs: string, inner: string) => {
     const text = inner.replace(/<[^>]+>/g, '').trim()
     if (!text) return whole
     if (level === '2') {
       h2Count += 1
       h3Count = 0
-      return `<h2${attrs}><span class="mly-secnum">${chineseNumeral(h2Count)}、</span></span>${inner}</h2>`
+      return `<h2${attrs}><span class="mly-secnum">${chineseNumeral(h2Count)}、</span>${inner}</h2>`
     }
     h3Count += 1
-    return `<h3${attrs}><span class="mly-secnum">${h3Count}. </span></span>${inner}</h3>`
+    return `<h3${attrs}><span class="mly-secnum">${h3Count}. </span>${inner}</h3>`
   })
-  const slotRe = new RegExp(`<p[^>]*>\\s*${SLOT_PREFIX}\\d+\\s*</p>`)
-  return numbered.replace(slotRe, '')
 }
 
 /**
@@ -206,8 +170,7 @@ export function injectSectionNumbers(html: string): string {
  * 告诉读者这篇文章分几部分、各叫什么，比能否跳转更有价值。
  */
 export function injectToc(html: string): string {
-  const re = new RegExp(`<p[^>]*>\\s*${SLOT_PREFIX}\\d+\\s*</p>`, 'g')
-  if (!re.test(html)) return html
+  if (!html.includes(TOC_MARKER)) return html
 
   // 抽取二、三级标题。h2 是主章节，h3 是子节，都值得进目录
   const entries: Array<{ level: number; text: string }> = []
@@ -220,18 +183,18 @@ export function injectToc(html: string): string {
 
   // 标题不足 3 个时目录价值不大，移除占位（降级友好）
   if (entries.length < 3) {
-    return html.replace(new RegExp(`<p[^>]*>\\s*${SLOT_PREFIX}\\d+\\s*</p>`, 'g'), '')
+    return html.replaceAll(TOC_MARKER, '')
   }
 
   const items = entries
     .map((entry) => {
       const indent = entry.level === 3 ? 'padding-left:16px;' : ''
-      return `<p class="mly-toc-item" style="${indent}"><span leaf="">${escapeText(entry.text)}</span></p>`
+      return `<p class="mly-toc-item" style="${indent}"><span leaf="">${entry.text}</span></p>`
     })
     .join('')
 
   const toc = `<section class="mly-toc"><p class="mly-toc-title"><span leaf="">本文目录</span></p>${items}</section>`
-  return html.replace(new RegExp(`<p[^>]*>\\s*${SLOT_PREFIX}\\d+\\s*</p>`, 'g'), toc)
+  return html.replaceAll(TOC_MARKER, () => toc)
 }
 
 /** 装饰分割线：替代默认 hr 的生硬横线 */
@@ -242,12 +205,4 @@ export function decorateDivider(html: string): string {
 /** 兜底：任何残留的自定义标签都不应出现在产物里 */
 export function stripCustomTags(html: string): string {
   return html.replace(/<\/?mly-[a-z-]+>/gi, '')
-}
-
-function escapeText(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
 }
