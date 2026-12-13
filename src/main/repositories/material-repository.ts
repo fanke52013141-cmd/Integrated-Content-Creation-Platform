@@ -13,6 +13,7 @@ interface MaterialRow {
   id: string
   kind: string
   origin: string
+  has_document?: number
   external_id: string | null
   title: string
   summary: string
@@ -33,9 +34,15 @@ interface MaterialRow {
   updated_at: string
 }
 
+// 仅检查是否有全文，避免列表加载大文档；网页抓取也用 manual_text 作为历史来源。
+const selectMaterial = `SELECT m.*, EXISTS (
+  SELECT 1 FROM material_documents d WHERE d.material_id = m.id
+) AS has_document FROM materials m`
+
 function mapMaterial(row: MaterialRow): Material {
   return {
     id: row.id, kind: row.kind as Material['kind'], origin: row.origin as Material['origin'],
+    hasDocument: Boolean(row.has_document),
     externalId: row.external_id ?? undefined, title: row.title, summary: row.summary,
     sourceUrl: row.source_url ?? undefined, sourceName: row.source_name ?? undefined, sourceNote: row.source_note ?? undefined,
     query: row.query ?? undefined, relatedTopicId: row.related_topic_id ?? undefined,
@@ -83,7 +90,7 @@ export class MaterialRepository {
 
   /** 素材行不含大字段（summary ≤3000 字符），全量返回可接受；LIMIT 只是防异常膨胀的底线 */
   list(): Material[] {
-    const rows = this.db.prepare('SELECT * FROM materials ORDER BY created_at DESC LIMIT 500').all() as unknown as MaterialRow[]
+    const rows = this.db.prepare(`${selectMaterial} ORDER BY created_at DESC LIMIT 500`).all() as unknown as MaterialRow[]
     return rows.map(mapMaterial)
   }
 
@@ -126,12 +133,27 @@ export class MaterialRepository {
     }).material
   }
 
+  /** 只原位更新手动记录，保留原 ID、创建时间及文章/框架中的引用。 */
+  updateManual(id: string, input: SaveManualMaterialInput): Material {
+    const updated = this.db.prepare(`
+      UPDATE materials SET title = ?, summary = ?, source_url = ?, source_note = ?,
+        related_topic_id = ?, updated_at = ?
+      WHERE id = ? AND kind = 'text' AND origin = 'manual_text'
+        AND NOT EXISTS (SELECT 1 FROM material_documents WHERE material_id = materials.id)
+    `).run(
+      input.title.trim(), input.summary.trim(), input.sourceUrl?.trim() || null,
+      input.sourceNote?.trim() || null, input.relatedTopicId ?? null, new Date().toISOString(), id
+    )
+    if (!updated.changes) throw new Error('素材已删除或不是可编辑的手动文字')
+    return this.get(id)!
+  }
+
   remove(id: string): void {
     this.db.prepare('DELETE FROM materials WHERE id = ?').run(id)
   }
 
   get(id: string): Material | null {
-    const row = this.db.prepare('SELECT * FROM materials WHERE id = ?').get(id) as MaterialRow | undefined
+    const row = this.db.prepare(`${selectMaterial} WHERE id = ?`).get(id) as MaterialRow | undefined
     return row ? mapMaterial(row) : null
   }
 }

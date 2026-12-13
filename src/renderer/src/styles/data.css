@@ -7,7 +7,7 @@
 
 .data-page .data-sidebar { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; gap: 0; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .data-page .data-sidebar > .panel { padding: 0; border: 0; border-radius: 0; }
-.data-page .data-transfer { margin-top: 24px; padding-top: 20px !important; border-top: 1px solid var(--border) !important; }
+.data-page .data-sidebar > .panel + .panel { margin-top: var(--space-base); padding-top: var(--space-base); border-top: 1px solid var(--border); }
 .data-page .data-history { grid-column: 2; grid-row: 1; }
 
 .data-section-heading {
@@ -140,3 +140,11 @@
 .data-section-heading h3, .data-sidebar h3 { font-family: var(--font-brand); font-weight: 600; }
 .data-kpi { border-radius: var(--radius-md); background: var(--surface-subtle); border: 1px solid var(--border); }
 .data-storage code { background: var(--surface-subtle); border-color: var(--border); }
+
+.diagnostics-panel .diagnostics-content { display: flex; flex-direction: column; gap: var(--space-base); }
+.diagnostics-panel .diagnostics-content > form { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--space-sm); }
+.diagnostics-panel .diagnostics-content .field { flex: 1 1 220px; min-width: 0; }
+.diagnostics-panel .diagnostics-content ol { display: grid; gap: var(--space-sm); margin: 0; padding-inline-start: var(--space-xl); }
+.diagnostics-panel .diagnostics-content li { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.diagnostics-panel .diagnostics-content .text-button { margin-inline-start: var(--space-sm); max-width: 100%; overflow-wrap: anywhere; }
+.diagnostics-panel > footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-sm); }

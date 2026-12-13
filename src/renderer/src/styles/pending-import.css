@@ -1,0 +1,19 @@
+/* 共用于评审、配图及发布页；外层保留 ModalBase 的独立滚动区与固定操作栏。 */
+.modal.pending-import-dialog { width: min(800px, 100%); border-color: var(--border); }
+.pending-import-dialog.modal-scroll-frame[role="dialog"] > header h2 {
+  font-family: var(--font-brand);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+}
+.pending-import-dialog .modal-scroll-body > section { display: grid; gap: var(--space-base); }
+.pending-import-dialog fieldset.field {
+  margin: 0;
+  padding: var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  gap: var(--space-md);
+}
+.pending-import-dialog legend { padding-inline: var(--space-xs); font-size: 13px; color: var(--text-secondary); }
+.pending-import-dialog fieldset > .button { align-self: flex-start; }
+.pending-import-dialog > footer.modal-actions { flex-wrap: wrap; }

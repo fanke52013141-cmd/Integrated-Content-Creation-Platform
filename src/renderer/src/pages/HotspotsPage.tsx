@@ -67,6 +67,7 @@ export function HotspotsPage({
   const { confirm, ConfirmPortal } = useConfirm()
   const [view, setView] = useState<'wall' | 'filter'>('wall')
   const [sources, setSources] = useState<HotSource[]>([])
+  const [serviceVersion, setServiceVersion] = useState('')
   const [hiddenSourceIds, setHiddenSourceIds] = useState<Set<string>>(new Set())
   const [sourceManagerOpen, setSourceManagerOpen] = useState(false)
   const [sourceManagerOrder, setSourceManagerOrder] = useState<HotSource[]>([])
@@ -236,6 +237,7 @@ export function HotspotsPage({
         setWeiboConfigured(weiboStatus.configured)
         setWeiboUpdatedAt(weiboStatus.updatedAt)
         const orderedSources = applySourcePreferences(bootstrap.sources, bootstrap.preferences)
+        setServiceVersion(bootstrap.service.version)
         setSources(orderedSources)
         setHiddenSourceIds(new Set(
           bootstrap.preferences
@@ -623,6 +625,11 @@ export function HotspotsPage({
                   <strong>{activeResult?.status === 'error' ? '暂不可用' : '正在获取榜单'}</strong>
                   {activeResult?.status === 'error' && <small>{activeResult.error}</small>}
                 </div>
+              )}
+              {activeResult?.status === 'ready' && (
+                <footer className="hotspot-snapshot-note">
+                  {activeSource?.displayName} · 热榜服务 {serviceVersion || '版本未知'} · 榜单为接口快照，发布前请核实原始来源
+                </footer>
               )}
             </section>
             <aside className="hotspot-insight-rail">

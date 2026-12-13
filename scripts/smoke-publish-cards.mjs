@@ -59,6 +59,13 @@ try {
   await editor.waitFor({ state: 'detached' })
   await menu.getByRole('button', { name: '小绿书' }).click()
   await page.getByRole('heading', { name: '小绿书', exact: true, level: 3 }).waitFor()
+  const workspace = page.locator('.card-workspace')
+  await workspace.getByText('使用文章生成或选图', { exact: true }).click()
+  for (const label of ['卡片组', '切入点', '生成模型', '组名']) {
+    const field = workspace.getByRole(label === '组名' ? 'textbox' : 'combobox', { name: label, exact: true })
+    await field.waitFor()
+    assert.equal(await field.evaluate(el => el.offsetHeight), 36, label + '应使用标准单行控件高度')
+  }
   await menu.getByRole('button', { name: '公众号长文' }).click()
   await page.getByRole('navigation', { name: '公众号交付步骤' }).waitFor()
   await menu.getByRole('button', { name: '小红书' }).click()

@@ -45,6 +45,7 @@
   flex: 1 1 auto;
   min-height: 0;
   padding: 4px 8px 10px;
+  scroll-padding-block: var(--space-sm);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -138,11 +139,13 @@
   font-weight: 600;
 }
 .account-chip:hover, .account-chip.open { border-color: var(--border-strong); }
-.account-chip > span, .account-menu-item > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.account-name { display: flex; min-width: 0; white-space: nowrap; }
+.account-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.account-name > span + span { flex: 0 0 auto; }
+:is(.account-card-select, .account-chip, .account-menu-item):focus-visible .account-name {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .account-menu { position: relative; }

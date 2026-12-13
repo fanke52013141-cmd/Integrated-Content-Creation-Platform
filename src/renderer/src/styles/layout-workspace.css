@@ -8,7 +8,7 @@
 .layout-version-item.active { border-color: var(--border); background: var(--surface); }
 .layout-version-item strong { font-size: 14px; line-height: 1.6; }
 .layout-preview { padding: 28px; gap: 24px; }
-.layout-preview-head h3 { font-size: 22px; line-height: 1.5; margin: 8px 0; }
+.layout-preview-head h3 { font-size: 18px; line-height: 26px; margin: 8px 0; }
 .layout-preview-head p { font-size: 13px; line-height: 1.7; }
 .layout-actions { gap: 10px; padding-bottom: 24px; }
 .layout-device-wrap { padding: 24px; border-radius: 8px; background: var(--surface-subtle); }
@@ -47,11 +47,11 @@
 .theme-card-copy small { min-height: 32px; color: var(--text-tertiary); font-size: 11px; line-height: 1.5; }
 .theme-gallery-empty { margin: 0; padding: 24px; color: var(--text-tertiary); text-align: center; }
 .layout-setup .layout-composer { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.layout-setup .layout-composer > :first-child,
-.layout-setup .layout-composer > :nth-child(3),
-.layout-setup .layout-composer > :is(details, .button, .form-hint) { grid-column: 1 / -1; }
-.layout-setup .layout-composer > :nth-child(2) { grid-column: 1; grid-row: 2; }
-.layout-setup .layout-composer > :nth-child(4) { grid-column: 2; grid-row: 2; }
+/* 仅平台与主题并排；合集、模板等条件字段按 DOM 顺序各占一行。 */
+.layout-setup .layout-composer > * { grid-column: 1 / -1; min-width: 0; }
+.layout-setup .layout-composer > :is(.layout-platform-field, .layout-theme-field) { grid-column: auto; }
+.layout-setup .layout-composer > details > summary { cursor: pointer; color: var(--text-secondary); }
+.layout-setup .layout-composer > details[open] > :not(summary) { margin-top: var(--space-md); }
 .layout-setup .layout-composer > .button { justify-self: stretch; max-width: none; }
 .layout-setup .layout-composer > .button.primary { border-color: var(--primary); background: var(--surface); color: var(--primary); }
 .layout-setup .layout-composer > .button.primary:hover:not(:disabled) { background: var(--surface-graphite); color: var(--text-on-dark); }
@@ -59,18 +59,17 @@
 .layout-setup .theme-gallery > header { flex-wrap: wrap; }
 .layout-setup .theme-gallery .search-field { width: min(160px, 100%); }
 .layout-setup .theme-gallery-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.layout-setup .layout-composer > :nth-child(3) { grid-column: 2; grid-row: 2; }
-.layout-setup .layout-composer > .button { grid-column: 1 / -1; grid-row: 3; }
 .layout-advanced-options { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
 .layout-advanced-options > summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
 .layout-advanced-options[open] > .field { margin-top: 16px; }
 .layout-setup .theme-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: center; gap: 2px 4px; padding: 8px; border-radius: 6px; }
 .layout-setup .theme-card.active { border-color: var(--primary); background: var(--surface-selected); color: var(--text-on-dark); box-shadow: 0 0 0 1px var(--primary); }
-.layout-setup .theme-preview { min-height: 0; padding: 0; border: 0; background: transparent; }
+.layout-setup .theme-preview { min-height: 0; padding: 0; gap: var(--space-xs); border: 0; background: transparent; }
 .layout-setup .theme-preview > strong { font-size: 16px; }
 .layout-setup .theme-card.active .theme-preview > strong { color: var(--text-on-dark); }
 .layout-setup .theme-card.active .theme-card-copy small { color: var(--muted-on-dark); }
-.layout-setup .theme-preview > :not(strong) { display: none; }
+.layout-setup .theme-preview > :not(strong, .theme-preview-rule) { display: none; }
+.layout-setup .theme-preview-rule { width: 24px; height: 4px; margin: 0; }
 .layout-setup .theme-card-copy { display: contents; }
 .layout-setup .theme-card-copy small { grid-column: 1 / -1; min-height: 0; }
 @media (max-width: 720px) { .theme-gallery > header { align-items: flex-start; flex-direction: column; } .theme-gallery .search-field { width: 100%; } }

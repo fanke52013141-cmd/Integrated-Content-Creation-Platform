@@ -539,11 +539,11 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
           <label className="field"><span>选择文章</span>
             <ArticlePicker searchBelow value={articleId} onChange={selectArticle} />
           </label>
-          <div className="field"><span className="field-label">发布平台</span>
+          <div className="field layout-platform-field"><span className="field-label">发布平台</span>
             <Select ariaLabel="平台" value={platform} onChange={(value) => { setShowingSamplePreview(false); setPlatform(value as LayoutPlatform) }} options={(Object.keys(platformNames) as LayoutPlatform[]).map((key) => ({ value: key, label: platformNames[key], hint: platformHints[key] }))} />
             {platform !== 'wechat' && <small className="micro-copy">{platform === 'xiaohongshu' ? '小红书不走公众号推送，生成后可直接「复制纯文本」或「导出长图 PNG」。' : '通用网页不走公众号推送，生成后可直接「导出单文件 HTML」。'}</small>}
           </div>
-          <label className="field"><span>当前主题<em>{platform === 'xiaohongshu' ? '（纯文本不适用）' : ''}</em></span>
+          <label className="field layout-theme-field"><span>当前主题<em>{platform === 'xiaohongshu' ? '（纯文本不适用）' : ''}</em></span>
             <Select
               value={themeId}
               onChange={setThemeId}

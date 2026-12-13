@@ -17,7 +17,7 @@ interface ShortcutHandlers {
  * 避免再出现「快捷键是一种顺序、导航又是另一种顺序」的情况。
  */
 const NAV_SHORTCUTS: Record<string, RouteId> = Object.fromEntries(
-  CREATION_FLOW.map((stage, index) => [
+  CREATION_FLOW.slice(0, 10).map((stage, index) => [
     String((index + 1) % 10),
     stage.id
   ])
@@ -90,8 +90,8 @@ export const SHORTCUT_LIST: ShortcutInfo[] = [
   { keys: 'Shift+?', description: '显示快捷键面板', category: '通用' },
   // 描述由流程定义生成，避免与实际按键映射不一致
   {
-    keys: '1-9, 0',
-    description: `按创作流程顺序切换：${CREATION_FLOW.map((stage, i) => `${(i + 1) % 10} ${stage.sidebarLabel}`).join(' · ')}`,
+    keys: `1–${Math.min(CREATION_FLOW.length, 9)}${NAV_SHORTCUTS['0'] ? ', 0' : ''}`,
+    description: `按创作流程顺序切换：${CREATION_FLOW.slice(0, 10).map((stage, i) => `${(i + 1) % 10} ${stage.sidebarLabel}`).join(' · ')}`,
     category: '导航'
   }
 ]

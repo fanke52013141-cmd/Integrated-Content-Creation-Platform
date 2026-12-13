@@ -23,7 +23,6 @@
   align-items: start;
   gap: 16px;
 }
-.review-composer > h2 { font-size: 16px; font-weight: 700; color: var(--primary); }
 .review-composer > label:has(.article-picker-search) { position: relative; }
 .review-composer .article-picker-search:not([open]) { position: absolute; top: 0; right: 0; }
 .review-output > header.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
@@ -40,7 +39,6 @@
 .review-output .next-step-bar .button:hover:not(:disabled) { background: var(--surface-graphite); color: var(--text-on-dark); }
 .review-output > * { flex: 0 0 auto; }
 .review-output > header { padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
-.review-output > header h2 { font-size: 16px; font-weight: 650; }
 .review-results { gap: 12px; flex: 1 0 auto; }
 .review-results > .empty-state {
   flex: 1 0 auto;
@@ -64,7 +62,6 @@
 .review-problem > input[type="checkbox"]:checked::after { width: 8px; height: 4px; }
 .review-problem-body { gap: 8px; overflow-wrap: anywhere; }
 .review-problem-meta .badge { border-radius: 4px; }
-.review-problem-meta > .badge:first-child { background: var(--surface-selected); color: var(--text-on-dark); }
 .review-problem-body strong { font-size: 14px; }
 .review-problem-body small { font-size: 13px; line-height: 1.7; }
 .review-more-actions { position: relative; }
@@ -108,12 +105,12 @@
  * 评审角色弹窗对齐 800px 标准。
  * ───────────────────────────────────────────────────────────── */
 .review-studio > :is(.review-composer, .review-output) { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
-.review-composer > h2 { font-family: var(--font-brand); font-size: 14px; font-weight: 600; color: var(--text); line-height: 20px; }
-.review-output > header h2 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
+.review-composer > h2, .review-output > header h2 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; color: var(--text); line-height: 26px; }
 .review-task-head strong { font-family: var(--font-brand); color: var(--text); font-size: 18px; font-weight: 600; }
 /* 已完成/已采用类状态：青瓷容器，不用石墨反白 */
 .review-task-head .badge.success { background: var(--primary-container); color: var(--on-primary-container); }
-.review-problem-meta > .badge:first-child { background: var(--primary-container); color: var(--on-primary-container); }
+/* 严重度保留 .badge 的危险/中性底色；中档使用警示琥珀色，不与待办状态混淆。 */
+.review-problem-meta > .badge.warning { background: var(--warning-surface); color: var(--warning); }
 .review-opinion h3 { font-family: var(--font-brand); }
 .review-output .next-step-bar { background: var(--surface-subtle); border-color: var(--border); border-radius: var(--radius-md); }
 .review-output .next-step-bar .button { background: var(--primary-container); border-color: var(--border); color: var(--on-primary-container); }

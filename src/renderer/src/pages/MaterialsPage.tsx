@@ -1,5 +1,7 @@
 import { PageHeader } from '../components/PageHeader'
 import { MaterialDocument } from '../components/MaterialDocument'
+import { MaterialDetails, MaterialThumbnail, watermarkLabel } from '../components/MaterialDetails'
+import { savableResults } from '../../../shared/material-results'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUpRight,
@@ -79,6 +81,9 @@ export function MaterialsPage({
   const [bulkSaving, setBulkSaving] = useState(false)
   const [searchResult, setSearchResult] = useState<MaterialSearchResult>()
   const [manualOpen, setManualOpen] = useState(false)
+  const [details, setDetails] = useState<Material>()
+  const [editing, setEditing] = useState<Material>()
+  const [savingItem, setSavingItem] = useState(false)
   const [urlOpen, setUrlOpen] = useState(false)
   const [clipUrl, setClipUrl] = useState('')
   const [clipping, setClipping] = useState(false)
@@ -113,7 +118,12 @@ export function MaterialsPage({
     void refresh().catch((error) => showToast({ type: 'error', message: errorMessage(error) }))
   }, [])
 
-  useEffect(() => setCount(type === 'web' ? 10 : 5), [type])
+  function changeType(next: 'web' | 'image'): void {
+    if (next === type || searching || bulkSaving || savingItem) return
+    setSearchResult(undefined)
+    setCount(next === 'web' ? 10 : 5)
+    setType(next)
+  }
 
   // 选题→素材交接：用关联选题标题预填搜索框，仅在首次且用户尚未输入时生效
   useEffect(() => {
@@ -128,6 +138,8 @@ export function MaterialsPage({
   const savedKeys = useMemo(() => new Set(materials
     .filter((material) => material.externalId)
     .map((material) => `${material.origin}:${material.externalId}`)), [materials])
+  const bulkItems = useMemo(() => savableResults(searchResult, savedKeys), [searchResult, savedKeys])
+  const searchBusy = searching || bulkSaving || savingItem
   const filteredMaterials = useMemo(() => {
     const needle = collectionQuery.trim().toLocaleLowerCase('zh-CN')
     // 时间范围档（PRD §2.2：按加入时间筛选）
@@ -160,12 +172,13 @@ export function MaterialsPage({
   }, [materials])
 
   async function search(): Promise<void> {
+    if (searchBusy) return
     if (!query.trim()) return showToast({ type: 'error', message: '请输入搜索词' })
     setSearching(true)
+    setSearchResult(undefined)
     try {
       const result = await window.moliu.materials.search({ query: query.trim(), type, count })
       setSearchResult(result)
-      if (!result.results.length) showToast({ type: 'error', message: '没有找到可展示的结果，请调整搜索词' })
     } catch (error) {
       showToast({ type: 'error', message: errorMessage(error) })
     } finally {
@@ -174,11 +187,12 @@ export function MaterialsPage({
   }
 
   async function addSearchResult(result: MaterialSearchWebResult | MaterialSearchImageResult): Promise<void> {
-    if (!searchResult) return
-    if (searchResult.type === 'web' && !(result as MaterialSearchWebResult).summary.trim()) {
-      showToast({ type: 'error', message: '该网页没有可用 Summary，不能作为 AI 素材加入' })
+    if (!searchResult || searchBusy) return
+    if ('summary' in result && !result.summary.trim()) {
+      showToast({ type: 'error', message: '该网页缺少摘要，请查看原文' })
       return
     }
+    setSavingItem(true)
     try {
       const saved = await window.moliu.materials.addSearchResult({
         result,
@@ -189,10 +203,13 @@ export function MaterialsPage({
         await refresh()
         showToast({ type: 'success', message: '已加入可复用素材集合' })
       } else {
-        showToast({ type: 'error', message: '该来源已在素材库中' })
+        await refresh()
+        showToast({ type: 'info', message: '该来源已在素材库中' })
       }
     } catch (error) {
       showToast({ type: 'error', message: errorMessage(error) })
+    } finally {
+      setSavingItem(false)
     }
   }
 
@@ -208,31 +225,27 @@ export function MaterialsPage({
   }
 
   async function addAllSearchResults(): Promise<void> {
-    if (!searchResult) return
-    const cap = searchResult.type === 'web' ? 10 : searchResult.results.length
-    const items = (searchResult.results as Array<MaterialSearchWebResult | MaterialSearchImageResult>)
-      .filter((result) => {
-        const key = `${searchResult.type === 'web' ? 'doubao_web' : 'doubao_image'}:${result.id}`
-        if (savedKeys.has(key)) return false
-        if (searchResult.type === 'web' && !(result as MaterialSearchWebResult).summary.trim()) return false
-        return true
-      })
-      .slice(0, cap)
-    if (!items.length) return showToast({ type: 'info', message: '没有可入库的新结果' })
+    if (!searchResult || searchBusy || !bulkItems.length) return
     setBulkSaving(true)
-    let ok = 0
-    let failed = 0
-    for (const item of items) {
-      try {
-        const saved = await window.moliu.materials.addSearchResult({ result: item, query: searchResult.query, relatedTopicId: relatedTopicId || undefined })
-        if (saved.created) ok += 1
-      } catch { /* 单条失败不中断批量，但要计数告知 */ failed += 1 }
+    try {
+      let ok = 0
+      let failed = 0
+      for (const item of bulkItems) {
+        try {
+          const saved = await window.moliu.materials.addSearchResult({ result: item, query: searchResult.query, relatedTopicId: relatedTopicId || undefined })
+          if (saved.created) ok += 1
+        } catch { /* 单条失败不中断批量，但要计数告知 */ failed += 1 }
+      }
+      await refresh()
+      if (ok && failed) showToast({ type: 'warning', message: `已入库 ${ok} 条，${failed} 条失败（稍后可逐条重试）` })
+      else if (ok) showToast({ type: 'success', message: `已批量入库 ${ok} 条素材` })
+      else if (failed) showToast({ type: 'error', message: '批量入库失败，请逐条重试' })
+      else showToast({ type: 'info', message: '没有可入库的新结果' })
+    } catch (error) {
+      showToast({ type: 'error', message: errorMessage(error) })
+    } finally {
+      setBulkSaving(false)
     }
-    setBulkSaving(false)
-    await refresh()
-    if (ok && failed) showToast({ type: 'warning', message: `已入库 ${ok} 条，${failed} 条失败（稍后可逐条重试）` })
-    else if (ok) showToast({ type: 'success', message: `已批量入库 ${ok} 条素材` })
-    else showToast({ type: 'error', message: '批量入库失败，请逐条重试' })
   }
 
   async function remove(material: Material): Promise<void> {
@@ -294,10 +307,10 @@ export function MaterialsPage({
           ) : (
             <>
               <div className="material-search-controls">
-                <label className="material-query-input"><Search size={20} /><input type="search" inputMode="search" name="query" autoComplete="off" value={query} maxLength={100} onChange={(event) => { queryDirty.current = true; setQuery(event.target.value) }} onKeyDown={(event) => event.key === 'Enter' && void search()} placeholder={type === 'web' ? '输入一个主题、人物、案例或事实关键词…' : '输入一个图片参考关键词…'} /></label>
+                <label className="material-query-input"><Search size={20} /><input type="search" inputMode="search" name="query" autoComplete="off" value={query} maxLength={100} onChange={(event) => { queryDirty.current = true; setQuery(event.target.value) }} onKeyDown={(event) => event.key === 'Enter' && !event.nativeEvent.isComposing && void search()} placeholder={type === 'web' ? '输入一个主题、人物、案例或事实关键词…' : '输入一个图片参考关键词…'} /></label>
                 <div className="material-search-type">
-                  <button className={type === 'web' ? 'active' : ''} onClick={() => setType('web')}><FileText size={16} />网页</button>
-                  <button className={type === 'image' ? 'active' : ''} onClick={() => setType('image')}><Image size={16} />图片</button>
+                  <button className={type === 'web' ? 'active' : ''} aria-pressed={type === 'web'} disabled={searchBusy} onClick={() => changeType('web')}><FileText size={16} />网页</button>
+                  <button className={type === 'image' ? 'active' : ''} aria-pressed={type === 'image'} disabled={searchBusy} onClick={() => changeType('image')}><Image size={16} />图片</button>
                 </div>
                 <Select
                   value={String(count)}
@@ -305,7 +318,7 @@ export function MaterialsPage({
                   ariaLabel="结果数量"
                   options={(type === 'web' ? [5, 10, 20, 30, 50] : [1, 3, 5]).map((item) => ({ value: String(item), label: `${item} 条` }))}
                 />
-                <button className="button primary" disabled={searching} onClick={() => void search()}>{searching ? <LoaderCircle size={16} className="spin" /> : <Search size={16} />}{searching ? '搜索中…' : '开始搜索'}</button>
+                <button className="button primary" disabled={searchBusy} onClick={() => void search()}>{searching ? <LoaderCircle size={16} className="spin" /> : <Search size={16} />}{searching ? '搜索中…' : '开始搜索'}</button>
               </div>
               <div className="material-search-context">
                 <span><Link2 size={16} />关联选题（可选）</span>
@@ -319,14 +332,28 @@ export function MaterialsPage({
               </div>
               {searchResult ? (
                 <div className="material-search-results">
-                  <header><div><h3>“{searchResult.query}”</h3></div><div className="material-results-toolbar"><span>{searchResult.results.length} 条 · {searchResult.latencyMs}ms</span><button className="button secondary compact" disabled={bulkSaving} onClick={() => void addAllSearchResults()}><Plus size={16} />{bulkSaving ? '入库中…' : searchResult.type === 'web' ? '前 10 条全部入库' : '全部入库'}</button></div></header>
+                  <header>
+                    <div><h3>“{searchResult.query}”</h3></div>
+                    <div className="material-results-toolbar">
+                      <span className="tabular">{searchResult.results.length} 条 · {searchResult.latencyMs}ms</span>
+                      {bulkItems.length > 0 && <button className="button secondary compact" disabled={searchBusy} onClick={() => void addAllSearchResults()}>
+                        <Plus size={16} />{bulkSaving ? '入库中…' : `批量入库（${bulkItems.length} 条）`}
+                      </button>}
+                    </div>
+                  </header>
+                  {!searchResult.results.length && <div className="material-search-empty" role="status">
+                    <h3>没有匹配的{type === 'web' ? '网页' : '图片'}</h3>
+                    <p>请修改上方关键词后重新搜索。</p>
+                  </div>}
                   {searchResult.type === 'web' ? (
                     <div className="web-material-results">
                       {(searchResult.results as MaterialSearchWebResult[]).map((result) => {
                         const saved = savedKeys.has(`doubao_web:${result.id}`)
                         return <article className="web-material-result" key={result.id}>
-                          <div className="material-result-main"><button onClick={() => void openSource(result.sourceUrl)}>{result.title}<ExternalLink size={16} /></button><div className="material-result-meta"><span>{result.sourceName || '未知来源'}</span>{result.publishedAt && <span>{formatDate(result.publishedAt)}</span>}{result.authority && <span>{result.authority}</span>}</div><p>{result.summary || result.snippet || '该结果未提供可用摘要'}</p></div>
-                          <button className={`button compact ${saved ? 'secondary' : 'primary'}`} disabled={saved || !result.summary.trim()} onClick={() => void addSearchResult(result)}>{saved ? <Check size={16} /> : <Plus size={16} />}{saved ? '已入库' : '加入素材'}</button>
+                          <div className="material-result-main"><button onClick={() => void openSource(result.sourceUrl)}>{result.title}<ExternalLink size={16} /></button><div className="material-result-meta"><span>{result.sourceName || '未知来源'}</span>{result.publishedAt && <span>{formatDate(result.publishedAt)}</span>}{result.authority && <span>{result.authority}</span>}</div>{result.summary.trim()
+                            ? <p>{result.summary}</p>
+                            : <>{result.snippet && <p>搜索片段：{result.snippet}</p>}<span className="material-result-note">缺少摘要，请查看原文或更换搜索词。</span></>}</div>
+                          <button className={`button compact ${saved ? 'secondary' : 'primary'}`} disabled={saved || searchBusy || !result.summary.trim()} onClick={() => void addSearchResult(result)}>{saved ? <Check size={16} /> : <Plus size={16} />}{saved ? '已入库' : '加入素材'}</button>
                         </article>
                       })}
                     </div>
@@ -334,7 +361,20 @@ export function MaterialsPage({
                     <div className="image-material-results">
                       {(searchResult.results as MaterialSearchImageResult[]).map((result) => {
                         const saved = savedKeys.has(`doubao_image:${result.id}`)
-                        return <article key={result.id} className="image-material-result"><img src={result.imageUrl} alt="" loading="lazy" decoding="async" width={result.imageWidth ?? 120} height={result.imageHeight ?? 120} /><div><strong>{result.title}</strong><p>{result.sourceName || '未知来源'} · {result.imageWidth ?? '?'} × {result.imageHeight ?? '?'} · {result.watermark === '1' ? '有水印' : '水印未知/无'}</p><button className="button ghost compact" onClick={() => void openSource(result.sourceUrl)}>查看来源 <ArrowUpRight size={16} /></button></div><button className={`button compact ${saved ? 'secondary' : 'primary'}`} disabled={saved} onClick={() => void addSearchResult(result)}>{saved ? <Check size={16} /> : <Plus size={16} />}{saved ? '已入库' : '保存参考'}</button></article>
+                        return <article key={result.id} className="image-material-result">
+                          <MaterialThumbnail url={result.imageUrl} title={result.title} />
+                          <div>
+                            <strong>{result.title}</strong>
+                            <p className="tabular">{result.sourceName || '未知来源'} · {result.imageWidth ?? '?'} × {result.imageHeight ?? '?'} · {watermarkLabel(result.watermark)}</p>
+                            <button className="button ghost compact" onClick={() => void openSource(result.sourceUrl)}>查看来源 <ArrowUpRight size={16} /></button>
+                          </div>
+                          <footer>
+                            <span className="material-result-note">授权需自行确认</span>
+                            <button className={`button compact ${saved ? 'secondary' : 'primary'}`} disabled={saved || searchBusy} onClick={() => void addSearchResult(result)}>
+                              {saved ? <Check size={16} /> : <Plus size={16} />}{saved ? '已入库' : '保存参考'}
+                            </button>
+                          </footer>
+                        </article>
                       })}
                     </div>
                   )}
@@ -375,11 +415,15 @@ export function MaterialsPage({
               </div>
             </details>}
             <button className="button primary compact" onClick={() => setManualOpen(true)}><Plus size={16} />添加文字</button></header>
-          {filteredMaterials.length ? <div className="material-collection-list"><VirtualList items={filteredMaterials} estimateSize={() => 100} renderItem={(material) => <MaterialRow key={material.id} material={material} refs={usage[material.id] ?? []} onOpen={(url) => void openSource(url)} onRemove={() => void remove(material)} />} /></div> : <div className="large-empty"><h3>{materials.length ? '没有匹配的素材' : '暂无素材'}</h3></div>}
+          {filteredMaterials.length ? <div className="material-collection-list"><VirtualList items={filteredMaterials} estimateSize={() => 100} renderItem={(material) => <MaterialRow key={material.id} material={material} refs={usage[material.id] ?? []} onOpen={(url) => void openSource(url)} onDetails={() => setDetails(material)} onRemove={() => void remove(material)} />} /></div> : <div className="large-empty"><h3>{materials.length ? '没有匹配的素材' : '暂无素材'}</h3></div>}
         </section>
       )}
 
-      {manualOpen && <ManualMaterialDialog topics={topics} onClose={() => setManualOpen(false)} onSaved={async () => { setManualOpen(false); await refresh() }} showToast={showToast} />}
+      {details && <MaterialDetails key={details.id} material={details} onOpen={url => void openSource(url)}
+        onClose={() => setDetails(undefined)} onEdit={() => { setDetails(undefined); setEditing(details) }} />}
+      {(manualOpen || editing) && <ManualMaterialDialog topics={topics} initial={editing}
+        onClose={() => { setManualOpen(false); setEditing(undefined) }}
+        onSaved={async () => { setManualOpen(false); setEditing(undefined); await refresh() }} showToast={showToast} />}
       {ConfirmPortal}
       <ModalBase open={urlOpen} onClose={() => { if (!clipping) setUrlOpen(false) }} titleId="url-material-title" scrollBody className="manual-material-dialog material-url-dialog">
         <header>
@@ -448,20 +492,50 @@ export function MaterialsPage({
   )
 }
 
-function MaterialRow({ material, refs, onOpen, onRemove }: { material: Material; refs: Array<{ id: string; title: string }>; onOpen(url: string | undefined): void; onRemove(): void }): React.JSX.Element {
+function MaterialRow({ material, refs, onOpen, onDetails, onRemove }: {
+  material: Material
+  refs: Array<{ id: string; title: string }>
+  onOpen(url: string | undefined): void
+  onDetails(): void
+  onRemove(): void
+}): React.JSX.Element {
+  const document = material.origin === 'file_upload' || material.hasDocument
+  const origin = material.origin === 'file_upload' ? '文档全文' : material.hasDocument ? '网页抓取'
+    : material.origin === 'manual_text' ? '手动文字' : material.kind === 'image' ? '图片参考' : '网页摘要'
   return <article className="material-row">
-    <span className={`material-kind-mark ${material.kind}`}>{material.kind === 'web' ? <FileText size={16} /> : material.kind === 'image' ? <Image size={16} /> : <BookOpenText size={16} />}</span>
-    <div className="material-row-main"><div><strong>{material.title}</strong><span className="material-origin">{material.origin === 'file_upload' ? '文档全文' : material.origin === 'manual_text' ? '手动文字' : material.kind === 'image' ? '图片参考' : '网页 Summary'}</span></div><p>{material.kind === 'image' ? `${material.imageWidth ?? '?'} × ${material.imageHeight ?? '?'} · ${material.watermark === '1' ? '有水印' : '授权需确认'}` : material.summary}</p><small>{material.sourceName || material.sourceNote || '个人整理'} · {formatDate(material.createdAt)}</small>{material.origin === 'file_upload' && <MaterialDocument materialId={material.id} />}{refs.length ? <details className="micro-copy"><summary className="badge neutral">被 {refs.length} 篇文章引用</summary>{refs.map((ref) => <div key={ref.id}>{ref.title}</div>)}</details> : null}</div>
-    <div className="material-row-actions">{material.sourceUrl && <button className="icon-button" title="打开来源" aria-label="打开来源" onClick={() => onOpen(material.sourceUrl)}><ExternalLink size={16} /></button>}<button className="icon-button danger" title="删除" aria-label="删除" onClick={onRemove}><Trash2 size={16} /></button></div>
+    {material.kind === 'image'
+      ? <button className="material-row-preview" aria-label="预览图片" onClick={onDetails}><MaterialThumbnail url={material.imageUrl} title={material.title} /></button>
+      : <span className={`material-kind-mark ${material.kind}`}>{material.kind === 'web' ? <FileText size={16} /> : <BookOpenText size={16} />}</span>}
+    <div className="material-row-main">
+      <div>
+        <button className="material-row-title" title={material.title} onClick={onDetails}>{material.title}</button>
+        <span className="material-origin">{origin}</span>
+      </div>
+      <p>{material.kind === 'image' ? `${material.imageWidth ?? '?'} × ${material.imageHeight ?? '?'} · ${watermarkLabel(material.watermark)} · 授权需自行确认` : material.summary}</p>
+      <small className="tabular">{material.sourceName || material.sourceNote || sourceSiteOf(material) || '个人整理'} · {formatDate(material.createdAt)}</small>
+      {document && <MaterialDocument key={material.id} materialId={material.id} />}
+      {refs.length ? <details className="micro-copy"><summary className="badge neutral">被 {refs.length} 篇文章引用</summary>{refs.map((ref) => <div key={ref.id}>{ref.title}</div>)}</details> : null}
+    </div>
+    <div className="material-row-actions">
+      <button className="button secondary compact" onClick={onDetails}>查看详情</button>
+      {material.sourceUrl && <button className="icon-button" title="打开来源" aria-label="打开来源" onClick={() => onOpen(material.sourceUrl)}><ExternalLink size={16} /></button>}
+      <button className="icon-button danger" title="删除" aria-label="删除" onClick={onRemove}><Trash2 size={16} /></button>
+    </div>
   </article>
 }
 
-function ManualMaterialDialog({ topics, onClose, onSaved, showToast }: { topics: Topic[]; onClose(): void; onSaved(): Promise<void>; showToast(toast: ToastState): void }): React.JSX.Element {
-  const [title, setTitle] = useState('')
-  const [summary, setSummary] = useState('')
-  const [sourceUrl, setSourceUrl] = useState('')
-  const [sourceNote, setSourceNote] = useState('')
-  const [relatedTopicId, setRelatedTopicId] = useState('')
+function ManualMaterialDialog({ topics, initial, onClose, onSaved, showToast }: {
+  topics: Topic[]
+  initial?: Material
+  onClose(): void
+  onSaved(): Promise<void>
+  showToast(toast: ToastState): void
+}): React.JSX.Element {
+  const [title, setTitle] = useState(initial?.title ?? '')
+  const [summary, setSummary] = useState(initial?.summary ?? '')
+  const [sourceUrl, setSourceUrl] = useState(initial?.sourceUrl ?? '')
+  const [sourceNote, setSourceNote] = useState(initial?.sourceNote ?? '')
+  const [relatedTopicId, setRelatedTopicId] = useState(initial?.relatedTopicId ?? '')
   const [saving, setSaving] = useState(false)
   const { validate, errorOf, clearError, setErrorRef } = useFormErrors<{ title: string; summary: string; sourceUrl: string }>()
 
@@ -476,10 +550,12 @@ function ManualMaterialDialog({ topics, onClose, onSaved, showToast }: { topics:
     )) return
     setSaving(true)
     try {
-      await window.moliu.materials.addManual({ title, summary, sourceUrl: sourceUrl || undefined, sourceNote: sourceNote || undefined, relatedTopicId: relatedTopicId || undefined })
+      const input = { title, summary, sourceUrl: sourceUrl.trim() || undefined, sourceNote: sourceNote.trim() || undefined, relatedTopicId: relatedTopicId || undefined }
+      if (initial) await window.moliu.materials.updateManual(initial.id, input)
+      else await window.moliu.materials.addManual(input)
       await onSaved()
-      showToast({ type: 'success', message: '文字素材已加入可复用集合' })
+      showToast({ type: 'success', message: initial ? '文字素材已更新' : '文字素材已加入可复用集合' })
     } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) } finally { setSaving(false) }
   }
-  return <ModalBase open onClose={onClose} titleId="manual-material-title" scrollBody className="manual-material-dialog"><header><div><h2 id="manual-material-title">添加文字素材</h2></div><button className="icon-button" onClick={onClose} aria-label="关闭"><X size={20} /></button></header><div className="manual-material-fields"><label className={`field ${errorOf('title') ? 'has-error' : ''}`}><span>标题</span><input name="title" autoComplete="off" ref={setErrorRef('title')} value={title} maxLength={500} onChange={(event) => { setTitle(event.target.value); clearError('title') }} placeholder="例如：专家访谈摘录…" /><FieldError message={errorOf('title')} /></label><label className={`field ${errorOf('summary') ? 'has-error' : ''}`}><span>摘要 / 摘录</span><textarea name="summary" autoComplete="off" ref={setErrorRef('summary')} value={summary} maxLength={3_000} onChange={(event) => { setSummary(event.target.value); clearError('summary') }} rows={5} placeholder="粘贴相关笔记、观点、事实或访谈摘录…" /><small>{summary.length}/3000</small><FieldError message={errorOf('summary')} /></label><label className={`field ${errorOf('sourceUrl') ? 'has-error' : ''}`}><span>来源链接（可选）</span><input type="url" inputMode="url" name="sourceUrl" autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off" ref={setErrorRef('sourceUrl')} value={sourceUrl} onChange={(event) => { setSourceUrl(event.target.value); clearError('sourceUrl') }} placeholder="https://…" /><FieldError message={errorOf('sourceUrl')} /></label><label className="field"><span>来源说明（可选）</span><input name="sourceNote" autoComplete="off" value={sourceNote} maxLength={500} onChange={(event) => setSourceNote(event.target.value)} placeholder="例如：个人访谈整理…" /></label><label className="field"><span>关联选题（可选）</span><Select value={relatedTopicId} onChange={setRelatedTopicId} placeholder="不关联选题" ariaLabel="关联选题（可选）" options={[{ value: '', label: '不关联选题' }, ...topics.map((topic) => ({ value: topic.id, label: topic.fields['选题主题'] || topic.seedKeyword }))]} /></label></div><footer><span /><button className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={saving} onClick={() => void save()}>{saving ? <LoaderCircle size={16} className="spin" /> : <Upload size={16} />}加入素材库</button></footer></ModalBase>
+  return <ModalBase open onClose={() => { if (!saving) onClose() }} titleId="manual-material-title" scrollBody className="manual-material-dialog"><header><div><h2 id="manual-material-title">{initial ? '编辑文字素材' : '添加文字素材'}</h2></div><button className="icon-button" disabled={saving} onClick={onClose} aria-label="关闭"><X size={20} /></button></header><div className="manual-material-fields"><label className={`field ${errorOf('title') ? 'has-error' : ''}`}><span>标题</span><input name="title" autoComplete="off" ref={setErrorRef('title')} value={title} maxLength={500} onChange={(event) => { setTitle(event.target.value); clearError('title') }} placeholder="例如：专家访谈摘录…" /><FieldError message={errorOf('title')} /></label><label className={`field ${errorOf('summary') ? 'has-error' : ''}`}><span>摘要 / 摘录</span><textarea name="summary" autoComplete="off" ref={setErrorRef('summary')} value={summary} maxLength={3_000} onChange={(event) => { setSummary(event.target.value); clearError('summary') }} rows={5} placeholder="粘贴相关笔记、观点、事实或访谈摘录…" /><small>{summary.length}/3000</small><FieldError message={errorOf('summary')} /></label><label className={`field ${errorOf('sourceUrl') ? 'has-error' : ''}`}><span>来源链接（可选）</span><input type="url" inputMode="url" name="sourceUrl" autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off" ref={setErrorRef('sourceUrl')} value={sourceUrl} onChange={(event) => { setSourceUrl(event.target.value); clearError('sourceUrl') }} placeholder="https://…" /><FieldError message={errorOf('sourceUrl')} /></label><label className="field"><span>来源说明（可选）</span><input name="sourceNote" autoComplete="off" value={sourceNote} maxLength={500} onChange={(event) => setSourceNote(event.target.value)} placeholder="例如：个人访谈整理…" /></label><label className="field"><span>关联选题（可选）</span><Select value={relatedTopicId} onChange={setRelatedTopicId} placeholder="不关联选题" ariaLabel="关联选题（可选）" options={[{ value: '', label: '不关联选题' }, ...topics.map((topic) => ({ value: topic.id, label: topic.fields['选题主题'] || topic.seedKeyword }))]} /></label></div><footer><span /><button className="button secondary" disabled={saving} onClick={onClose}>取消</button><button className="button primary" disabled={saving} onClick={() => void save()}>{saving ? <LoaderCircle size={16} className="spin" /> : <Upload size={16} />}{initial ? '保存修改' : '加入素材库'}</button></footer></ModalBase>
 }

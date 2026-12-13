@@ -231,7 +231,7 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
       onClick={() => void run(async () => { await persist(); showToast({ type: 'success', message: '卡片组已保存' }) })}>保存卡片组</button>} />
     <div className="card-workspace-toolbar">
     <div className="card-workspace-tools">
-      <label className="card-workspace-picker">卡片组 <select value={group.updatedAt ? group.id : ''} disabled={busy} onChange={event => {
+      <label className="field card-workspace-picker"><span>卡片组</span><select value={group.updatedAt ? group.id : ''} disabled={busy} onChange={event => {
         const chosen = groups.find(item => item.id === event.target.value)
         if (chosen) void replace(() => chosen)
       }}><option value="">新卡片组</option>{groups.map(item => <option key={item.id} value={item.id}>{item.title || '未命名卡片组'}</option>)}</select></label>
@@ -265,12 +265,12 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
     <details className="card-workspace-disclosure" open={Boolean(focusArticleId) || undefined}>
       <summary>使用文章生成或选图</summary>
       <div className="card-workspace-tools">
-      <div><span>来源文章</span><ArticlePicker value={articleId} disabled={busy} onChange={setArticleId} compact /></div>
-      <label>切入点 <select value={angle} disabled={busy} onChange={event => setAngle(event.target.value as CardAngle)}>
+      <div className="field card-workspace-source"><span>来源文章</span><ArticlePicker value={articleId} disabled={busy} onChange={setArticleId} compact /></div>
+      <label className="field"><span>切入点</span><select value={angle} disabled={busy} onChange={event => setAngle(event.target.value as CardAngle)}>
         <option value="update">更新速读</option><option value="tutorial">工具实操</option><option value="comparison">工具对比</option><option value="custom">自定义</option>
       </select></label>
-      {angle === 'custom' && <input aria-label="自定义切入点" value={customAngle} onChange={event => setCustomAngle(event.target.value)} disabled={busy} maxLength={500} />}
-      <label>生成模型 <select value={modelIndex} disabled={busy} onChange={event => setModelIndex(Number(event.target.value))}>
+      {angle === 'custom' && <label className="field"><span>自定义切入点</span><input aria-label="自定义切入点" value={customAngle} onChange={event => setCustomAngle(event.target.value)} disabled={busy} maxLength={500} /></label>}
+      <label className="field"><span>生成模型</span><select value={modelIndex} disabled={busy} onChange={event => setModelIndex(Number(event.target.value))}>
         {!models.length && <option value="0">暂无可用模型</option>}
         {models.map(({ provider, model }, index) => <option key={`${provider.id}:${model.modelId}`} value={index}>{model.displayName}</option>)}
       </select></label>
@@ -304,7 +304,7 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
     </section>}
     {(!isXiaohongshu || editingCards) && <>
     <div className="card-workspace-tools">
-      <label>组名 <input value={group.title} disabled={busy} maxLength={120} onChange={event => edit(current => ({ ...current, title: event.target.value }))} /></label>
+      <label className="field"><span>组名</span><input value={group.title} disabled={busy} maxLength={120} onChange={event => edit(current => ({ ...current, title: event.target.value }))} /></label>
       {group.source && <span>{sourceArticle?.title ?? '来源文章'} · {sourceStale ? '正文已更新，当前使用原卡片组' : '已关联文章版本'}</span>}
     </div>
     <CardEditor key={group.id} pages={group.pages} disabled={busy} onChange={updatePages} />

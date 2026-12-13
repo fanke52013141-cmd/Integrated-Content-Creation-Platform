@@ -15,7 +15,7 @@
   background: var(--bg-wash);
 }
 .content > .page > .page-intro > div:first-child { flex: 1 1 auto; }
-.content > .page > .page-intro h1 { font-size: 18px; font-weight: 600; }
+.content > .page > .page-intro h1 { font: 700 24px/34px var(--font-brand); letter-spacing: -0.25px; }
 /* Keep the page title and secondary views in one compact header on the canvas. */
 .content > .page > .page-intro-with-tabs { background: var(--bg-wash); }
 .content > .page > .page-intro-with-tabs { padding-bottom: 0; }
@@ -337,7 +337,7 @@
 .visuals-page .studio-plan-preview { flex: 1 0 180px; min-height: 180px; padding: 24px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .visuals-page .studio-plan-preview > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .visuals-page .studio-plan-preview small { color: var(--text-secondary); }
-.visuals-page .studio-plan-outline ol { padding-left: 1em; }
+.visuals-page .studio-plan-outline ol { font-variant-numeric: tabular-nums; }
 .visuals-page .studio-plan-outline li { padding-block: 4px; }
 .visuals-page .studio-plan-outline li:last-child { border-bottom: 0; }
 .visuals-page .visual-studio-workflow[data-stage="plan"] .studio-plan-reasoning { display: none; }
@@ -351,6 +351,25 @@
   .visuals-page .studio-plan-settings .studio-controls { flex: none; grid-template-rows: none; }
   .visuals-page .studio-flow-content { overflow: visible; }
   .visuals-page .studio-plan-preview { flex: none; }
+}
+
+/* 仅内容方案需要设置栏，后续步骤共用顶部导航并独立滚动正文。 */
+.page.visuals-page > .visual-studio-workflow:not([data-stage="plan"]) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+.visuals-page .visual-studio-workflow:not([data-stage="plan"]) .studio-config-column {
+  padding: var(--space-sm);
+  border-radius: var(--workspace-card-radius);
+}
+.visuals-page .visual-studio-workflow:not([data-stage="plan"]) .studio-stage {
+  min-height: var(--control-height);
+  gap: var(--space-xs);
+  font-size: 14px;
+}
+.visuals-page .visual-studio-workflow:not([data-stage="plan"]) .studio-flow-content {
+  overflow-y: auto;
 }
 
 /* 方案阶段把创建风格入口并入文章结构卡片，缩短空白并保留入口。 */

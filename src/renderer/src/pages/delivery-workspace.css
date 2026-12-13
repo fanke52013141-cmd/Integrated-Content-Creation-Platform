@@ -183,6 +183,36 @@
   min-width: 0;
 }
 
-.card-workspace-picker select {
+/* 复用 .field 的焦点环、纸面与禁用状态，保持工具栏的横向标签。 */
+.card-workspace-tools > label.field {
+  flex-direction: row;
+  gap: var(--space-sm);
+  max-width: 100%;
+}
+
+.card-workspace-tools > label.field > span {
+  flex: none;
+}
+
+.card-workspace-tools > label.field :is(input, select) {
+  width: auto;
+  height: var(--control-height);
+  max-width: min(24rem, 50vw);
+}
+
+.card-workspace-tools > label.card-workspace-picker select {
   width: min(15rem, 50vw);
+}
+
+.card-workspace-source {
+  width: min(16rem, 100%);
+  gap: var(--space-xs);
+}
+
+.card-workspace-source .article-picker {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.card-workspace-source .select-trigger {
+  height: var(--control-height);
 }

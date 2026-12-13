@@ -26,6 +26,7 @@
 .task-item-detail { font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
 .task-item-detail { max-width: none; min-width: 0; white-space: pre-wrap; overflow: visible; }
 .task-item > .badge { justify-self: start; border-radius: 4px; padding: 2px 6px; }
+.task-item > .badge.success { background: var(--primary-container); color: var(--on-primary-container); }
 .task-item-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
 .task-center-dialog > footer { position: sticky; bottom: -28px; flex-wrap: wrap; margin: 20px -28px -28px; padding: 20px 28px; background: var(--surface); }
 .task-center-dialog > footer .button { min-block-size: 36px; min-inline-size: 62px; }
@@ -142,7 +143,7 @@
 .modal-scroll-frame[role="dialog"] { display: flex; flex-direction: column; overflow: hidden; padding: 0; gap: 0; --modal-inline-padding: 24px; }
 .modal-scroll-frame[role="dialog"] > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; margin: 0; padding: 16px var(--modal-inline-padding); border-bottom: 1px solid var(--border); }
 .task-center-dialog.modal-scroll-frame[role="dialog"] > header { padding-block: 22px; }
-.modal-scroll-frame[role="dialog"] > header h2 { margin: 0; color: var(--text); font-size: 16px; font-weight: 700; line-height: 1.5; }
+.modal-scroll-frame[role="dialog"] > header h2 { margin: 0; color: var(--text); font: 600 18px/26px var(--font-brand); }
 .modal-scroll-frame .modal-section-title { margin: 0; color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.5; }
 .import-dialog.modal-scroll-frame .modal-section-title { font-size: 12px; line-height: 1.25; }
 .modal-scroll-frame .field > span { color: var(--text); font-weight: 700; }
@@ -205,3 +206,11 @@
 .import-file-picker:hover { border-color: var(--border-strong); background: var(--primary-container); color: var(--on-primary-container); }
 .import-file-picker:hover small { color: var(--on-primary-container); }
 .import-association-note { background: var(--primary-container); color: var(--on-primary-container); }
+
+.first-creation-modal > .first-creation-footer {
+  flex-direction: row;
+  justify-content: flex-end;
+  padding-top: var(--space-base);
+  border-top: 1px solid var(--border);
+}
+.first-creation-footer-actions { flex-wrap: wrap; justify-content: flex-end; }

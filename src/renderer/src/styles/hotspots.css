@@ -173,7 +173,9 @@
 }
 
 @media (min-width: 901px) and (max-width: 1100px) {
-  .hotspots-page .hotspot-radar-layout { grid-template-columns: 160px minmax(0, 1fr) minmax(0, 1fr); }
+  .hotspots-page .hotspot-radar-layout { grid-template-columns: 150px minmax(0, 1fr) minmax(228px, 0.68fr); }
+  .hotspots-page .hotspot-insight-rail > header { padding-inline: var(--space-sm); gap: var(--space-xs); }
+  .hotspots-page .hot-item-link > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 }
 
 @media (max-width: 900px) {
@@ -297,3 +299,5 @@
 /* 收藏/筛选结果行纸感 */
 .hotspots-page .favorite-toolbar, .hotspots-page .favorite-row, .hotspots-page .filter-assessment-row { border: 1px solid var(--border); background: var(--surface-solid); border-radius: var(--workspace-card-radius); }
 .hotspots-page .favorite-title, .hotspots-page .filter-hot-title { font-family: var(--font-brand); }
+
+.hotspot-snapshot-note { flex: 0 0 auto; padding-block: var(--space-sm) 0; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
