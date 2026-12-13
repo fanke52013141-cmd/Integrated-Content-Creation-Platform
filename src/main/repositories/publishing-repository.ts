@@ -177,7 +177,9 @@ export class PublishingRepository {
   }
 
   listPublications(): Publication[] {
-    const rows = this.db.prepare('SELECT * FROM publications ORDER BY created_at DESC LIMIT 300')
+    const rows = this.db.prepare(`SELECT * FROM publications
+      WHERE status = 'unknown' OR id IN (SELECT id FROM publications ORDER BY created_at DESC LIMIT 300)
+      ORDER BY created_at DESC`)
       .all() as unknown as PublicationRow[]
     const snapshots = new Map(
       (this.db.prepare('SELECT publication_id,data_json FROM publication_snapshots').all() as unknown as Array<{ publication_id: string; data_json: string }>)

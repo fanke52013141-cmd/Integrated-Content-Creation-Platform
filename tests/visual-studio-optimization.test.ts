@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { registerVisualStudioIpc } from '../src/main/ipc-visual-studio.js'
 import { AppDatabase } from '../src/main/database.js'
 import { VisualStudioService } from '../src/main/services/visual-studio-service.js'
 import { VisualStudioQueue } from '../src/main/services/visual-studio-queue.js'
 import type { VisualAssetService } from '../src/main/services/visual-asset-service.js'
 import type { ModelGateway } from '../src/main/gateway/model-gateway.js'
 import type { PictureBrief, GeneratePictureInput } from '../src/shared/visual-studio.js'
-import { pictureSignature } from '../src/shared/visual-studio.js'
+import { pictureSignature, visualJobSummary } from '../src/shared/visual-studio.js'
 import { GatewayError } from '../src/main/gateway/types.js'
+
+const handlers = vi.hoisted(() => new Map<string, (event: unknown, payload: unknown) => unknown>())
+vi.mock('electron', () => ({ ipcMain: { handle: (name: string, handler: (event: unknown, payload: unknown) => unknown) => handlers.set(name, handler) } }))
 
 const dbs: AppDatabase[]=[]
 afterEach(()=>{dbs.splice(0).forEach(db=>db.close())})
@@ -163,8 +167,8 @@ describe('多候选队列（PRD §4.2「数量」）', () => {
       expect(drained.every(job => job.status === 'completed' || job.status === 'failed')).toBe(true)
     }, { timeout: 10_000, interval: 50 })
     const produced = s.db.listVisualAssets(s.plan.id).filter(a => a.slot === s.plan.pictures[0]!.slot)
-    expect(produced.length).toBeGreaterThanOrEqual(3)
-    void first
+    expect(produced).toHaveLength(3)
+    expect(first.addedCount).toBe(3)
   })
 
   it('重复点击（同参数）幂等返回首个活跃任务，不叠加任务', async () => {
@@ -176,5 +180,58 @@ describe('多候选队列（PRD §4.2「数量」）', () => {
       expect(b.id).toBe(a.id)
       expect(s.db.visualStudio.jobs(s.plan.id)).toHaveLength(1)
     } finally { vi.useRealTimers() }
+  })
+})
+
+
+describe('候选数量、计费边界和结果统计', () => {
+  it.each([1, 2, 3, 4])('从真实 IPC 入口传入 %i 张，每个请求只产一张，不丢数也不平方', async count => {
+    const s = setup(), batchId = crypto.randomUUID()
+    registerVisualStudioIpc(s.db, s.assets, s.service, s.queue)
+    const enqueue = handlers.get('visual-studio:enqueue')!
+    const input = { ...s.input(), count, batchId }
+    const first = enqueue(null, input)
+    expect(first).toMatchObject({ addedCount: count, batchId, input: { count } })
+    expect(enqueue(null, input)).toMatchObject({ addedCount: 0 })
+    expect(() => enqueue(null, { ...input, count: count === 1 ? 2 : 1 })).toThrow('不同候选张数')
+    await vi.waitFor(() => expect(s.db.visualStudio.jobs().filter(j => j.status === 'completed')).toHaveLength(count))
+    expect(s.generate).toHaveBeenCalledTimes(count)
+    expect(s.generate.mock.calls.every(([request]) => request.count === 1)).toBe(true)
+    expect(s.db.listVisualAssets(s.plan.id)).toHaveLength(count)
+  })
+  it('IPC 对 0、越界、小数、字符串或空值拒绝入队，省略数量仍只发一次', async () => {
+    const s = setup()
+    registerVisualStudioIpc(s.db, s.assets, s.service, s.queue)
+    const enqueue = handlers.get('visual-studio:enqueue')!
+    for (const count of [0, 5, 1.5, '3', null]) {
+      expect(() => enqueue(null, { ...s.input(), count })).toThrow('输入校验失败')
+    }
+    expect(s.db.visualStudio.jobs()).toHaveLength(0)
+    expect(enqueue(null, s.input())).toMatchObject({ addedCount: 1 })
+    await vi.waitFor(() => expect(s.db.visualStudio.jobs()[0].status).toBe('completed'))
+    expect(s.generate).toHaveBeenCalledTimes(1)
+  })
+  it('单图位写入中途失败整组回滚，防止报错后后台仍生成', () => {
+    const s = setup(), original = s.db.beginGenerationTask.bind(s.db)
+    vi.spyOn(s.db, 'beginGenerationTask').mockImplementationOnce(original).mockImplementationOnce(() => { throw new Error('磁盘写入失败') })
+    expect(() => s.queue.enqueue({ ...s.input(), count: 4 })).toThrow('磁盘写入失败')
+    expect(s.db.visualStudio.jobs()).toHaveLength(0)
+    expect(s.db.listGenerationTasks()).toHaveLength(0)
+  })
+  it('四张候选中失败、取消各一，人工重试仅补一张；不能把未核对的远端任务标成取消', async () => {
+    const s = setup()
+    s.generate.mockRejectedValueOnce(new Error('供应商明确拒绝'))
+    s.queue.enqueue({ ...s.input(), count: 4 })
+    const jobs = s.db.visualStudio.jobs()
+    await s.queue.control(jobs[3].id, 'cancel')
+    await s.queue.initialize()
+    await vi.waitFor(() => expect(visualJobSummary(s.db.visualStudio.jobs())).toBe('2/4 已完成 · 失败 1 · 已取消 1'))
+    expect(s.generate).toHaveBeenCalledTimes(3)
+    await s.queue.control(jobs[0].id, 'retry')
+    await vi.waitFor(() => expect(visualJobSummary(s.db.visualStudio.jobs())).toBe('3/4 已完成 · 已取消 1'))
+    expect(s.generate).toHaveBeenCalledTimes(4)
+    s.db.visualStudio.saveJob({ ...jobs[3], status: 'paused', remoteTaskId: 'remote-id' })
+    await expect(s.queue.control(jobs[3].id, 'cancel')).rejects.toThrow('尚未提交')
+    expect(visualJobSummary(s.db.visualStudio.jobs())).toBe('3/4 已完成 · 已暂停 1')
   })
 })

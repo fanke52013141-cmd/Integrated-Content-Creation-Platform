@@ -128,15 +128,27 @@ try{
   await capture(page,{path:resolve('artifacts/visual-audit/quality-menu.png')})
   await page.getByRole('group',{name:'生图分辨率'}).getByRole('button',{name:'2K',exact:true}).click()
   await capture(page,{path:resolve('artifacts/visual-audit/resolution-menu.png')})
+  // 从用户入口验收：各图位张数独立、确认数和实际请求逐张一致；已生成的位置不重复收费。
+  const counts = page.getByLabel('候选张数', { exact: true })
+  await counts.nth(0).selectOption('4')
+  assert.deepEqual(await counts.evaluateAll(items => items.map(item => item.value)), ['4', '1', '1'])
   await page.locator('.studio-picture').first().getByRole('button',{name:'生成本图／样图',exact:true}).click()
-  await page.locator('.studio-picture').first().getByRole('button',{name:'采用此图',exact:true}).click()
+  assert.match(await dialog.innerText(), /生成 4 张图片？[\s\S]*\$0\.040/)
+  await dialog.getByRole('button',{name:'开始生成',exact:true}).click()
+  await page.locator('.studio-jobs summary').filter({ hasText: '4/4 已完成' }).waitFor()
+  assert.equal(calls.edit, 4)
+  await page.locator('.studio-picture').first().getByRole('button',{name:'采用此图',exact:true}).first().click()
+  await counts.nth(1).selectOption('2')
+  await counts.nth(2).selectOption('3')
   await page.getByRole('button',{name:'生成剩余图片／更新旧图',exact:true}).click()
-  await page.getByRole('button',{name:'开始生成',exact:true}).click()
-  await page.locator('.studio-picture').nth(2).getByRole('button',{name:'采用此图',exact:true}).waitFor()
+  assert.match(await dialog.innerText(), /生成 5 张图片？[\s\S]*\$0\.050/)
+  await dialog.getByRole('button',{name:'开始生成',exact:true}).click()
+  await page.locator('.studio-jobs summary').filter({ hasText: '5/5 已完成' }).waitFor()
+  assert.deepEqual(await page.locator('.studio-picture').evaluateAll(cards => cards.map(card => card.querySelectorAll('.studio-candidates figure').length)), [4, 2, 3])
   await page.locator('.studio-picture').first().scrollIntoViewIfNeeded()
   await capture(page,{path:resolve('artifacts/visual-audit/candidates.png')})
   for(const index of [1,2]){
-    await page.locator('.studio-picture').nth(index).getByRole('button',{name:'采用此图',exact:true}).click()
+    await page.locator('.studio-picture').nth(index).getByRole('button',{name:'采用此图',exact:true}).first().click()
     await page.locator('.studio-picture').nth(index).getByRole('button',{name:'已采用',exact:true}).waitFor()
   }
   await page.getByRole('button',{name:'预览并应用文章',exact:true}).click()
@@ -149,12 +161,23 @@ try{
   assert.ok(previewBounds.bodyBottom<=previewBounds.footerTop+1 && previewBounds.footerBottom<=previewBounds.viewport,'Preview actions stay visible')
   await capture(page,{path:resolve('artifacts/visual-audit/preview.png')})
   assert.equal(await preview.locator('.studio-article-preview img').count(),2)
+  if (process.env.MOLIU_SKIP_PUBLISH_CHECK !== '1') {
+    await page.evaluate(articleId => window.moliu.publishing.saveForm({
+      articleId, layoutId: '', appId: '', coverAssetId: '', thumbMediaId: '', author: '手写作者',
+      publishTitle: '发布标题与文章标题不同', digest: '保留手写摘要', contentSourceUrl: ''
+    }), ids.articleId)
+  }
   await preview.getByRole('button',{name:'确认应用并保存版本',exact:true}).click()
   await preview.waitFor({state:'hidden'})
   const result=await page.evaluate(async ({id, skipPublish})=>({article:await window.moliu.articles.get(id),form:skipPublish ? null : await window.moliu.publishing.getForm(id)}),{id:ids.articleId,skipPublish:process.env.MOLIU_SKIP_PUBLISH_CHECK==='1'})
   assert.equal((result.article.rawMarkdown.match(/moliu-asset/g)??[]).length,2)
-  if (result.form) assert.ok(result.form.coverAssetId)
-  assert.equal(calls.edit,3);assert.equal(calls.upload,3);assert.equal(calls.vision,1)
+  if (process.env.MOLIU_SKIP_PUBLISH_CHECK !== '1') {
+    assert.ok(result.form?.coverAssetId)
+    assert.equal(result.form.publishTitle, '发布标题与文章标题不同')
+    assert.equal(result.form.author, '手写作者')
+    assert.equal(result.form.digest, '保留手写摘要')
+  }
+  assert.equal(calls.edit,9);assert.equal(calls.upload,9);assert.equal(calls.vision,1)
   await page.getByRole('button',{name:'撤销本次应用',exact:true}).click()
   await page.getByText('已撤销本次配图，文章保留历史版本',{exact:true}).waitFor()
   const undone=await page.evaluate(id=>window.moliu.articles.get(id),ids.articleId)

@@ -101,7 +101,7 @@ describe('VisualAssetService.generatePackImages (Req 8)', () => {
       inlineImages: [{ location: 'a', purpose: '', ratio: '1:1', prompt: '图一', alt: '' }, { location: 'b', purpose: '', ratio: '16:9', prompt: '图二', alt: '' }],
       releaseImages: [], rawXml: ''
     })
-    db.workflow.saveForm({ articleId: saved.id, layoutId: '', appId: 'wx', coverAssetId: '', thumbMediaId: '', author: '作者', digest: '摘要', contentSourceUrl: '' })
+    db.workflow.saveForm({ articleId: saved.id, layoutId: '', appId: 'wx', coverAssetId: '', thumbMediaId: '', publishTitle: '保留发布标题', author: '作者', digest: '摘要', contentSourceUrl: '' })
     db.saveVisualAsset({ packId: pack.id, kind: 'inline', slot: 0, prompt: '图一', fileName: 'a.png', source: 'imported' })
     const service = new VisualAssetService(db, {} as ModelGateway, 'unused')
     const generate = vi.spyOn(service, 'generate').mockImplementation(async (input) => db.saveVisualAsset({ packId: input.packId, kind: input.kind, slot: input.slot ?? 0, prompt: input.prompt, fileName: `${input.kind}${input.slot}.png`, source: 'generated' }))
@@ -110,7 +110,7 @@ describe('VisualAssetService.generatePackImages (Req 8)', () => {
     expect(result).toMatchObject({ generated: 2, skipped: 1, failed: [], cancelled: false })
     const cover = db.listVisualAssets(pack.id).find(asset => asset.kind === 'cover')!
     expect(result.coverAssetId).toBe(cover.id)
-    expect(db.workflow.getForm(saved.id)).toMatchObject({ coverAssetId: cover.id, author: '作者', digest: '摘要', appId: 'wx' })
+    expect(db.workflow.getForm(saved.id)).toMatchObject({ coverAssetId: cover.id, publishTitle: '保留发布标题', author: '作者', digest: '摘要', appId: 'wx' })
   })
 
   it('单张失败不影响其它张；取消后不再发起新请求', async () => {

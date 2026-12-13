@@ -47,6 +47,12 @@ export function currentTaskContext(): TaskContext | undefined {
   return taskContextStore.getStore()
 }
 
+/** 只关联本模块的任务，避免在别的模块内部调用生成器时挂错批次。 */
+export function currentGenerationId(domain: GenerationDomain): string | undefined {
+  const task = currentTaskContext()
+  return task?.domain === domain ? task.taskId : undefined
+}
+
 /**
  * 主进程任务执行器（Task_Runner，Req 6）：不依赖 IPC 请求对象。
  * 一次运行 = 申请锁与槽位 → 登记任务台账 → 广播 started → 执行 → 归类结果写回台账 → 广播 done/failed → 释放锁与槽位。
@@ -90,7 +96,7 @@ export class TaskRunner {
         const outcome = generationOutcome(result, lease.signal.aborted)
         this.database.workflow.saveTaskResults(taskId, outcome.articleId, outcome.resultIds)
         this.database.finishGenerationTask(taskId, outcome.status, outcome.detail)
-        this.emit({ id: taskId, domain, status: outcome.status === 'failed' ? 'failed' : 'done', outcome: outcome.status, message: outcome.detail, at: new Date().toISOString() })
+        this.emit({ id: taskId, domain, status: outcome.status === 'failed' ? 'failed' : 'done', outcome: outcome.status, retryOf: this.database.workflow.candidates.retryOf(taskId), message: outcome.detail, at: new Date().toISOString() })
         return result
       } catch (error) {
         if (registered) this.settleFailure(taskId, domain, error, !externalFailed && lease.signal.aborted)

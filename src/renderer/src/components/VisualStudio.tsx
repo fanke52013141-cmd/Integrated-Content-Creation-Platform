@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Plus, X } from 'lucide-react'
 import type { Article, ProviderSummary, VisualAsset, ImageQuality, ImageResolution } from '../../../shared/contracts'
-import type { ApplyVisualPreview, PictureBrief, VisualModelTarget, VisualPlan, VisualStyle, VisualStyleInput, VisualImageJob, VisualAssetState, VisualPlanDraft, StyleSampleTask } from '../../../shared/visual-studio'
-import { articleBlocks, pictureSignature } from '../../../shared/visual-studio'
+import type { ApplyVisualPreview, PictureBrief, VisualModelTarget, VisualPlan, VisualStyle, VisualStyleInput, VisualImageJob, VisualJobAction, VisualAssetState, VisualPlanDraft, StyleSampleTask } from '../../../shared/visual-studio'
+import { articleBlocks, pendingPictureJob, pictureSignature, visualJobSummary } from '../../../shared/visual-studio'
 import { ArticlePicker } from './ArticlePicker'
 import { ModalBase } from './ModalBase'
 import { Select } from './Select'
@@ -16,7 +16,21 @@ const api = () => window.moliu.visuals.studio
 const newStyle = (): VisualStyleInput => ({ name: '', description: '', colors: '', medium: '', composition: '', avoid: '随机文字、水印、杂乱背景', references: [] })
 const label = { cover: '公众号封面', header: '正文顶部图', inline: '正文配图', release: '发布图' }
 // 批量生图的费用确认只在会话内可被跳过：应用重启后重新确认，避免静默扣费成为默认
-let batchCostConfirmSuppressed = false
+let confirmedBatchKey = ''
+const jobStatus = { queued: '排队中', running: '生成中', recovering: '续查中', completed: '已完成', failed: '失败', paused: '已暂停', unknown: '结果待核对', cancelled: '已取消' }
+const actionLabel = { pause: '暂停', resume: '继续／续查', retry: '重试失败任务', 'check-result': '再查一次（不重新生图）', 'confirm-not-submitted': '核对后重试', cancel: '取消排队' }
+function jobActions(job: VisualImageJob): VisualJobAction[] {
+  switch (job.status) {
+    case 'queued': return ['pause', 'cancel']
+    case 'paused': return job.remoteTaskId ? ['resume'] : ['resume', 'cancel']
+    case 'running':
+    case 'recovering': return ['pause']
+    case 'failed': return ['retry']
+    case 'unknown': return job.remoteTaskId ? ['check-result', 'confirm-not-submitted'] : ['confirm-not-submitted']
+    default: return []
+  }
+}
+
 function target(value: string): VisualModelTarget {
   const decoded = decodeModelTarget(value)
   if (!decoded) throw new Error('请先选择模型')
@@ -42,7 +56,8 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
   const [translateToEnglish, setTranslateToEnglish] = useState(() => localStorage.getItem('moliu:studio-translate-en') === '1')
   const [autoPrune, setAutoPrune] = useState(() => localStorage.getItem('moliu:studio-auto-prune') === '1')
   // PRD §4.2「数量」：一次生成的候选张数，队列串行产出
-  const [candidateCount, setCandidateCount] = useState(1)
+  const [candidateCounts, setCandidateCounts] = useState<Record<string, number>>({})
+  const candidateCount = (picture: PictureBrief) => candidateCounts[picture.id] ?? 1
   const [preview, setPreview] = useState<ApplyVisualPreview | null>(null), [previewHtml, setPreviewHtml] = useState('')
   const [lastAppliedVersion, setLastAppliedVersion] = useState('')
   const [samples,setSamples]=useState<StyleSampleTask[]>([])
@@ -169,38 +184,83 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
     try{sessionStorage.removeItem(`visual-studio-draft:${articleId}`)}catch{/* optional cache */}
     setNotice('方案已保存');await refreshProgress(saved.id)
   }
-  const generateOne = async (picture: PictureBrief) => {
-    if (!plan) return
-    const effectiveStyle = picture.style ?? plan.style
-    const mode = effectiveStyle?.references.length ? referenceMode : 'text'
-    await api().enqueue({ ...target(imageTarget), planId: plan.id, pictureId: picture.id, expectedRevision: plan.revision, referenceMode: mode,quality,resolution,count: candidateCount })
-    await refreshProgress(plan.id)
-    setNotice(candidateCount > 1 ? `已加入后台生成队列（${candidateCount} 张候选，串行产出），可离开页面；完成后选择候选图` : '已加入后台生成队列，可离开页面；完成后选择候选图')
-  }
-  const generateBatch = async () => {
+  const generateCandidates = async (single?: PictureBrief) => {
     if (!plan) return
     const model = target(imageTarget)
-    const todo = plan.pictures.filter(p => !(p.promptStale ?? plan.promptsStale) && !assets.some(a => a.slot === p.slot && a.kind === (p.kind === 'header' ? 'inline' : p.kind) && (assetStates.find(s=>s.assetId===a.id)?.status==='current' || a.source==='imported' && p.selectedAssetId===a.id)))
-    if (!todo.length) { setNotice(plan.pictures.some(p=>p.promptStale??plan.promptsStale)?'部分图片需要先更新提示词，再更新图片':'每个图片项已有符合当前方案的候选图，可单独重新生成'); return }
+    const missing = single ? [single] : plan.pictures.filter(p => !assets.some(a =>
+      a.slot === p.slot && a.kind === (p.kind === 'header' ? 'inline' : p.kind) &&
+      (assetStates.find(s => s.assetId === a.id)?.status === 'current' || (a.source === 'imported' && p.selectedAssetId === a.id))
+    ))
+    const ready = missing.filter(p => p.prompt.trim() && !(p.promptStale ?? plan.promptsStale))
+    const todo = ready.filter(p => !pendingPictureJob(jobs, p.id))
+    const skipped = [
+      missing.length > ready.length && `${missing.length - ready.length} 个位置需先更新提示词`,
+      ready.length > todo.length && `${ready.length - todo.length} 个位置已有未完成任务`
+    ].filter(Boolean).join('，')
+    if (!todo.length) {
+      setNotice(skipped || '每个图片项已有符合当前方案的候选图，可单独重新生成')
+      return
+    }
+
+    // 确认、计价和提交使用同一个快照，不能把图位数当作候选张数。
+    const requests = todo.map(picture => ({ picture, count: candidateCount(picture) }))
+    const total = requests.reduce((sum, request) => sum + request.count, 0)
     const price = imageModels.find(m => m.provider.id === model.providerId && m.model.modelId === model.model)?.model.pricePerImage
-    if (!batchCostConfirmSuppressed && !(await confirm({
-      title: `生成 ${todo.length} 张图片？`,
-      message: price !== undefined ? `按模型配置估算约 $${(price * todo.length).toFixed(3)}，实际费用以供应商账单为准。等待时间因供应商而异。` : '当前模型未配置单张价格，无法估算费用；等待时间因供应商而异。生成后逐张选择采用。',
+    const counts = requests.map(item => item.count)
+    const batchKey = JSON.stringify([imageTarget, quality, resolution, referenceMode, price, counts])
+    const quantity = counts.every(n => n === counts[0])
+      ? `${todo.length} 个位置，每个位置 ${counts[0]} 张候选。`
+      : `${todo.length} 个位置，依次生成 ${counts.join('、')} 张候选。`
+    const estimate = price === undefined
+      ? '当前模型未配置单张价格，无法估算费用。'
+      : `按每张 $${price.toFixed(3)} 估算约 $${(price * total).toFixed(3)}，实际费用以供应商账单为准。`
+    if ((single ? total > 1 : confirmedBatchKey !== batchKey) && !(await confirm({
+      title: `生成 ${total} 张图片？`,
+      message: `${quantity}${estimate}${skipped ? `本次跳过：${skipped}。` : ''}`,
       confirmLabel: '开始生成',
-      suppressLabel: '本次会话不再提示（重启应用后会再次确认）',
-      onSuppress: () => { batchCostConfirmSuppressed = true }
+      ...(!single && {
+        suppressLabel: '本次会话相同数量及模型配置不再提示',
+        onSuppress: () => { confirmedBatchKey = batchKey }
+      })
     }))) return
+
+    const batchId = crypto.randomUUID()
     stop.current = false
     const failed: string[] = []
-    let done = 0
-    for (const picture of todo) {
+    let added = 0, rejected = 0, reused = 0
+    for (const { picture, count } of requests) {
       if (stop.current) break
-      setBusy(`生成 ${++done}/${todo.length}`)
-      try { await generateOne(picture) } catch (e) { failed.push(`${picture.subject}：${errorMessage(e)}`) }
+      setBusy(`添加候选图 ${added + rejected + reused}/${total}`)
+      try {
+        const style = picture.style ?? plan.style
+        const receipt = await api().enqueue({
+          ...model, batchId, planId: plan.id, pictureId: picture.id, expectedRevision: plan.revision,
+          referenceMode: style?.references.length ? referenceMode : 'text', quality, resolution, count
+        })
+        added += receipt.addedCount
+        reused += count - receipt.addedCount
+      } catch (e) {
+        rejected += count
+        failed.push(`${picture.subject}（${count} 张）：${errorMessage(e)}`)
+      }
     }
-    await refreshProgress(plan.id)
-    setNotice(`已将 ${done}/${todo.length} 张加入后台队列${stop.current ? '，已停止添加' : ''}`)
+    const stopped = total - added - rejected - reused
+    setNotice([
+      `已加入后台队列 ${added}/${total} 张`, rejected && `入队失败 ${rejected} 张`,
+      reused && `避免重复提交 ${reused} 张`, stopped && `停止添加 ${stopped} 张`, skipped
+    ].filter(Boolean).join('，'))
+    // 刷新失败不能变成再次整批付费生成的「重试」。
+    try { await refreshProgress(plan.id) } catch (e) { failed.push(`请稍后刷新任务状态：${errorMessage(e)}`) }
     if (failed.length) setError(failed.join('；'))
+  }
+  const latestBatchId = jobs.at(-1)?.batchId
+  const latestBatch = latestBatchId ? jobs.filter(job => job.batchId === latestBatchId) : jobs
+  const controlJob = async (job: VisualImageJob, action: VisualJobAction) => {
+    if (action === 'confirm-not-submitted' && !(await confirm({
+      title: '已确认供应商没有可用生成结果？', message: '核对供应商后台确认无可用结果后再提交，再次提交可能产生费用。', confirmLabel: '已核对，重新提交'
+    }))) return
+    await api().controlJob({ id: job.id, action })
+    if (plan) await refreshProgress(plan.id)
   }
   const closeStyle = async () => {
     if (styleDirty && !(await confirm({ title: '放弃未保存的风格？', message: '保存后可跨文章复用。', confirmLabel: '放弃修改' }))) return
@@ -258,7 +318,21 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
       <p className="form-hint">单张预计费用：{selectedImageModel?.pricePerImage !== undefined ? `$${selectedImageModel.pricePerImage.toFixed(3)}` : '未知（模型未配置价格）'}；质量与分辨率会影响实际费用。</p>
       <p>本方案已记录图片费用：${assets.reduce((sum,a)=>sum+(a.costUsd??0),0).toFixed(3)}{assets.some(a=>a.costEstimated)?'（含估算）':''}{assets.filter(a=>a.source==='generated'&&a.costUsd===undefined).length?`；${assets.filter(a=>a.source==='generated'&&a.costUsd===undefined).length} 张费用未知`:''}。</p>
     </div>}
-    {jobs.length>0&&<details className="studio-jobs" open><summary>后台配图任务 · {jobs.filter(j=>j.status==='completed').length}/{jobs.length} 已完成</summary>{jobs.slice(-20).map(job=><div className="studio-job" key={job.id}><span>{plan?.pictures.find(p=>p.id===job.pictureId)?.subject??'已移除图片项'} · {{queued:'排队中',running:'生成中',recovering:'续查中',completed:'已完成',failed:'失败',paused:'已暂停',unknown:'结果待核对'}[job.status]}{job.error&&<small>{job.error}</small>}</span><div className="studio-actions">{(['queued','running','recovering'].includes(job.status)?['pause']:job.status==='paused'?['resume']:job.status==='failed'?['retry']:job.status==='unknown'?job.remoteTaskId?['check-result','confirm-not-submitted']:['confirm-not-submitted']:[]).map(action=><button className="button ghost compact" key={action} onClick={()=>void run('更新任务',async()=>{if(action==='confirm-not-submitted'&&!(await confirm({title:'已确认供应商没有可用生成结果？',message:'核对供应商后台确认无可用结果后再提交，再次提交可能产生费用。',confirmLabel:'已核对，重新提交'})))return;await api().controlJob({id:job.id,action:action as 'pause'|'resume'|'retry'|'check-result'|'confirm-not-submitted'});if(plan)await refreshProgress(plan.id)})}>{{pause:'暂停',resume:'继续／续查',retry:'重试失败任务','check-result':'再查一次（不重新生图）','confirm-not-submitted':'核对后重试'}[action]}</button>)}</div></div>)}</details>}
+    {jobs.length > 0 && <details className="studio-jobs" open>
+      <summary aria-live="polite">后台配图任务 · {latestBatchId && '最近一批 '}{visualJobSummary(latestBatch)}</summary>
+      {latestBatch.length < jobs.length && <p className="form-hint">本方案累计：{visualJobSummary(jobs)}</p>}
+      <div className="studio-job-list">
+        {[...jobs].reverse().map(job => <div className="studio-job" key={job.id}>
+          <span>{plan?.pictures.find(p => p.id === job.pictureId)?.subject ?? '已移除图片项'}
+            {job.candidateIndex && (job.input.count ?? 1) > 1 ? `（候选 ${job.candidateIndex}/${job.input.count}）` : ''} · {jobStatus[job.status]}
+            {job.error && <small>{job.error}</small>}
+          </span>
+          <div className="studio-actions">{jobActions(job).map(action =>
+            <button className="button ghost compact" key={action} disabled={Boolean(busy)} onClick={() => void run('更新任务', () => controlJob(job, action))}>{actionLabel[action]}</button>
+          )}</div>
+        </div>)}
+      </div>
+    </details>}
     <div className="studio-plan-workspace">
 
     <section className="studio-plan-outline" aria-labelledby="studio-plan-outline-title">
@@ -311,15 +385,18 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
             <label data-field="prompt"><input type="checkbox" checked={picture.promptLocked} onChange={e => editPicture(picture.id,{ promptLocked:e.target.checked })} />锁定本图提示词</label>
             <label className="field studio-wide" data-field="prompt"><span>生图提示词</span><textarea rows={4} value={picture.prompt} onChange={e => editPicture(picture.id,{ prompt:e.target.value })} /></label>
           </fieldset>
-          <div className="studio-actions studio-image-actions"><button className="button ghost compact" disabled={Boolean(busy) || !promptTarget || !picture.prompt.trim()} title="用提示词模型回看全部配图与挂载位置的匹配度，只给结论不自动重生成" onClick={() => void run('匹配度回看', async () => { const next = await api().review({ ...target(promptTarget), planId: plan.id, expectedRevision: plan.revision }); setPlan(next); const bad = next.pictures.filter(p => p.review && p.review.verdict !== 'match').length; setNotice(bad ? `回看完成：${bad} 张图匹配度存疑，见各图标注` : '回看完成：所有配图与位置匹配') })}>匹配度回看</button><button className="button secondary" disabled={unavailable || (picture.promptStale ?? plan.promptsStale) || !picture.prompt || !imageTarget || jobs.some(j=>j.pictureId===picture.id&&['queued','running','recovering'].includes(j.status))} onClick={() => void run('生成样图',() => generateOne(picture))}>{candidates.length ? '重新生成候选图' : '生成本图／样图'}</button><label className="studio-candidate-count">候选<select aria-label="候选张数" value={candidateCount} onChange={e => setCandidateCount(Number(e.target.value))}>{[1,2,3,4].map(n => <option key={n} value={n}>{n} 张</option>)}</select></label><label className="button ghost">导入本地候选图<input disabled={unavailable} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e => { const file = e.target.files?.[0]; e.target.value=''; if(file) void run('导入候选图',async () => { await window.moliu.visuals.importImageData({ packId:plan.id,kind:picture.kind==='header'?'inline':picture.kind,slot:picture.slot,prompt:picture.prompt,fileName:file.name,data:await file.arrayBuffer() }); await refreshProgress(plan.id) }) }} /></label></div>
+          <div className="studio-actions studio-image-actions"><button className="button ghost compact" disabled={Boolean(busy) || !promptTarget || !picture.prompt.trim()} title="用提示词模型回看全部配图与挂载位置的匹配度，只给结论不自动重生成" onClick={() => void run('匹配度回看', async () => { const next = await api().review({ ...target(promptTarget), planId: plan.id, expectedRevision: plan.revision }); setPlan(next); const bad = next.pictures.filter(p => p.review && p.review.verdict !== 'match').length; setNotice(bad ? `回看完成：${bad} 张图匹配度存疑，见各图标注` : '回看完成：所有配图与位置匹配') })}>匹配度回看</button><button className="button secondary" disabled={unavailable || (picture.promptStale ?? plan.promptsStale) || !picture.prompt.trim() || !imageTarget || Boolean(pendingPictureJob(jobs, picture.id))} onClick={() => void run('生成样图',() => generateCandidates(picture))}>{candidates.length ? '重新生成候选图' : '生成本图／样图'}</button><label className="studio-candidate-count">候选<select aria-label="候选张数" disabled={Boolean(busy)} value={candidateCount(picture)} onChange={e => {
+            const next = Number(e.target.value)
+            setCandidateCounts(current => ({ ...current, [picture.id]: next }))
+          }}>{[1,2,3,4].map(n => <option key={n} value={n}>{n} 张</option>)}</select></label><label className="button ghost">导入本地候选图<input disabled={unavailable} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e => { const file = e.target.files?.[0]; e.target.value=''; if(file) void run('导入候选图',async () => { await window.moliu.visuals.importImageData({ packId:plan.id,kind:picture.kind==='header'?'inline':picture.kind,slot:picture.slot,prompt:picture.prompt,fileName:file.name,data:await file.arrayBuffer() }); await refreshProgress(plan.id) }) }} /></label></div>
           <div className="studio-candidates">{candidates.map(asset => <figure key={asset.id}><img src={asset.url} alt={picture.alt || picture.subject} /><figcaption><small>{assetStates.find(s=>s.assetId===asset.id)?.status==='outdated'?'基于旧内容／旧风格，需要更新':assetStates.find(s=>s.assetId===asset.id)?.status==='current'?'符合当前方案':'导入或历史图片，请核对效果'}</small><button className="button secondary compact" disabled={unavailable || picture.selectedAssetId===asset.id&&(assetStates.find(s=>s.assetId===asset.id)?.status==='current'||picture.approvedAssetSignature===pictureSignature(plan,picture))} onClick={() => void run('采用图片',async () => { const state=assetStates.find(s=>s.assetId===asset.id)?.status;const outdated=state==='outdated'||state==='unverified'&&asset.source==='generated';if(outdated&&!(await confirm({title:'沿用旧内容或旧风格的图片？',message:'这张图的生成参数与当前方案不同。确认后会沿用此图；也可以重新生成。',confirmLabel:'确认沿用'})))return;setPlan(await api().select({planId:plan.id,pictureId:picture.id,assetId:asset.id,expectedRevision:plan.revision,allowOutdated:outdated})) })}>{picture.selectedAssetId===asset.id ? assetStates.find(s=>s.assetId===asset.id)?.status==='outdated'&&picture.approvedAssetSignature!==pictureSignature(plan,picture)?'确认沿用旧图':'已采用' : '采用此图'}</button><button className="button ghost compact" disabled={Boolean(busy)} onClick={() => void run('创建风格',async () => { const ref = await api().referenceFromAsset(asset.id); setStyleEdit({...newStyle(),name:'新配图风格',references:[ref]});setStyleDirty(true) })}>存为风格</button></figcaption></figure>)}</div>
         </article>
       })}
       {/* 批量按钮在未选生图模型时会被禁用：就近解释原因，并给一键回第 1 步的路径 */}
       {!imageTarget && <p className="inline-alert studio-image-section" role="status">还没有选择生图模型，无法批量生成。<button className="text-button" onClick={() => setStage('plan')}>回到第 1 步选择</button></p>}
-      <div className="studio-actions"><button className="button primary studio-image-section" disabled={unavailable || !imageTarget || plan.pictures.every(p=>p.promptStale ?? plan.promptsStale)} onClick={() => void run('批量生成',generateBatch)}>生成剩余图片／更新旧图</button><button className="button secondary" disabled={unavailable} onClick={() => void run('预览配图',async () => { setStage('apply');const next = await api().preview(plan.id); const layout = await window.moliu.layouts.renderPreview({articleId:plan.articleId,markdown:next.markdown,platform:'wechat'});setPreview(next);setPreviewHtml(layout.html) })}>预览并应用文章</button><button className="button ghost" disabled={unavailable || !lastAppliedVersion} onClick={() => void run('撤销应用',async () => {await api().undo({planId:plan.id,expectedVersionId:lastAppliedVersion});setLastAppliedVersion('');await onApplied();setNotice('已撤销本次配图，文章保留历史版本') })}>撤销本次应用</button></div>
+      <div className="studio-actions"><button className="button primary studio-image-section" disabled={unavailable || !imageTarget || plan.pictures.every(p=>p.promptStale ?? plan.promptsStale)} onClick={() => void run('批量生成', () => generateCandidates())}>生成剩余图片／更新旧图</button><button className="button secondary" disabled={unavailable} onClick={() => void run('预览配图',async () => { setStage('apply');const next = await api().preview(plan.id); const layout = await window.moliu.layouts.renderPreview({articleId:plan.articleId,markdown:next.markdown,platform:'wechat'});setPreview(next);setPreviewHtml(layout.html) })}>预览并应用文章</button><button className="button ghost" disabled={unavailable || !lastAppliedVersion} onClick={() => void run('撤销应用',async () => {await api().undo({planId:plan.id,expectedVersionId:lastAppliedVersion});setLastAppliedVersion('');await onApplied();setNotice('已撤销本次配图，文章保留历史版本') })}>撤销本次应用</button></div>
     </>}
-    {busy && <div role="status" className="studio-actions"><span>{busy}…</span><button className="button danger compact" onClick={() => { stop.current=true; void window.moliu.generation.cancel('visuals') }}>停止任务</button></div>}
+    {busy && <div role="status" className="studio-actions"><span>{busy}…</span>{busy.startsWith('添加候选图') ? <button className="button danger compact" onClick={() => { stop.current = true }}>停止添加</button> : <button className="button danger compact" onClick={() => void window.moliu.generation.cancel('visuals')}>停止任务</button>}</div>}
     </div>
     {styleEdit && <ModalBase open titleId="visual-style-editor" className="studio-dialog" scrollBody onClose={() => { if(!busy) void closeStyle() }}><header><h2 id="visual-style-editor">{styleEdit.id ? '编辑配图风格' : '创建配图风格'}</h2><button className="icon-button" aria-label="关闭" disabled={Boolean(busy)} onClick={() => void closeStyle()}><X size={20} /></button></header><fieldset disabled={Boolean(busy)}>
       <div className="studio-style-fields">

@@ -31,6 +31,9 @@ export function WorkBoard({ accounts, onNavigate }: { accounts: AccountProfileSu
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [retry, setRetry] = useState(0)
+  useEffect(() => window.moliu.generation.events(event => {
+    if (event.status === 'done' && event.domain === 'articles') setRetry(value => value + 1)
+  }), [])
   useEffect(() => { const timer = setTimeout(() => { setSearch(query); setPage(0) }, 250); return () => clearTimeout(timer) }, [query])
   useEffect(() => {
     let alive = true
@@ -48,8 +51,8 @@ export function WorkBoard({ accounts, onNavigate }: { accounts: AccountProfileSu
     </header>
     {loading ? <p className="micro-copy">正在读取作品…</p> : error ? <p className="inline-alert" role="alert">作品读取失败：{error} <button className="text-button" onClick={() => setRetry(value => value + 1)}>重试</button></p> : items.length ? <div className="home-board-list">{items.map(item => <article key={item.id}>
       <div>
-        <strong title={item.title}>{item.title}</strong>
-        <p className="micro-copy">{accounts.find(account => account.id === item.accountId)?.name ?? '未绑定账号'} · 更新于 {formatDate(item.updatedAt)}</p>
+        <strong title={item.draftTitle || item.title}>{item.draftTitle || item.title}</strong>
+        <p className="micro-copy">{item.hasWorkDraft && '本地暂存 · '}{accounts.find(account => account.id === item.accountId)?.name ?? '未绑定账号'} · 更新于 {formatDate(item.updatedAt)}</p>
       </div>
       <div className="home-board-actions"><button className="button secondary compact" onClick={() => onNavigate('articles', { articleId: item.id })}>继续写作</button><details
         className="home-board-more"
@@ -64,7 +67,7 @@ export function WorkBoard({ accounts, onNavigate }: { accounts: AccountProfileSu
           event.currentTarget.open = false
           event.currentTarget.querySelector('summary')?.focus()
         }}
-      ><summary aria-label={`${item.title}的更多操作`}><MoreHorizontal size={18} aria-hidden="true" /></summary><div><button onClick={() => onNavigate('reviews', { articleId: item.id })}>评审</button><button onClick={() => onNavigate('layouts', { articleId: item.id })}>排版</button></div></details></div>
+      ><summary aria-label={`${item.draftTitle || item.title}的更多操作`}><MoreHorizontal size={18} aria-hidden="true" /></summary><div><button onClick={() => onNavigate('reviews', { articleId: item.id })}>评审</button><button onClick={() => onNavigate('layouts', { articleId: item.id })}>排版</button></div></details></div>
     </article>)}</div> : (query || accountId) ? <p className="micro-copy">没有找到匹配的作品。</p> :
       <EmptyState title="还没有作品" actionLabel="新建空白稿" onAction={() => onNavigate('articles', { blank: '1' })} />}
     {!loading && !error && <Pagination className="home-board-pages" page={page} pageSize={12} total={total} onPageChange={setPage} />}

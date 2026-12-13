@@ -59,7 +59,10 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
     if (failures.length) showToast({ type: 'error', message: `部分首页数据未能读取：${failures.join('；')}` })
   }, [showToast])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    void load()
+    return window.moliu.generation.events(event => { if (event.status !== 'started') void load() })
+  }, [load])
 
   // 上下文里的作品可能已被删除，这里以真实列表为准
   useEffect(() => {
@@ -74,7 +77,8 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
   }, [work, articles, loading, articleError, setWork, showToast])
 
   const resume = useMemo(() => articles.find((article) => article.id === work?.articleId), [articles, work])
-  const stuckTasks = useMemo(() => tasks.filter((task) => task.status === 'failed' || task.status === 'partial' || task.status === 'interrupted'), [tasks])
+  const stuckTasks = useMemo(() => tasks.filter(task => !task.recovered && !task.retryOf
+    && (task.status === 'failed' || task.status === 'partial' || task.status === 'interrupted')), [tasks])
 
   const entryPoints: Array<{ label: string; hint: string; icon: typeof PenLine; route: RouteId; params?: Record<string, string> }> = [
     { label: '从主题开始', hint: '已有明确主题，直接想框架再成稿', icon: Sparkles, route: 'frameworks' },
@@ -115,7 +119,7 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
             {loading ? <p className="micro-copy">正在读取本地作品…</p> : articleError ? <p className="micro-copy">作品数据暂时不可用。重试成功后会显示最近作品。</p> : resume ? (
               <div className="home-resume-card">
                 <div className="home-resume-main">
-                  <div className="home-resume-title-row"><PenLine size={16} aria-hidden="true" /><strong>{resume.title}</strong></div>
+                  <div className="home-resume-title-row"><PenLine size={16} aria-hidden="true" /><strong>{resume.draftTitle || resume.title}</strong></div>
                   <small>{accounts.find((account) => account.id === (work?.accountId ?? resume.accountId))?.name ?? '未绑定账号'} · 更新于 {formatDate(resume.updatedAt)}</small>
                 </div>
                 <div className="home-resume-actions">

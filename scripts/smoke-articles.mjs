@@ -307,6 +307,10 @@ try {
   await window.getByRole('button', { name: '文章创作' }).first().click()
   await window.locator('.articles-page h1').waitFor()
   await window.getByRole('button', { name: '新建草稿', exact: true }).click()
+  // 第二批是另一个账号下的独立写作，不得“借用”第一批已经提交的提纲。
+  const secondOutline = window.locator('.article-composer-dialog textarea[name="manualOutline"]')
+  if ((await secondOutline.inputValue()).trim()) throw new Error('新账号的草稿沿用了第一批的写作提纲')
+  await secondOutline.fill('标题：如何拆解一篇好文章\n开头：明确读者\n结尾：给出复盘步骤')
   await window.locator('.article-composer-dialog .composer-advanced > summary').click()
   // 2026-11-03 每批生成改为分段直选控件
   await window.getByRole('group', { name: '每批生成' }).getByRole('button', { name: '2 篇', exact: true }).click()

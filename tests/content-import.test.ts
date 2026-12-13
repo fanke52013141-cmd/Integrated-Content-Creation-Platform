@@ -427,7 +427,7 @@ describe('ContentImportService commit', () => {
     })
   })
 
-  it('imports into the selected article version and rejects a stale base', async () => {
+  it('imports a new draft version without carrying over the old lock and rejects a stale base', async () => {
     await withDatabase(async (database) => {
       const article = database.saveArticle({ materialIds: [], manualOutline: '原始提纲', status: 'locked', rawMarkdown: '# 原稿', source: 'manual' })
       const service = new ContentImportService(database)
@@ -437,7 +437,7 @@ describe('ContentImportService commit', () => {
       const second = await service.preview(input)
       expect((await service.commit({ token: first.token, associations })).created[0].id).toBe(article.id)
       expect((await service.commit({ token: second.token, associations })).failed[0].message).toContain('文章已有新版本')
-      expect(database.getArticle(article.id)).toMatchObject({ versionCount: 2, manualOutline: '原始提纲', status: 'locked' })
+      expect(database.getArticle(article.id)).toMatchObject({ versionCount: 2, manualOutline: '原始提纲', status: 'draft' })
       expect(database.listArticles()).toHaveLength(1)
     })
   })

@@ -43,6 +43,18 @@ describe('工作草稿与版本保护', () => {
     expect(() => db.commitWorkDraft(saved.id, 1)).toThrow('已有新版本')
     expect(db.workflow.getDraft(saved.id)?.content).toBe('本地修改')
   })
+  it('首页和文章搜索均可匹配暂存标题和正文，不替换已保存版本标题', () => {
+    const db = database(); const saved = article(db, '# 正式标题\n\n已保存的正文')
+    db.workflow.saveDraft({ articleId: saved.id, baseVersionId: saved.currentVersionId, content: '# 暂存新标题\n\n本地关键词_100%' })
+    for (const search of ['暂存新标题', '关键词_100%', '正式标题']) {
+      const { items, total } = db.workflow.listSummaries({ search })
+      expect(total).toBe(1)
+      expect(items[0]).toMatchObject({ id: saved.id, title: '正式标题', draftTitle: '暂存新标题', hasWorkDraft: true })
+    }
+    expect(db.workflow.listSummaries({ search: '关键词_100%', accountId: 'another' }).total).toBe(0)
+    db.workflow.discardDraft(saved.id)
+    expect(db.workflow.listSummaries({ search: '暂存新标题' }).total).toBe(0)
+  })
   it('脏稿阻止下游排版，摘要分页不返回版本历史', () => {
     const db = database(); const saved = article(db)
     db.workflow.saveDraft({ articleId: saved.id, baseVersionId: saved.currentVersionId, content: '修改正文' })

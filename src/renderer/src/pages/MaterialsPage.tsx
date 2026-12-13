@@ -48,7 +48,7 @@ function sourceSiteOf(material: Material): string {
 }
 
 interface MaterialsPageProps {  searchService: SearchServiceSummary
-  onNavigate(route: RouteId): void
+  onNavigate(route: RouteId, params?: Record<string, string>): void
   showToast(toast: ToastState): void
   /** 上一步来源路由：提供时显示「返回上一步」，否则沿用默认返回行为 */
   returnTo?: string
@@ -273,7 +273,7 @@ export function MaterialsPage({
     <div className="page materials-page">
       <PageHeader
         title="素材库"
-        leading={returnTo && <PageBackButton label="返回上一步" onClick={() => onNavigate(returnTo as RouteId)} />}
+        leading={returnTo && <PageBackButton label="返回上一步" onClick={() => onNavigate(returnTo as RouteId, returnTo === 'articles' ? { resumeComposer: '1' } : undefined)} />}
         actions={<>
           <button className="button secondary" onClick={() => setUrlOpen(true)}><Link2 size={16} />抓取网页正文</button>
           <button className="button primary" onClick={() => setManualOpen(true)}><Upload size={16} />导入文字 / 研究报告</button>

@@ -1,3 +1,4 @@
+import type { RestoreReceipt } from './pages/DataPage'
 import appIcon from '../../../build/flow-mark.svg'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate as useRouterNavigate, useSearchParams } from 'react-router-dom'
@@ -56,7 +57,9 @@ const ROUTE_IDS: readonly string[] = ALL_ROUTE_IDS
 const DOMAIN_LABELS = GENERATION_DOMAIN_LABELS
 const DOMAIN_ROUTES: Record<string, RouteId> = DOMAIN_ROUTE
 
-function AppShell(): React.JSX.Element {
+const ARTICLE_STAGES: RouteId[] = ['articles', 'reviews', 'visuals', 'layouts', 'publishing']
+
+function AppShell({ restored, onRestored }: { restored?: RestoreReceipt; onRestored(receipt: RestoreReceipt): void }): React.JSX.Element {
   useAutoAriaHidden()
   const location = useLocation()
   const routerNavigate = useRouterNavigate()
@@ -186,10 +189,24 @@ function AppShell(): React.JSX.Element {
     return `${runningDomains.length} 个生成任务进行中`
   }, [runningDomains])
 
+  // 同一作品跨阶段跳转必须通过同一入口；不能因为使用快捷键而绕过暂存稿检查。
+  const navigateStage = (next: RouteId, params?: Record<string, string>): void => {
+    const preserveWork = !params && next !== route && ARTICLE_STAGES.includes(route) && ARTICLE_STAGES.includes(next) && work?.articleId
+    navigate(next, preserveWork ? { articleId: work.articleId } : params)
+  }
+
+  const pendingRestoreNotice = useRef(Boolean(restored && !restored.warning))
+  useEffect(() => {
+    if (pendingRestoreNotice.current && !loading && !fatalError) {
+      pendingRestoreNotice.current = false
+      showToast({ type: 'success', message: '备份已恢复，已重新读取工作区。' })
+    }
+  }, [loading, fatalError, showToast])
+
   useKeyboardShortcuts({
     onNew: () => navigate('articles'),
     onSearch: () => navigate('materials'),
-    onNavigate: (next) => navigate(next),
+    onNavigate: navigateStage,
     onShowShortcuts: () => setShortcutPanelOpen(true)
   })
 
@@ -224,8 +241,9 @@ function AppShell(): React.JSX.Element {
       <div className="boot-screen error-state">
         <span className="boot-mark">!</span>
         <h1>本地工作区加载失败</h1>
+        {restored && <p>备份已恢复。请关闭应用后重新打开，不要重复恢复。</p>}
         <p>{fatalError}</p>
-        <button className="button primary" onClick={() => void refresh()}>重试</button>
+        <button className="button primary" onClick={() => void refresh()}>{restored ? '重新读取工作区' : '重试'}</button>
       </div>
     )
   }
@@ -238,11 +256,7 @@ function AppShell(): React.JSX.Element {
         accounts={data.accounts}
         currentAccount={currentAccount}
         generationLabel={generationLabel}
-        onNavigate={(next, params) => {
-          const articleStages: RouteId[] = ['articles', 'reviews', 'visuals', 'layouts', 'publishing']
-          const preserveWork = !params && next !== route && articleStages.includes(route) && articleStages.includes(next) && work?.articleId
-          navigate(next, preserveWork ? { articleId: work.articleId } : params)
-        }}
+        onNavigate={navigateStage}
         onSwitchAccount={(id) => void handleSwitchAccount(id)}
         onShowTasks={() => setTaskCenterOpen(true)}
       >
@@ -266,7 +280,7 @@ function AppShell(): React.JSX.Element {
               showToast={showToast}
             />
           )}
-          {route === 'data' && <DataPage showToast={showToast} />}
+          {route === 'data' && <DataPage showToast={showToast} restored={restored} onRestored={onRestored} />}
           {route === 'providers' && (
             <ProvidersPage
               providers={data.providers as ProviderSummary[]}
@@ -321,6 +335,7 @@ function AppShell(): React.JSX.Element {
               currentAccountId={currentAccount?.id}
               onNavigate={navigate}
               focusFrameworkId={focusFrameworkId}
+              resumeComposer={searchParams.get('resumeComposer') === '1'}
               focusArticleId={focusArticleId}
               importMode={searchParams.get('import') === '1'}
               onBlankRequested={searchParams.get('blank') === '1' ? () => routerNavigate('/articles', { replace: true }) : undefined}
@@ -344,6 +359,8 @@ function AppShell(): React.JSX.Element {
 }
 
 export function App(): React.JSX.Element {
+  // Electron 阻止渲染进程页面跳转。恢复后重建整个工作区，不依赖 location.reload。
+  const [receipt, setReceipt] = useState<RestoreReceipt>()
   // Windows can report the overlay as invisible until the window is shown.
   const showWindowTitlebar = new URLSearchParams(window.location.search).get('window-titlebar') === '1'
   return (
@@ -355,8 +372,8 @@ export function App(): React.JSX.Element {
         </div>
       )}
       <div className="app-window-content">
-        <ActiveWorkProvider>
-          <AppShell />
+        <ActiveWorkProvider key={receipt?.at}>
+          <AppShell restored={receipt} onRestored={setReceipt} />
         </ActiveWorkProvider>
       </div>
     </div>

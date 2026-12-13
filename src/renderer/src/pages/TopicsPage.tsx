@@ -1,6 +1,6 @@
 import { SourcePlatformIcon } from '../components/SourcePlatformIcon'
 import { orderTopicDialogFields } from '../topic-dialog-fields'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import {
   BookmarkCheck,
   ChevronDown,
@@ -45,22 +45,14 @@ import { ImportDialog } from '../components/ImportDialog'
 import { ManualTopicDialog } from '../components/ManualTopicDialog'
 import { SourceBadge } from '../components/SourceBadge'
 import { useGenerationStream, isCancelError } from '../hooks/useGenerationStream'
-import { useDraftState } from '../hooks/useDraftState'
+import {
+  filterTopicList, LEGACY_TOPIC_SEED, MAX_TOPIC_ACCOUNTS, MAX_TOPIC_FAVORITES, MAX_TOPIC_SEEDS,
+  readTopicDraft, topicInputError, topicSeedLines, topicTitleField, writeTopicDraft, type TopicDraft
+} from '../../../shared/topic-composer'
 import { availableModels, decodeModelTarget, encodeModelTarget, useModelTarget } from '../lib/models'
 import { errorMessage, formatDate, MISSING_MODEL_MESSAGE, SELECT_MODEL_MESSAGE } from '../lib'
 
 type TopicView = 'drafts' | 'library'
-
-/** 热点页「生成选题」带过来的关键词（读取即清除；草稿已有内容时让位） */
-function readSeedHandoff(): string {
-  try {
-    const seed = localStorage.getItem('moliu:topic-seed-keyword')
-    if (!seed) return ''
-    return seed
-  } catch {
-    return ''
-  }
-}
 
 interface TopicsPageProps {
   accounts: AccountProfileSummary[]
@@ -86,22 +78,27 @@ export function TopicsPage({
   const [schema, setSchema] = useState<TopicSchemaField[]>([])
   const [favorites, setFavorites] = useState<HotFavorite[]>([])
   const [view, setView] = useState<TopicView>('drafts')
-  const [accountIds, setAccountIds] = useState<Set<string>>(() => currentAccountId ? new Set([currentAccountId]) : new Set())
-  const [seedKeyword, setSeedKeyword] = useDraftState('topic-seed', readSeedHandoff())
-  // 初始化器只读不删（StrictMode 下会双调用，就地删除会丢值），清除放到 useEffect
-  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() => {
+  const lockedAccounts = useMemo(() => accounts.filter((account) => account.status === 'locked'), [accounts])
+  const currentLockedId = lockedAccounts.find((account) => account.id === currentAccountId)?.id
+  const [accountIds, setAccountIds] = useState<Set<string>>(() => new Set(currentLockedId ? [currentLockedId] : []))
+  const [draft, setDraft] = useState(() => readTopicDraft(localStorage, currentAccountId))
+  const [legacySeed, setLegacySeed] = useState(() => localStorage.getItem(LEGACY_TOPIC_SEED))
+  const [draftError, setDraftError] = useState('')
+  const [savingIdea, setSavingIdea] = useState(false)
+  const { seedKeyword } = draft
+  const favoriteIds = useMemo(() => new Set(draft.favoriteIds), [draft])
+  function updateDraft(next: TopicDraft): void {
+    setDraft(next)
     try {
-      const raw = localStorage.getItem('moliu:topic-favorite-ids')
-      return new Set(raw ? JSON.parse(raw) as string[] : [])
+      writeTopicDraft(localStorage, currentAccountId, next)
+      setDraftError('')
     } catch {
-      return new Set()
+      setDraftError('本地暂存失败，请先保存想法再离开。')
     }
-  })
+  }
   const [count, setCount] = useState(3)
   const [poolMode, setPoolMode] = useState<'round-robin' | 'exhaustive'>('round-robin')
-  const [lastFailed, setLastFailed] = useState<Array<{ index: number; message: string; accountId?: string; seedKeyword?: string }>>([])
-  // 重试需要沿用整批的热点组合：生成时记录，单卡重试时原样带回
-  const lastBatchFavoritesRef = useRef<string[]>([])
+  const [lastFailed, setLastFailed] = useState<Array<{ index: number; message: string; taskId?: string; accountId?: string; seedKeyword?: string }>>([])
   const [listQuery, setListQuery] = useState('')
   const [accountFilter, setAccountFilter] = useState<'all' | 'current'>('all')
   const [schemaOpen, setSchemaOpen] = useState(false)
@@ -110,10 +107,14 @@ export function TopicsPage({
   const [importOpen, setImportOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
 
-  // 「收藏」交接标记用完即清；初始化器只负责读
-  useEffect(() => { localStorage.removeItem('moliu:topic-favorite-ids'); localStorage.removeItem('moliu:topic-seed-keyword') }, [])
+  // 切换侧栏账号时原子替换主题、来源和账号池，不让旧账号出现在新账号的首帧或提交中。
+  useLayoutEffect(() => {
+    setDraft(readTopicDraft(localStorage, currentAccountId))
+    setDraftError('')
+    setAccountIds(new Set(currentLockedId ? [currentLockedId] : []))
+    setManualOpen(false)
+  }, [currentAccountId, currentLockedId])
 
-  const lockedAccounts = accounts.filter((account) => account.status === 'locked')
   const models = useMemo(() => availableModels(providers), [providers])
   const [modelTarget, setModelTarget] = useModelTarget(models, undefined, 'topic.generate')
 
@@ -124,11 +125,9 @@ export function TopicsPage({
     })
   }, [currentAccountId, lockedAccounts])
 
-  // 关键词池：每行一个，空行忽略；单行输入行为与旧版完全一致
-  const seedKeywords = useMemo(
-    () => [...new Set(seedKeyword.split('\n').map((line) => line.trim()).filter(Boolean))].slice(0, 10),
-    [seedKeyword]
-  )
+  // 只去重，不截断。超限时保留整份输入，按钮和键盘快捷键共用同一条校验。
+  const seedKeywords = useMemo(() => topicSeedLines(seedKeyword), [seedKeyword])
+  const inputError = topicInputError(seedKeywords, favoriteIds.size, accountIds.size)
   /** 穷举模式的产物数 = 账号数（通用创作为 1）× 关键词数 × 每组数量；轮询恒为 count */
   const plannedOutputs = poolMode === 'exhaustive'
     ? Math.max(accountIds.size, 1) * seedKeywords.length * count
@@ -143,7 +142,6 @@ export function TopicsPage({
     setTopics(nextTopics)
     setSchema(nextSchema)
     setFavorites(nextFavorites)
-    setFavoriteIds((current) => new Set([...current].filter((id) => nextFavorites.some((favorite) => favorite.id === id))))
   }
 
   useEffect(() => {
@@ -164,23 +162,28 @@ export function TopicsPage({
   }, [focusTopicId])
 
   const selectedFavorites = favorites.filter((favorite) => favoriteIds.has(favorite.id))
-  const wallQuery = listQuery.trim().toLowerCase()
-  const displayedTopics = topics
-    .filter((topic) => view === 'library' ? topic.isInLibrary : !topic.isInLibrary)
-    .filter((topic) => accountFilter === 'current' ? topic.accountIds.includes(currentAccountId ?? '') : true)
-    .filter((topic) => {
-      if (!wallQuery) return true
-      const title = topic.fields['选题主题'] || Object.values(topic.fields)[0] || ''
-      return title.toLowerCase().includes(wallQuery) || topic.seedKeyword.toLowerCase().includes(wallQuery)
-    })
+  const invalidFavorites = !loading && selectedFavorites.length !== favoriteIds.size
+  const displayedTopics = filterTopicList(topics, view === 'library', accountFilter === 'current', currentAccountId, listQuery)
+  const selectedAccounts = lockedAccounts.filter(account => accountIds.has(account.id))
 
-  async function exportAll(format: 'json' | 'markdown' = 'json'): Promise<void> {
-    if (!topics.length) return showToast({ type: 'info', message: '还没有可导出的选题' })
+  async function exportTopics(format: 'json' | 'markdown', all = false): Promise<void> {
+    const rows = all ? topics : displayedTopics
+    if (!rows.length) return showToast({ type: 'info', message: '还没有可导出的选题' })
+    if (all) {
+      const accountNames = [...new Set(rows.flatMap((topic) => topic.accountIds.length
+        ? topic.accountIds.map((id) => accounts.find((account) => account.id === id)?.name || '已删除账号')
+        : ['通用创作']))]
+      if (!(await confirm({
+        title: `导出全部 ${rows.length} 条选题？`,
+        message: `将忽略当前筛选，包含草稿及选题库。范围：${accountNames.join('、')}。`,
+        confirmLabel: '导出全部'
+      }))) return
+    }
     setExporting(true)
     try {
-      const result = await window.moliu.imports.export({ kind: 'topic', format, ids: topics.map((topic) => topic.id) })
+      const result = await window.moliu.imports.export({ kind: 'topic', format, ids: rows.map((topic) => topic.id) })
       showToast(result.path
-        ? { type: 'success', message: `已导出 ${topics.length} 条选题到 ${result.path}` }
+        ? { type: 'success', message: `已导出 ${rows.length} 条选题到 ${result.path}` }
         : { type: 'info', message: '已取消导出' })
     } catch (error) {
       showToast({ type: 'error', message: errorMessage(error) })
@@ -189,10 +192,51 @@ export function TopicsPage({
     }
   }
 
+  // 本页和任务中心共用补跑入口，两处均以持久化完成事件更新失败项。
+  useEffect(() => window.moliu.generation.events(event => {
+    if (event.domain !== 'topics' || event.outcome !== 'succeeded' || !event.retryOf) return
+    const { taskId, index } = event.retryOf
+    setLastFailed(items => items.filter(item => item.taskId !== taskId || item.index !== index))
+    void refresh().catch(error => showToast({ type: 'error', message: errorMessage(error) }))
+  }), [showToast])
+
+  async function saveIdea(): Promise<void> {
+    if (savingIdea || loading || invalidFavorites) return
+    if (inputError || seedKeywords.length !== 1) {
+      return showToast({ type: 'error', message: inputError || '一次可保存一个想法，请填写一句主题。' })
+    }
+    const title = seedKeywords[0]
+    const titleField = topicTitleField(schema)
+    const fields = Object.fromEntries(schema.map((field) => [field.name, '']))
+    fields[titleField] = title
+    setSavingIdea(true)
+    try {
+      const saved = await window.moliu.topics.save({
+        seedKeyword: title, accountIds: [...accountIds], relatedHotIds: [...favoriteIds],
+        status: 'draft', source: 'manual', fields
+      })
+      setTopics((existing) => [saved, ...existing.filter((item) => item.id !== saved.id)])
+      setListQuery('')
+      setAccountFilter('all')
+      setView('drafts')
+      showToast({ type: 'success', message: '想法已保存到选题草稿，可继续修改或用 AI 扩写' })
+    } catch (error) {
+      showToast({ type: 'error', message: errorMessage(error) })
+    } finally {
+      setSavingIdea(false)
+    }
+  }
+
   async function generate(): Promise<void> {
+    if (loading || invalidFavorites || stream.active) return
+    if (inputError) return showToast({ type: 'error', message: inputError })
+    if (!seedKeywords.length) return showToast({ type: 'error', message: '请填写热点关键词或主题（每行一个）' })
+    if (!models.length) {
+      if (draftError) return showToast({ type: 'error', message: draftError })
+      return onNavigate('providers', { returnTo: 'topics' })
+    }
     const target = decodeModelTarget(modelTarget)
     if (!target) return showToast({ type: 'error', message: SELECT_MODEL_MESSAGE })
-    if (!seedKeywords.length) return showToast({ type: 'error', message: '请填写热点关键词或主题（每行一个）' })
     if (poolMode === 'exhaustive' && plannedOutputs > 30) {
       const okToRun = await confirm({
         title: '穷举任务较多',
@@ -204,7 +248,6 @@ export function TopicsPage({
     // 生成开始就切到草稿视图：候选逐个入库、逐个点亮，用户不必等整批结束
     setView('drafts')
     const favoriteList = [...favoriteIds]
-    lastBatchFavoritesRef.current = favoriteList
     try {
       const result = await stream.run(() => window.moliu.topics.generate({
         accountIds: [...accountIds],
@@ -227,22 +270,12 @@ export function TopicsPage({
     }
   }
 
-  /** 单卡重试：按失败项当时的账号/关键词分配原位重跑（PRD §4.5） */
-  async function retryFailed(failed: { index: number; message: string; accountId?: string; seedKeyword?: string }): Promise<void> {
-    if (stream.active || !failed.seedKeyword) return
-    const target = decodeModelTarget(modelTarget)
-    if (!target) return showToast({ type: 'error', message: SELECT_MODEL_MESSAGE })
+  /** 主进程读取原批次输入，不使用重试时已改过的模型、热点或关键词。 */
+  async function retryFailed({ taskId, index }: { taskId?: string; index: number }): Promise<void> {
+    if (stream.active || !taskId) return
     try {
-      await stream.run(() => window.moliu.topics.retryOne({
-        providerId: target.providerId,
-        model: target.modelId,
-        accountId: failed.accountId,
-        seedKeyword: failed.seedKeyword!,
-        relatedHotFavoriteIds: lastBatchFavoritesRef.current
-      }))
-      await refresh()
-      setLastFailed((current) => current.filter((item) => item.index !== failed.index))
-      showToast({ type: 'success', message: `第 ${failed.index} 条已重试成功` })
+      await stream.run(() => window.moliu.generation.retryCandidate({ taskId, index }))
+      showToast({ type: 'success', message: `第 ${index} 条已重试成功` })
     } catch (error) {
       showToast(isCancelError(error) ? { type: 'info', message: '已取消重试' } : { type: 'error', message: `重试失败：${errorMessage(error)}` })
     }
@@ -298,22 +331,27 @@ export function TopicsPage({
         title="选题生成"
         secondaryActions={<>
           <button className="button secondary" onClick={() => onNavigate('hotspots')}>从热点找选题</button>
-          <button className="button secondary" onClick={() => setManualOpen(true)}>手动新建</button>
+          <button className="button secondary" disabled={loading || invalidFavorites} onClick={() => setManualOpen(true)}>手动新建</button>
           <details className="topic-page-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
             <summary className="button secondary" aria-label="更多选题操作"><MoreHorizontal size={16} /></summary>
-            <div><button className="button ghost compact" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button><ExportMenu disabled={exporting || !topics.length} onExport={(format) => void exportAll(format)} /><button className="button ghost compact" onClick={() => setSchemaOpen(true)}>配置选题字段</button></div>
+            <div>
+              <button className="button ghost compact" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button>
+              <ExportMenu label={`导出当前 ${displayedTopics.length} 条`} disabled={exporting || !displayedTopics.length} onExport={(format) => void exportTopics(format)} />
+              <ExportMenu label="导出全部账号…" disabled={exporting || !topics.length} onExport={(format) => void exportTopics(format, true)} />
+              <button className="button ghost compact" onClick={() => setSchemaOpen(true)}>配置选题字段</button>
+            </div>
           </details>
           {stream.active ? (
             <button className="button danger" onClick={stream.cancel}><X size={16} />取消生成</button>
           ) : (
             <button
               className="button primary"
-              disabled={stream.active || !models.length}
+              disabled={stream.active || loading || Boolean(inputError) || invalidFavorites}
               onClick={() => void generate()}
-              title={stream.active ? '正在生成中，请等本批结束' : !models.length ? MISSING_MODEL_MESSAGE : undefined}
+              title={inputError || (!models.length ? MISSING_MODEL_MESSAGE : undefined)}
             >
               <Sparkles size={16} />
-              {`生成 ${plannedOutputs} 条选题`}
+              {models.length ? `生成 ${plannedOutputs} 条选题` : '用 AI 扩写'}
             </button>
           )}
         </>}
@@ -333,7 +371,7 @@ export function TopicsPage({
       <section className="topic-composer">
         <div className="topic-composer-head">
           <div>
-            <h3>生成配置</h3>
+            <h3>{models.length ? '生成配置' : '先写下一个想法'}</h3>
           </div>
         </div>
           <>
@@ -349,6 +387,7 @@ export function TopicsPage({
                           name="accountPoolId"
                           autoComplete="off"
                           checked={accountIds.has(account.id)}
+                          disabled={accountIds.size >= MAX_TOPIC_ACCOUNTS && !accountIds.has(account.id)}
                           onChange={(event) => setAccountIds((current) => {
                             const next = new Set(current)
                             if (event.target.checked) next.add(account.id)
@@ -359,7 +398,8 @@ export function TopicsPage({
                         {account.name}
                       </label>
                     ))}
-                    {!lockedAccounts.length && <p className="micro-copy">还没有已锁定的账号定位，当前为通用创作。</p>}
+                    {!accountIds.size && <p className="micro-copy">{currentAccountId && !currentLockedId ? '当前账号尚未锁定，' : ''}当前为通用创作。</p>}
+                    {lockedAccounts.length > MAX_TOPIC_ACCOUNTS && <p className="micro-copy">单次最多选择 {MAX_TOPIC_ACCOUNTS} 个账号。</p>}
                   </div>
                 </div>
                 <label className="field topic-keyword-field">
@@ -368,19 +408,34 @@ export function TopicsPage({
                     name="seedKeyword"
                     autoComplete="off"
                     value={seedKeyword}
-                    onChange={(event) => setSeedKeyword(event.target.value)}
+                    onChange={(event) => updateDraft({ ...draft, seedKeyword: event.target.value })}
                     onKeyDown={(event) => {
                       if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
                         event.preventDefault()
                         void generate()
                       }
                     }}
-                    placeholder="输入主题"
+                    placeholder="输入主题，每行一个"
                     rows={3}
                   />
                 </label>
+                <div className="topic-idea-actions">
+                  <button className="button secondary compact" disabled={savingIdea || loading || invalidFavorites || !seedKeywords.length || Boolean(inputError)} onClick={() => void saveIdea()}>
+                    <Save size={15} />先保存想法
+                  </button>
+                  <small>{seedKeywords.length} / {MAX_TOPIC_SEEDS} 个主题</small>
+                </div>
+                {(draftError || inputError) && <p className="inline-alert" role="alert">{draftError || inputError}</p>}
+                {legacySeed && !seedKeyword && !favoriteIds.size && <p className="micro-copy">检测到旧版未归属账号的主题。<button className="text-button" onClick={() => {
+                  updateDraft({ seedKeyword: legacySeed, favoriteIds: [] })
+                  localStorage.removeItem(LEGACY_TOPIC_SEED)
+                  setLegacySeed(null)
+                }}>恢复到当前输入框</button></p>}
+                {invalidFavorites && <p className="inline-alert" role="alert">部分热点已删除或归档，请核对后继续。
+                  <button className="text-button" onClick={() => updateDraft({ ...draft, favoriteIds: selectedFavorites.map(item => item.id) })}>移除失效引用</button>
+                </p>}
                 <details className="topic-favorites-picker">
-                  <summary className="topic-favorites-heading"><FolderHeart size={20} /><strong>关联热点</strong><span>已选 {favoriteIds.size} 条</span></summary>
+                  <summary className="topic-favorites-heading"><FolderHeart size={20} /><strong>关联热点</strong><span>已选 {favoriteIds.size} 条 · 最多 {MAX_TOPIC_FAVORITES} 条</span></summary>
                   {favorites.length ? (
                     <div className="topic-favorite-options">
                       {favorites.map((favorite) => (
@@ -390,15 +445,16 @@ export function TopicsPage({
                             name="favoriteId"
                             autoComplete="off"
                             checked={favoriteIds.has(favorite.id)}
-                            onChange={(event) => setFavoriteIds((current) => {
-                              const next = new Set(current)
+                            disabled={!favoriteIds.has(favorite.id) && favoriteIds.size >= MAX_TOPIC_FAVORITES}
+                            onChange={(event) => {
+                              const next = new Set(favoriteIds)
                               if (event.target.checked) next.add(favorite.id)
                               else next.delete(favorite.id)
-                              return next
-                            })}
+                              updateDraft({ ...draft, favoriteIds: [...next] })
+                            }}
                           />
                           <span className="source-mark" title={favorite.hotItem.sourceTitle}><SourcePlatformIcon source={{ id: favorite.hotItem.source, displayName: favorite.hotItem.sourceTitle }} /></span>
-                          <span title={favorite.hotItem.title}>{favorite.hotItem.title}</span>
+                          <span title={favorite.hotItem.title}>{favorite.accountId && favorite.accountId !== currentAccountId && `[${accounts.find(a => a.id === favorite.accountId)?.name ?? '其他账号'}] `}{favorite.hotItem.title}</span>
                         </label>
                       ))}
                     </div>
@@ -407,7 +463,7 @@ export function TopicsPage({
                   )}
                 </details>
               </div>
-              <aside className="topic-generation-settings">
+              {models.length > 0 ? <aside className="topic-generation-settings">
                 <label className="field">
                   <span>模型选择</span>
                   <Select value={modelTarget} onChange={setModelTarget} placeholder="选择模型" options={models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))} ariaLabel="模型" />
@@ -430,7 +486,7 @@ export function TopicsPage({
                     />
                   </div>
                 )}
-              </aside>
+              </aside> : <p className="micro-copy">保存想法不需要模型。选择「用 AI 扩写」时再配置，返回后会保留输入。</p>}
             </div>
             {selectedFavorites.length > 0 && <footer className="topic-compose-footer">
               <details><summary>核对热点来源（缓存快照）</summary>{selectedFavorites.map(favorite => <p key={favorite.id}>{favorite.hotItem.title} · {favorite.hotItem.sourceTitle} · {favorite.hotItem.updateTime || favorite.createdAt}<br />{favorite.hotItem.url}<br />{favorite.hotItem.desc || '无摘要，请核对来源后使用'}</p>)}</details>
@@ -446,7 +502,7 @@ export function TopicsPage({
           {lastFailed.map((item) => (
             <span key={item.index}>
               第 {item.index} 条{item.seedKeyword ? `（${item.seedKeyword.slice(0, 20)}）` : ''} {item.message.slice(0, 50)}
-              <button className="button ghost compact" disabled={stream.active || !item.seedKeyword} onClick={() => void retryFailed(item)}>重试</button>
+              <button className="button ghost compact" disabled={stream.active || !item.taskId} onClick={() => void retryFailed(item)}>重试</button>
             </span>
           ))}
         </div>
@@ -533,9 +589,11 @@ export function TopicsPage({
       <ManualTopicDialog
         open={manualOpen}
         schema={schema}
-        accountId={[...accountIds][0]}
+        accounts={selectedAccounts}
+        initialTitle={seedKeywords.length === 1 ? seedKeywords[0] : ''}
+        relatedHotIds={[...favoriteIds]}
         onClose={() => setManualOpen(false)}
-        onSaved={() => { void refresh(); setView('drafts') }}
+        onSaved={() => { void refresh(); setView('drafts'); setListQuery(''); setAccountFilter('all') }}
         showToast={showToast}
       />
       <ImportDialog

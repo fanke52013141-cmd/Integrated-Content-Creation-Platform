@@ -173,6 +173,10 @@ try {
   await window.locator('.framework-editor-dialog textarea').first().fill('编辑后的框架标题')
   await window.getByRole('button', { name: '保存新版本' }).click()
   await window.getByText('已保存为框架新版本').waitFor()
+  // 编辑已锁定的版本后，需明确确认并重新锁定新版本。
+  await card.getByTitle('锁定').waitFor()
+  if (await card.getByRole('button', { name: '写文章→', exact: true }).count()) throw new Error('框架新版本错误沿用了旧版锁')
+  await card.getByTitle('锁定').click()
   await card.getByRole('button', { name: '写文章→', exact: true }).click()
   const composer = window.getByRole('dialog', { name: '新建草稿' })
   await composer.waitFor()

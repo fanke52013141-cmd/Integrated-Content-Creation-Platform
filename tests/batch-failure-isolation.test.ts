@@ -1,3 +1,8 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { RetryTopicInput, RetryFrameworkInput } from '../src/shared/contracts.js'
+import { TaskRunner } from '../src/main/services/task-runner.js'
 import { describe, expect, it, vi } from 'vitest'
 import { AppDatabase } from '../src/main/database.js'
 import { TopicGenerator } from '../src/main/services/topic-generator.js'
@@ -357,5 +362,135 @@ describe('INT-02b 池化分配（PRD §4.4）与单卡重试', () => {
       providerId: PROVIDER_ID, model: MODEL_ID, research: false
     })
     expect(retried.manualTopic).toBe('重试主题')
+  })
+})
+
+describe('任务台逐项恢复', () => {
+  const base = { providerId: PROVIDER_ID, model: MODEL_ID }
+  const topicOutput = (db: AppDatabase): string => JSON.stringify(Object.fromEntries(db.getTopicSchema().map(field => [field.name, field.name])))
+
+  it('重开后只补失败项，保留原始错误和历史；成功项无论何时都不重复调用', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'moliu-tasks-')), 'workspace.db')
+    const original = new AppDatabase(path)
+    ensureProvider(original)
+    const generator = new TopicGenerator(original, makeMockGateway({ content: topicOutput(original), failOnAttempt: 2 }), prompts)
+    const run = new TaskRunner(original, () => {})
+    const result = await run.run({ domain: 'topics' }, signal => generator.generate({
+      ...base, seedKeywords: ['寒潮降温提醒', '暴雨延迟开课：中学部'], count: 2, relatedHotFavoriteIds: []
+    }, undefined, signal))
+    const taskId = result.failed[0].taskId!
+    expect(taskId).toBe(original.listGenerationTasks()[0].id)
+    original.close()
+    const db = new AppDatabase(path)
+    try {
+      const ledger = db.workflow.candidates
+      const task = db.listGenerationTasks()[0]
+      expect(task.status).toBe('partial')
+      expect(task.candidates?.[1]).toMatchObject({ completed: false, label: '暴雨延迟开课：中学部', message: '模拟第 2 次失败' })
+      expect(ledger.retryInput(taskId, 2).input).toEqual({ ...base, seedKeyword: '暴雨延迟开课：中学部', relatedHotFavoriteIds: [] })
+      expect(() => ledger.retryInput(taskId, 1)).toThrow('不会重复生成')
+      const gateway = makeMockGateway({ content: topicOutput(db) })
+      const runner = new TaskRunner(db, () => {})
+      const retried = await runner.run({ domain: 'topics' }, (signal, context) => {
+        ledger.linkRetry(context.taskId, taskId, 2)
+        return new TopicGenerator(db, gateway, prompts).retryOne(ledger.retryInput(taskId, 2).input as RetryTopicInput, undefined, signal)
+      })
+      expect(gateway.chat).toHaveBeenCalledTimes(1)
+      expect(retried.seedKeyword).toBe('暴雨延迟开课：中学部')
+      expect(db.listTopics()).toHaveLength(2)
+      const [child, parent] = db.listGenerationTasks()
+      expect(child.retryOf).toEqual({ taskId, index: 2 })
+      expect(parent).toMatchObject({ status: 'partial', recovered: true, resultIds: [result.topics[0].id, retried.id] })
+      expect(parent.candidates?.[1].message).toBe('模拟第 2 次失败')
+      expect(() => ledger.retryInput(taskId, 2)).toThrow('不会重复生成')
+    } finally { db.close() }
+  })
+
+  it('重启时只恢复未落库的位置，删除的结果不能再打开或自动重跑', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'moliu-restart-')), 'workspace.db')
+    const original = new AppDatabase(path)
+    original.beginGenerationTask({ id: 'interrupted', domain: 'topics', label: '选题' })
+    original.workflow.candidates.plan('interrupted', ['完成', '未完成'].map(label => ({
+      label, input: { ...base, seedKeyword: label, relatedHotFavoriteIds: [] }
+    })))
+    const topic = original.saveTopic({ seedKeyword: '完成', accountIds: [], relatedHotIds: [], fields: { 选题主题: '完成' }, status: 'draft', source: 'ai' })
+    original.workflow.candidates.record('interrupted', 1, { id: topic.id })
+    original.close()
+    const db = new AppDatabase(path)
+    try {
+      expect(db.listGenerationTasks()[0]).toMatchObject({ status: 'interrupted', recovered: false, resultIds: [topic.id] })
+      expect(db.workflow.candidates.retryInput('interrupted', 2).input).toMatchObject({ seedKeyword: '未完成' })
+      db.removeTopic(topic.id)
+      const task = db.listGenerationTasks()[0]
+      expect(task.resultIds).toEqual([])
+      expect(task.candidates?.[0]).toMatchObject({ completed: true, resultId: undefined })
+      expect(() => db.workflow.candidates.retryInput('interrupted', 1)).toThrow('不会重复生成')
+    } finally { db.close() }
+  })
+
+  it('框架一批三条全部失败，补其中一项只减少对应的一个缺口', async () => {
+    const db = new AppDatabase(':memory:')
+    try {
+      ensureProvider(db)
+      const template = db.listFrameworkTemplates()[0]
+      const run = new TaskRunner(db, () => {})
+      const broken = new FrameworkGenerator(db, makeMockGateway({ content: '' }), prompts)
+      const failed = await run.run({ domain: 'frameworks' }, signal => broken.generate({
+        ...base, templateId: template.id, manualTopic: '原来的框架主题', research: false, materialIds: [], count: 3
+      }, undefined, signal))
+      expect(failed.failed).toHaveLength(3)
+      const taskId = failed.failed[1].taskId!
+      const gateway = makeMockGateway({ content: '<框架>' + template.sections.map(name => `<${name}>内容</${name}>`).join('') + '</框架>' })
+      const retry = new FrameworkGenerator(db, gateway, prompts)
+      const input = db.workflow.candidates.retryInput(taskId, 2).input as RetryFrameworkInput
+      await run.run({ domain: 'frameworks' }, (signal, context) => {
+        db.workflow.candidates.linkRetry(context.taskId, taskId, 2)
+        return retry.retryOne(input, undefined, signal)
+      })
+      expect(gateway.chat).toHaveBeenCalledTimes(1)
+      expect(db.listGenerationTasks()[1].candidates?.map(item => item.completed)).toEqual([false, true, false])
+      expect(db.listGenerationTasks()[1].recovered).toBe(false)
+    } finally { db.close() }
+  })
+
+  it('文章复用原有请求快照，逐项和整批补生成共享完成状态', async () => {
+    const db = new AppDatabase(':memory:')
+    try {
+      ensureProvider(db)
+      const runner = new TaskRunner(db, () => {})
+      const broken = new ArticleGenerator(db, makeMockGateway({ content: '' }), prompts)
+      const failed = await runner.run({ domain: 'articles' }, signal => broken.generate({
+        ...base, manualOutline: '标题：原主题\n开头：先核对\n结尾：解释原因', materialIds: [], count: 2
+      }, undefined, signal))
+      const taskId = db.listGenerationTasks()[0].id
+      const gateway = makeMockGateway({ content: '# 独立成稿\n\n正文内容，符合 Markdown 规范。' })
+      const generator = new ArticleGenerator(db, gateway, prompts)
+      const requestId = db.workflow.candidates.retryInput(taskId, 2).requestId!
+      expect(requestId).toBe(failed.requestId)
+      await runner.run({ domain: 'articles' }, signal => generator.retry(requestId, undefined, signal, 2))
+      expect(db.listGenerationTasks()[1].candidates?.map(item => item.completed)).toEqual([false, true])
+      await runner.run({ domain: 'articles' }, signal => generator.retry(requestId, undefined, signal))
+      expect(db.listGenerationTasks()[2].recovered).toBe(true)
+      expect(gateway.chat).toHaveBeenCalledTimes(2)
+      expect(db.workflow.listSummaries().total).toBe(2)
+    } finally { db.close() }
+  })
+
+  it('取消后到达的模型成功响应不会落入任务结果或选题库', async () => {
+    const db = new AppDatabase(':memory:')
+    try {
+      ensureProvider(db)
+      const gateway = makeMockGateway({ content: topicOutput(db) })
+      const runner = new TaskRunner(db, () => {})
+      const generator = new TopicGenerator(db, gateway, prompts)
+      await runner.run({ domain: 'topics' }, (signal, context) => {
+        const promise = generator.generate({ ...base, seedKeywords: ['延迟返回'], count: 1, relatedHotFavoriteIds: [] }, undefined, signal)
+        runner.cancel({ taskId: context.taskId })
+        return promise
+      })
+      expect(gateway.chat).toHaveBeenCalledTimes(1)
+      expect(db.listTopics()).toEqual([])
+      expect(db.listGenerationTasks()[0]).toMatchObject({ status: 'cancelled', resultIds: [], candidates: [{ completed: false }] })
+    } finally { db.close() }
   })
 })

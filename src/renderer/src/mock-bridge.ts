@@ -649,6 +649,7 @@ function createMockBridge(): MoliuApi {
       saveModelRoute: () => void_()
     },
     generation: {
+      retryCandidate: () => Promise.reject(new Error('预览数据不支持补生成')),
       cancel: () => Promise.resolve({ cancelled: false }),
       active: (): Promise<GenerationDomain[]> => Promise.resolve([]),
       list: (): Promise<GenerationTask[]> => Promise.resolve([{
@@ -710,7 +711,6 @@ function createMockBridge(): MoliuApi {
     },
     publishing: {
       resolveUnknown: () => Promise.reject(new Error('演示模式没有交付记录')),
-      pushNewsPicDraft: () => Promise.reject(new Error('小绿书推送请在桌面应用中连接公众号后使用')),
       getForm: () => Promise.resolve(null),
       saveForm: (input: unknown) => Promise.resolve(input),
       preflight: () => Promise.resolve({ ready: false, issues: ['请配置公众号连接'], localImageCount: 0, title: '', articleVersionNumber: 0, appId: '' }),

@@ -112,3 +112,15 @@ export function orderedCardPages(group: CardGroup, platform: CardPlatform): Card
     return page ? [page] : []
   })
 }
+
+export function validPublishedUrl(platform: CardPlatform, value: string): boolean {
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' || url.username || url.password || value.length > 2000) return false
+    return platform === 'xiaohongshu'
+      ? url.hostname === 'xiaohongshu.com' || url.hostname.endsWith('.xiaohongshu.com')
+      : url.hostname === 'mp.weixin.qq.com' || url.hostname.endsWith('.weixin.qq.com')
+  } catch {
+    return false
+  }
+}

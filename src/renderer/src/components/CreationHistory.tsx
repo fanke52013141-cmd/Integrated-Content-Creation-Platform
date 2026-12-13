@@ -1,14 +1,16 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Article, CreationRequest, GenerateArticlesResult } from '../../../shared/contracts'
 import { diffLines } from '../../../shared/text-diff'
 import { ModalBase } from './ModalBase'
 import type { ToastState } from './Toast'
 import { errorMessage, formatDate } from '../lib'
 
-export function CreationHistory({ requests, run, refresh, openArticle, showToast }: {
+export function CreationHistory({ requests, run, refresh, openArticle, currentArticleId, showToast }: {
   requests: CreationRequest[]; run(task: () => Promise<GenerateArticlesResult>): Promise<GenerateArticlesResult>
-  refresh(): Promise<void>; openArticle(id: string): void; showToast(toast: ToastState): void
+  refresh(): Promise<void>; openArticle(id: string): void; currentArticleId: string; showToast(toast: ToastState): void
 }): React.JSX.Element {
+  const activeArticle = useRef(currentArticleId)
+  activeArticle.current = currentArticleId
   const [busy, setBusy] = useState(false)
   const [edit, setEdit] = useState<{ id: string; index: number; content: string }>()
   const [comparison, setComparison] = useState<{ original: Article; candidate: Article }>()
@@ -20,7 +22,7 @@ export function CreationHistory({ requests, run, refresh, openArticle, showToast
   }
   async function generate(task: () => Promise<GenerateArticlesResult>) {
     const result = await run(task)
-    if (result.articles[0]) openArticle(result.articles[0].id)
+    if (result.articles[0] && currentArticleId === activeArticle.current) openArticle(result.articles[0].id)
     showToast({ type: result.failed.length ? 'warning' : 'success', message: `完成 ${result.articles.length} 项，${result.failed.length} 项仍需处理` })
   }
   return <>

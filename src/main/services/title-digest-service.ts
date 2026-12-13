@@ -85,13 +85,14 @@ export class TitleDigestService {
       if (digest) {
         const existing = this.database.workflow.getForm(article.id)
         this.database.workflow.saveForm({
+          ...existing,
           articleId: article.id,
           layoutId: existing?.layoutId ?? '',
           appId: existing?.appId ?? '',
           coverAssetId: existing?.coverAssetId ?? '',
           thumbMediaId: existing?.thumbMediaId ?? '',
           author: existing?.author ?? '',
-          digest,
+          digest, digestSource: 'manual', digestVersionId: saved.currentVersionId,
           contentSourceUrl: existing?.contentSourceUrl ?? ''
         })
       }

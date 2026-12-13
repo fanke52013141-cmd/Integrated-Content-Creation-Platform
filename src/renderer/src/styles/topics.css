@@ -119,3 +119,7 @@
 .topics-page .topic-card footer .topic-next-step:hover:not(:disabled) { background: var(--primary); border-color: var(--primary); color: var(--text-on-dark); }
 /* 搜索输入坐在画布色上（设计稿 wall-tools 位于白卡头部） */
 .topics-page .topic-wall-search .search-field, .topics-page .topic-wall-tools .select-trigger { background: var(--surface-subtle); }
+
+.topic-idea-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.topic-idea-actions small { color: var(--text-secondary); font-size: 12px; }
+.topics-page .topic-favorite-options label:has(input:disabled) { opacity: .55; cursor: not-allowed; }

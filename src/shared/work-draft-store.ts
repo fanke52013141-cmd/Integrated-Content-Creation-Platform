@@ -62,7 +62,7 @@ export function createWorkDraftStore(api: Pick<MoliuApi['articles'], 'getDraft' 
     const entry = entryFor(articleId); await entry.pending
     const edit = entry.state.edits
     const value = await api.getDraft(articleId)
-    if (entry.state.edits !== edit) return
+    if (entries.get(articleId) !== entry || entry.state.edits !== edit) return
     const content = entry.state.content
     // 保存请求发出后仍可继续输入；只清除本次实际提交的内容。
     if (committed && content !== undefined && content !== committed.consumedContent) {
@@ -80,5 +80,11 @@ export function createWorkDraftStore(api: Pick<MoliuApi['articles'], 'getDraft' 
     publish(entry, { value: null, content: undefined, baseVersionId: undefined, status: 'saved', error: undefined })
   }
 
-  return { subscribeDraft, getDraftState, updateWorkDraft, flushWorkDraft, reloadWorkDraft, discardWorkDraft }
+  // 工作区切换前等候未完成的写入。数据库恢复后，同一文章 ID 的旧缓存也必须丢弃。
+  async function flushAllWorkDrafts(): Promise<void> {
+    await Promise.all([...entries.keys()].map(id => flushWorkDraft(id)))
+  }
+  function resetWorkDraftStore(): void { entries.clear() }
+
+  return { flushAllWorkDrafts, resetWorkDraftStore, subscribeDraft, getDraftState, updateWorkDraft, flushWorkDraft, reloadWorkDraft, discardWorkDraft }
 }

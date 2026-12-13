@@ -214,3 +214,11 @@
   border-top: 1px solid var(--border);
 }
 .first-creation-footer-actions { flex-wrap: wrap; justify-content: flex-end; }
+
+/* 补生成只作用于某一候选，失败说明不截断，窄屏操作按钮可换行。 */
+.task-center-dialog .task-item-main > .text-button { align-self: flex-start; font-size: 12px; }
+.task-center-dialog .task-item-actions { flex-wrap: wrap; }
+.task-candidates { grid-column: 1 / -1; min-width: 0; }
+.task-candidate { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.6; }
+.task-candidate > div { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.task-candidate small { display: block; color: var(--text-secondary); font-size: 12px; }
