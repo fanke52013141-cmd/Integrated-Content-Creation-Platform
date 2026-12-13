@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { X } from 'lucide-react'
+import '../styles/pending-import.css'
 import type { PendingImportDraft, PendingImportStage } from '../../../shared/contracts'
 import { errorMessage } from '../lib'
 import { ArticlePicker } from './ArticlePicker'
@@ -11,6 +13,11 @@ const LABELS: Record<PendingImportStage, string> = {
   review: '评审意见 JSON',
   'visual-plan': '配图方案 JSON',
   'publish-form': '发布字段 JSON'
+}
+const APPLY_LABELS: Record<PendingImportStage, string> = {
+  review: '应用评审意见',
+  'visual-plan': '应用配图方案',
+  'publish-form': '应用发布字段'
 }
 const EXAMPLES: Record<PendingImportStage, string> = {
   review: '{"problems":[{"position":"第一段","issue":"补充来源","severity":"medium"}]}',
@@ -113,13 +120,16 @@ export function PendingImport({ stage, onCompleted }: {
     </button>
     {notice && <span role="status">{notice}</span>}
     {!open && error && <p role="alert">{error}</p>}
-    <ModalBase open={open} onClose={() => { if (!busy) setOpen(false) }} titleId={`pending-${stage}`} scrollBody>
-      <header><h2 id={`pending-${stage}`}>本页补件</h2></header>
+    <ModalBase open={open} onClose={() => { if (!busy) setOpen(false) }} titleId={`pending-${stage}`} className="pending-import-dialog" scrollBody>
+      <header>
+        <h2 id={`pending-${stage}`}>本页补件</h2>
+        <button className="icon-button" aria-label="关闭本页补件" disabled={busy} onClick={() => setOpen(false)}><X size={20} /></button>
+      </header>
       <section>
         <label className="field">待办名称
           <input value={draft.name ?? ''} maxLength={120} disabled={busy} onChange={event => setDraft({ ...draft, name: event.target.value })} />
         </label>
-        <fieldset disabled={busy}>
+        <fieldset className="field" disabled={busy}>
           <legend>{stage === 'publish-form' ? '选择已有文章' : '选择已有文章，或用正文建立新文章'}</legend>
           <ArticlePicker value={draft.articleId} onChange={id => void chooseArticle(id)} disabled={busy} />
           {draft.articleId && <button className="button ghost" onClick={() => void chooseArticle('')}>清除所选文章</button>}
@@ -141,10 +151,10 @@ export function PendingImport({ stage, onCompleted }: {
         </label>
         {error && <p role="alert">{error}</p>}
       </section>
-      <footer>
-        <button className="button ghost" disabled={busy} onClick={() => setOpen(false)}>关闭</button>
-        <button className="button secondary" disabled={busy} onClick={() => void saveAndClose()}>保存暂存</button>
-        <button className="button primary" disabled={busy} onClick={() => void complete()}>办理并应用</button>
+      <footer className="modal-actions">
+        <button className="button ghost" disabled={busy} onClick={() => setOpen(false)}>取消</button>
+        <button className="button secondary" disabled={busy} onClick={() => void saveAndClose()}>暂存材料</button>
+        <button className="button primary" disabled={busy} onClick={() => void complete()}>{APPLY_LABELS[stage]}</button>
       </footer>
     </ModalBase>
     {ConfirmPortal}

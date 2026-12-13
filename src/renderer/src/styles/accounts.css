@@ -31,7 +31,7 @@
 .account-context-details { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
 .account-context-details > summary { width: fit-content; cursor: pointer; color: var(--text-secondary); font-size: 13px; }
 .account-detail .account-editor-page .account-context { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 16px; }
-@media (max-width: 1000px) {
+@media (max-width: 1024px) {
   .account-list-page .account-workspace { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
   .account-directory { max-height: 240px; }
   .account-detail { overflow: visible; }
@@ -148,3 +148,23 @@
 .wizard-page .wizard-shell { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
 .wizard-page .wizard-steps li.active { background: var(--primary-container); color: var(--on-primary-container); }
 .wizard-page .question-card h3 { font-family: var(--font-brand); }
+
+.account-start { display: grid; align-content: center; border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
+.account-start .empty-state { border: 0; background: transparent; }
+.account-search-empty { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-sm) var(--space-xs); color: var(--text-secondary); }
+.account-list-page .account-card-head h3 { max-width: 100%; white-space: normal; }
+.account-current-label { padding: 2px 6px; border-radius: 4px; font-size: 12px; color: var(--on-primary-container); background: var(--primary-container); }
+.account-card.selected .account-current-label { background: var(--surface-solid); }
+/* The account directory also takes space: choose the preview layout by the
+   actual designer width, not the application window. Keep device width intact. */
+.account-layout-panel { container-type: inline-size; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.account-layout-panel .account-layout-designer { grid-template-columns: minmax(0, 1fr) minmax(482px, 1fr); }
+.account-layout-preview { grid-template-columns: minmax(0, 1fr); }
+.account-layout-preview-options > .field { min-width: 0; }
+@container (max-width: 870px) {
+  .account-layout-panel .account-layout-designer { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 490px) {
+  .account-layout-designer .account-layout-preview { padding-inline: var(--space-sm); }
+  .account-layout-preview-options { grid-template-columns: minmax(0, 1fr); }
+}

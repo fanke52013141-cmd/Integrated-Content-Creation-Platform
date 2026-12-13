@@ -96,6 +96,17 @@ try {
   await capture(window, { path: resolve(artifactDir, 'topic-generation.png'), fullPage: false, animations: 'disabled' })
 
   const card = window.locator('.topic-card').first()
+  const topicLayout = await card.evaluate(el => {
+    const actions = [...el.querySelectorAll('.topic-card-actions button')].map(button => button.getBoundingClientRect())
+    const header = el.querySelector('header').getBoundingClientRect()
+    return {
+      sizes: ['.topic-composer-head h3', '.topic-card-title h3'].map(selector => getComputedStyle(document.querySelector(selector)).fontSize),
+      usable: actions.length === 5 && actions.every((rect, index) =>
+        rect.width >= 32 && rect.height >= 32 && rect.right <= header.right + 1 &&
+        (!index || rect.left - actions[index - 1].right >= 4))
+    }
+  })
+  if (!topicLayout.usable || topicLayout.sizes.join() !== '18px,14px') throw new Error('选题卡标题层级或按钮点击区不符合规范')
   await card.getByTitle('加入选题库').click()
   await window.getByText('已加入选题库').waitFor()
   await window.getByRole('button', { name: /我的选题库/ }).click()

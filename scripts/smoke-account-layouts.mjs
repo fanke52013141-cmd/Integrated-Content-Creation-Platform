@@ -159,7 +159,19 @@ try {
   await page.getByRole('option', { name: '实操教程', exact: true }).click()
   await page.getByRole('button', { name: '生成排版稿', exact: true }).click()
   await page.waitForFunction(async id => (await window.moliu.layouts.list(id)).some(item => item.html.includes('教程模板专属署名')), delivery.article.id)
+  // 合集为条件字段。无论收起或展开，都不应抢占当前主题或生成按钮的格子。
+  const verifyComposer = async () => {
+    const aligned = await page.locator('.layout-composer').evaluate(el => {
+      const theme = el.querySelector('[aria-label="排版主题"]').getBoundingClientRect()
+      const collections = el.querySelector('details').getBoundingClientRect()
+      const action = el.querySelector('button.primary').getBoundingClientRect()
+      return theme.bottom <= collections.top && collections.bottom <= action.top
+    })
+    if (!aligned) throw new Error('排版主题、公众号合集或生成按钮发生重叠')
+  }
+  await verifyComposer()
   await page.getByText('公众号合集', { exact: true }).click()
+  await verifyComposer()
   await page.getByLabel('合集名称', { exact: true }).fill('教程合集')
   await page.getByRole('button', { name: '合集模板', exact: true }).click()
   await page.getByRole('option', { name: '实操教程', exact: true }).click()

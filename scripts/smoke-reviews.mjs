@@ -192,6 +192,16 @@ try {
     const saved = await page.evaluate(async ({ articleId, taskId, issue }) => (await window.moliu.reviews.listTasks(articleId)).find(task => task.id === taskId)?.opinions.flatMap(opinion => opinion.problems).find(problem => problem.issue === issue), { articleId: data.articleId, taskId: data.partialTaskId, issue: `测试${label}严重度问题` })
     if (saved?.severity !== severity) throw new Error(`${label}严重度没有保存`)
   }
+  const severityColors = await pendingTask.evaluate(task =>
+    ['高', '中', '低'].map(level => {
+      const badge = [...task.querySelectorAll('.review-problem-meta > .badge')].find(node => node.textContent.includes(level + '严重度'))
+      if (!badge) throw new Error(level + '严重度标签未展示')
+      return getComputedStyle(badge).backgroundColor
+    }))
+  if (new Set(severityColors).size !== 3) throw new Error('三档评审严重度不能使用相同的底色')
+  const reviewSizes = await page.evaluate(() => ['.review-composer > h2', '.review-output > header h2']
+    .map(selector => getComputedStyle(document.querySelector(selector)).fontSize))
+  if (reviewSizes.join() !== '18px,18px') throw new Error('评审左右面板标题层级不一致')
   await page.locator('.page-intro-actions > .review-more-actions > summary').click()
   await page.getByRole('button', { name: '导入评审', exact: true }).click()
   const reviewImport = page.getByRole('dialog', { name: '导入评审' })

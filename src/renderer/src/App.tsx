@@ -323,6 +323,7 @@ function AppShell(): React.JSX.Element {
               focusFrameworkId={focusFrameworkId}
               focusArticleId={focusArticleId}
               importMode={searchParams.get('import') === '1'}
+              onBlankRequested={searchParams.get('blank') === '1' ? () => routerNavigate('/articles', { replace: true }) : undefined}
               showToast={showToast}
             />
           )}

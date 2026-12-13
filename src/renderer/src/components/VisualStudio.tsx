@@ -264,7 +264,7 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
     <section className="studio-plan-outline" aria-labelledby="studio-plan-outline-title">
       <header className="studio-outline-header"><h3 id="studio-plan-outline-title" className="workspace-panel-title">文章结构</h3><button className="button secondary compact" disabled={Boolean(busy)} onClick={() => { setStyleEdit(newStyle()); setHistory([]); setStyleDirty(false) }}>创建配图风格</button></header>
       {blocks.length > 0 ? (
-        <ol>
+        <ol style={{ paddingInlineStart: `calc(${String(blocks.length).length}ch + 1.5em)` }}>
           {blocks.map(block => <li key={block.start}>{block.text}</li>)}
         </ol>
       ) : <p className="micro-copy">选择有正文的文章后查看段落。</p>}

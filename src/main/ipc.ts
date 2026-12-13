@@ -847,14 +847,16 @@ export function registerIpc(container: AppContainer): void {
     const budget = input.providerId && input.model ? contextBudget(database, input.providerId, input.model, input.baseText ?? '') : 16000
     return buildMaterialContext(database, materials, input.query, budget)
   })
-  handle('materials:add-manual', (_event, raw: SaveManualMaterialInput) => {
-    const input = z.object({
-      title: z.string().trim().min(1).max(500), summary: z.string().trim().min(1).max(3_000),
-      sourceUrl: z.string().url().optional(), sourceNote: z.string().trim().max(500).optional(),
-      relatedTopicId: z.string().uuid().optional()
-    }).parse(raw)
-    return database.addManualMaterial(input)
+  const manualMaterialSchema = z.object({
+    title: z.string().trim().min(1).max(500), summary: z.string().trim().min(1).max(3_000),
+    sourceUrl: z.string().trim().url().refine(url => Boolean(resolveExternalUrl(url)), '请填写有效的 http(s) URL').optional(),
+    sourceNote: z.string().trim().max(500).optional(),
+    relatedTopicId: z.string().uuid().optional()
   })
+  handle('materials:add-manual', (_event, raw: SaveManualMaterialInput) =>
+    database.addManualMaterial(manualMaterialSchema.parse(raw)))
+  handle('materials:update-manual', (_event, id: string, raw: SaveManualMaterialInput) =>
+    database.updateManualMaterial(requireId(id), manualMaterialSchema.parse(raw)))
   handle('materials:remove', (_event, id: string) => database.removeMaterial(requireId(id)))
   handle('materials:add-file',(_e,raw:unknown)=>{const input=z.object({fileName:z.string().trim().min(1).max(300),data:z.instanceof(ArrayBuffer),relatedTopicId:z.string().uuid().optional()}).parse(raw);return fileMaterials.importFromUpload(input)})
   handle('materials:add-url', (_e, raw: unknown) => {

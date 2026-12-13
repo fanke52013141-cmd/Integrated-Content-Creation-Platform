@@ -20,6 +20,7 @@ import {
   ListTodo,
   RefreshCw
 } from 'lucide-react'
+import { AccountName } from './AccountName'
 import type { AccountProfileSummary, ProviderSummary } from '../../../shared/contracts'
 import {
   HOME_STAGE,
@@ -86,6 +87,18 @@ export function Layout({
   onShowTasks
 }: LayoutProps): React.JSX.Element {
   const contentRef = useRef<HTMLElement>(null)
+  const navRef = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const nav = navRef.current
+    if (!nav) return
+    const revealCurrent = (): void => {
+      nav.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    }
+    revealCurrent()
+    const observer = new ResizeObserver(revealCurrent)
+    observer.observe(nav)
+    return () => observer.disconnect()
+  }, [route])
   useLayoutEffect(() => {
     contentRef.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [route])
@@ -153,7 +166,7 @@ export function Layout({
         contentRef.current?.focus()
       }}>跳到主内容</a>
       <aside className="sidebar">
-        <nav className="navigation" aria-label="主导航">
+        <nav ref={navRef} className="navigation" aria-label="主导航">
           <div className="nav-group">
             <span className="nav-group-title">{HOME_STAGE.group}</span>
             <button
@@ -276,7 +289,7 @@ export function Layout({
               aria-expanded={accounts.length ? accountMenuOpen : undefined}
               aria-controls={accounts.length ? 'account-switcher' : undefined}
             >
-              <span>{currentAccount?.name || '创建账号'}</span>
+              <AccountName name={currentAccount?.name || '创建账号'} />
             </button>
             {accountMenuOpen && accounts.length > 0 && (
               <div ref={accountMenuPanelRef} className="account-menu-popover" id="account-switcher" role="menu" aria-label="切换当前账号" onKeyDown={onAccountMenuKeyDown}>
@@ -292,7 +305,7 @@ export function Layout({
                       requestAnimationFrame(() => accountTriggerRef.current?.focus())
                     }}
                   >
-                    <span>{account.name}</span>
+                    <AccountName name={account.name} />
                   </button>
                 ))}
               </div>

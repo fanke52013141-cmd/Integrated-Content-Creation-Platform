@@ -8,7 +8,6 @@
 .topic-page-actions .export-menu { display: flex; }
 .topics-page .topic-composer { min-width: 0; padding: 16px; margin: 0; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface); box-shadow: none; }
 .topics-page .topic-composer-head { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 10px; }
-.topics-page .topic-composer-head h3 { font-size: 16px; }
 .topics-page .topic-generation-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .topics-page .topic-generation-main { min-width: 0; gap: 10px; padding-right: 0; }
 .topics-page .topic-generation-settings { min-width: 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--border-subtle); background: transparent; gap: 8px; }
@@ -48,16 +47,14 @@
 .topics-page .topic-card-title > span { font-size: 12px; color: var(--text-secondary); }
 .topics-page .topic-card-title { margin: 10px 0 8px; }
 .topics-page .topic-card-title > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.topics-page .topic-card-title h3 { font-size: 16px; line-height: 1.5; }
-.topics-page .topic-card > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.topics-page .topic-card > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); }
 .topics-page .topic-card-badges { flex-wrap: wrap; min-width: 0; }
 .topics-page .topic-card-badges .topic-status { gap: 0; padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-strong); color: var(--text); }
 .topics-page .topic-card-badges .topic-status > svg { display: none; }
 .topics-page .topic-card-badges .topic-assessment { padding: 0; background: transparent; color: var(--text-secondary); font-weight: 400; }
-.topics-page .topic-card-actions { flex-wrap: nowrap; gap: 0; opacity: 1; transform: none; }
-.topics-page .topic-card-actions .icon-button { width: 24px; height: 28px; min-width: 24px; }
+.topics-page .topic-card-actions { flex: 0 0 auto; margin-inline-start: auto; gap: var(--space-xs); opacity: 1; transform: none; }
 /* 操作图标分组（2026-11-06 审查）：删除按钮与编辑类图标拉开距离并加细分隔线，防误触 */
-.topics-page .topic-card-actions .icon-button.danger { margin-left: 10px; position: relative; }
+.topics-page .topic-card-actions .icon-button.danger { margin-inline-start: var(--space-sm); position: relative; }
 .topics-page .topic-card-actions .icon-button.danger::before { content: ''; position: absolute; left: -6px; top: 7px; bottom: 7px; width: 1px; background: var(--border-subtle); }
 .topics-page .topic-fields { gap: 8px; }
 .topics-page .topic-fields dd { font-size: 14px; line-height: 1.55; }
@@ -102,17 +99,18 @@
 /* ─────────────────────────────────────────────────────────────
  * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）
  * 左配置右结果：白纸卡 12px 圆角；选题卡画布色调底 + 茶金草稿标；
- * 卡题衬线 18px；「生成框架」容器色按钮；账号池选中青瓷容器色。
+ * 面板题衬线 18px、卡题黑体 14px；「生成框架」容器色按钮；账号池选中青瓷容器色。
  * ───────────────────────────────────────────────────────────── */
 .topics-page .topic-composer,
 .topics-page .topic-wall { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
 .topics-page .topic-composer > footer { background: var(--surface-solid); }
-.topics-page .topic-composer-head h3 { font-family: var(--font-brand); font-size: 14px; font-weight: 600; line-height: 20px; }
-/* 选题卡：画布色调纸面，题头衬线 18px */
+.topics-page .topic-composer-head h3 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
+/* 选题卡：画布色调纸面，题名为次级列表标题。 */
 .topics-page .topic-card { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: color-mix(in srgb, var(--bg-wash) 60%, var(--surface-solid)); }
-.topics-page .topic-card-title h3 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
+.topics-page .topic-card-title h3 { font-family: var(--font-sans); font-size: 14px; font-weight: 500; line-height: 20px; }
 /* 草稿状态标：茶金容器（非交互标签不用主色实底） */
 .topics-page .topic-card-badges .topic-status { border: 0; background: var(--secondary-container); color: var(--secondary); }
+.topics-page .topic-card-badges .topic-status.success { background: var(--primary-container); color: var(--on-primary-container); }
 /* 账号池选中 chip：青瓷容器色 */
 .topics-page .topic-account-pool label.selected { background: var(--primary-container); border-color: var(--border-strong); color: var(--on-primary-container); }
 /* 卡脚元信息 + 下一步按钮 */

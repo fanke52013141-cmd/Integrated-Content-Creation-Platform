@@ -51,7 +51,7 @@ export function FirstCreationGuide({
       <footer className="first-creation-footer">
         <span className="first-creation-footer-actions">
           <button className="button ghost compact" onClick={() => finish()}>先随便看看</button>
-          <button className="button secondary compact" onClick={() => finish('articles', { import: '1' })}>直接写草稿</button>
+          <button className="button secondary compact" onClick={() => finish('articles', { blank: '1' })}>直接写草稿</button>
         </span>
       </footer>
     </ModalBase>

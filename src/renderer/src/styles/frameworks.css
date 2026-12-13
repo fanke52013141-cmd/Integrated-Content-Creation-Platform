@@ -38,7 +38,7 @@
 .framework-card-badges > .badge.neutral { background: var(--surface-strong); }
 .framework-card-badges > .badge.neutral > svg { display: none; }
 .framework-card header .icon-button { width: 28px; height: 28px; min-width: 28px; }
-.framework-card-title h3 { margin-top: 0; font-size: 16px; line-height: 1.5; }
+.framework-card-title h3 { margin-top: 0; }
 .framework-card-title { margin-top: 0; }
 .framework-card-title > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .framework-section-preview { gap: 4px; margin-top: 0; padding-top: 6px; border-top: 1px solid var(--border-subtle); }
@@ -81,7 +81,7 @@
 
 /* ─────────────────────────────────────────────────────────────
  * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）
- * 左配置右框架库：白纸卡 12px 圆角 + 发丝线；卡题衬线 18px；
+ * 左配置右框架库：白纸卡 12px 圆角 + 发丝线；面板题衬线 18px、卡题黑体 14px；
  * 草稿标茶金、锁定标青瓷容器；「生成框架」容器色按钮。
  * ───────────────────────────────────────────────────────────── */
 .framework-composer,
@@ -89,9 +89,9 @@
 .framework-composer { border: 1px solid var(--border); }
 .framework-wall > header { background: var(--surface-solid); }
 .framework-composer footer { background: var(--surface-solid); }
-.framework-composer > h2, .framework-wall .wall-title, .framework-composer h3 { font-family: var(--font-brand); font-size: 14px; font-weight: 600; line-height: 20px; }
+.framework-composer > header h3, .framework-wall > header h3 { margin: 0; font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
 .framework-cards .framework-card { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: color-mix(in srgb, var(--bg-wash) 60%, var(--surface-solid)); }
-.framework-card-title h3 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
+.framework-card-title h3 { font-family: var(--font-sans); font-size: 14px; font-weight: 500; line-height: 20px; }
 /* 草稿/模板状态标：茶金容器；锁定等成功态：青瓷容器 */
 .framework-card-badges > .badge { border: 0; }
 .framework-card-badges > .badge.neutral { background: var(--secondary-container); color: var(--secondary); }

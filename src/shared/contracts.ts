@@ -713,6 +713,8 @@ export interface Material {
   id: string
   kind: MaterialKind
   origin: MaterialOrigin
+  /** 文件及抓取网页有独立全文，不能当作可改写的手动文字。 */
+  hasDocument?: boolean
   externalId?: string
   title: string
   summary: string
@@ -1423,6 +1425,7 @@ export interface MoliuApi {
     search(input: MaterialSearchInput): Promise<MaterialSearchResult>
     addSearchResult(input: AddSearchMaterialInput): Promise<{ material: Material; created: boolean }>
     addManual(input: SaveManualMaterialInput): Promise<Material>
+    updateManual(id: string, input: SaveManualMaterialInput): Promise<Material>
     /** 上传本地文档作为素材（txt/md/pdf/docx，本地解析） */
     addFile(input: AddFileMaterialInput): Promise<Material>
     /** 粘贴网页链接抓取正文入素材库（含 SSRF 护栏，全文进文档存储供片段溯源） */

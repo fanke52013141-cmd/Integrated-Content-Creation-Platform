@@ -189,6 +189,7 @@ const api: MoliuApi = {
     addSearchResult: (input: AddSearchMaterialInput) =>
       ipcRenderer.invoke('materials:add-search-result', input),
     addManual: (input: SaveManualMaterialInput) => ipcRenderer.invoke('materials:add-manual', input),
+    updateManual: (id, input) => ipcRenderer.invoke('materials:update-manual', id, input),
     addFile: (input: AddFileMaterialInput) => ipcRenderer.invoke('materials:add-file', input),
     addUrl: (input: { url: string; relatedTopicId?: string }) => ipcRenderer.invoke('materials:add-url', input),
     remove: (id: string) => ipcRenderer.invoke('materials:remove', id),

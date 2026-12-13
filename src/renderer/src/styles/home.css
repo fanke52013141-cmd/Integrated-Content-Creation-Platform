@@ -12,9 +12,6 @@
   letter-spacing: 0.01em;
 }
 
-/* 设计稿的页题是衬线加重，字号沿用规范的 24px。 */
-.content > .home-page > .page-intro > div > h1 { font-weight: 650; }
-
 /* ── 工作区骨架 ── */
 .home-page { width: 100%; flex: 1 0 auto; }
 .home-studio-grid { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--workspace-card-gap); align-items: stretch; }
@@ -23,7 +20,7 @@
   background: var(--surface-solid); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-base);
 }
 .home-studio-grid section > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-lg); }
-.home-studio-grid h3 { display: inline-flex; align-items: center; gap: var(--space-sm); font-size: 18px; font-weight: 600; line-height: 26px; }
+.home-studio-grid h3 { font-family: var(--font-brand); display: inline-flex; align-items: center; gap: var(--space-sm); font-size: 18px; font-weight: 600; line-height: 26px; }
 .home-studio-grid h3 svg { color: var(--text-tertiary); }
 .home-studio-aside > section > header h3 svg { display: none; }
 
@@ -53,13 +50,12 @@
 .home-board-more > summary::-webkit-details-marker { display: none; }
 .home-board-more > summary:hover { background: var(--surface-subtle); color: var(--text); }
 .home-board-more > div { position: absolute; z-index: 10; top: 100%; right: 0; min-width: 100px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-solid); box-shadow: var(--shadow-2); }
+.home-board-more[data-above] > div { top: auto; bottom: 100%; }
 .home-board-more > div button { display: block; width: 100%; padding: 8px; border-radius: var(--radius-sm); text-align: left; }
 .home-board-more > div button:hover { background: var(--surface-subtle); }
 
 /* ── 需要处理 ── */
 .home-studio-grid .home-pending > header { margin-bottom: 4px; }
-/* 右栏两个列表卡的标题按设计稿用小号弱化标签，让数据行自己说话。 */
-.home-studio-aside > .home-pending > header h3 { font-size: 12px; font-weight: 500; color: var(--text-tertiary); }
 .home-pending-list { list-style: none; margin: 0; padding: 0; }
 .home-pending-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding-block: 10px; border-bottom: 1px solid var(--border-subtle); }
 .home-pending-list li:last-child { border-bottom: 0; padding-bottom: 0; }
@@ -73,7 +69,6 @@
 /* ── 继续上次作品 ── */
 .home-resume-actions .button svg { display: none; }
 .home-studio-grid .home-resume > header { margin-bottom: 8px; }
-.home-studio-aside > .home-resume > header h3 { font-size: 12px; font-weight: 400; color: var(--text-secondary); }
 /* 续写卡按设计稿收进画布色内框，图标与衬线标题同行。 */
 .home-resume-card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: var(--space-md) 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-subtle); }
 .home-resume-main { min-width: 0; width: 100%; display: flex; flex-direction: column; gap: 6px; }
@@ -93,7 +88,6 @@
 
 /* ── 快速新建 ── */
 .home-start { flex: 1; }
-.home-start h3 { font-size: 14px; font-weight: 600; color: var(--text); }
 .home-studio-grid .home-start > header { margin-bottom: var(--space-sm); }
 .home-entry-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
 /* 入口行：画布色底、可见描边、右向箭头；悬停落到青瓷容器色。 */

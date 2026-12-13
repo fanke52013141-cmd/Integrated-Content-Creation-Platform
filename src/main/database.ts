@@ -1804,6 +1804,10 @@ export class AppDatabase {
     return this.materials.addManual(input, origin)
   }
 
+  updateManualMaterial(id: string, input: SaveManualMaterialInput): Material {
+    return this.materials.updateManual(id, input)
+  }
+
   removeMaterial(id: string): void { this.materials.remove(id) }
 
   listFrameworkTemplates(): FrameworkTemplate[] {

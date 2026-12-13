@@ -39,6 +39,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import type { RouteId } from '../components/Layout'
 import { ImportDialog } from '../components/ImportDialog'
 import { PageHeader } from '../components/PageHeader'
+import { EmptyState } from '../components/EmptyState'
+import { AccountName } from '../components/AccountName'
 import { PageBackButton } from '../components/PageBackButton'
 import { Select } from '../components/Select'
 import { useConfirm } from '../components/useConfirm'
@@ -128,6 +130,7 @@ export function AccountPage({
       showToast={showToast}
       detail={account || loadingAccount ? <AccountEditor
         account={account}
+        isCurrent={accounts.some(item => item.id === account?.id && item.isCurrent)}
         loading={loadingAccount}
         embedded
         onDirtyChange={setEditorDirty}
@@ -193,7 +196,7 @@ function AccountList({
         title="账号定位"
         actions={<div className="page-intro-actions">
           <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入账号定位</button>
-          <button className="button secondary" onClick={onCreate}><Plus size={16} />新建账号</button>
+          {accounts.length > 0 && <button className="button secondary" onClick={onCreate}><Plus size={16} />新建账号</button>}
         </div>}
       />
 
@@ -226,7 +229,8 @@ function AccountList({
                 >
                   <button type="button" className="account-card-select" onClick={() => onOpen(account.id)} aria-label={`查看 ${account.name}`}>
                   <div className="account-card-head">
-                    <h3>{account.name}</h3>
+                    <h3><AccountName name={account.name} /></h3>
+                    {account.isCurrent && <span className="account-current-label">当前使用</span>}
                   </div>
                   <time dateTime={account.updatedAt}>{formatFullDate(account.updatedAt)}</time>
                   </button>
@@ -242,13 +246,17 @@ function AccountList({
             </div>
           </div>
           {!filtered.length && (
-            <div className="center-empty"><Search size={24} /><strong>没有匹配的账号</strong></div>
+            <div className="account-search-empty" role="status"><Search size={20} aria-hidden /><strong>没有匹配的账号</strong></div>
           )}
           </div>
           <div className="account-detail">{detail}</div>
           </section>
         </>
-      ) : null}
+      ) : (
+        <section className="account-start page-workspace">
+          <EmptyState icon={ContactRound} title="还没有账号定位" description="新建或导入账号定位，记录目标读者和写作风格。也可以先写一篇通用草稿。" actionLabel="新建账号" onAction={onCreate} />
+        </section>
+      )}
       <ImportDialog
         open={importOpen}
         kind="account"
@@ -545,6 +553,7 @@ const dimensionTabs: Array<{ id: AccountDimension; label: string }> = [
 
 function AccountEditor({
   account,
+  isCurrent,
   loading,
   onBack,
   onChanged,
@@ -554,6 +563,7 @@ function AccountEditor({
   onDirtyChange
 }: {
   account: AccountProfile | null
+  isCurrent: boolean
   loading: boolean
   onBack(): void
   onChanged(account: AccountProfile): void
@@ -651,12 +661,12 @@ function AccountEditor({
           onBack()
         }} /></div>}
         <div className="editor-title">
-          {embedded && <span className="account-profile-label">当前选中 · ACCOUNT PROFILE</span>}
+          {embedded && <span className="account-profile-label">正在编辑</span>}
           <h1>{loadedAccount.name}</h1>
           {dirty && <span className="unsaved-dot">未保存</span>}
         </div>
         <div className="editor-heading-actions">
-          {!loadedAccount.isCurrent && (
+          {!isCurrent && (
             <button className="button secondary" onClick={() => void setCurrent()}>设为当前</button>
           )}
           {viewedVersion ? null : locked ? (

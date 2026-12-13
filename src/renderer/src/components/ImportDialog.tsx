@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, FileUp, LoaderCircle, Upload, X } from 'lucide-react'
 import type {
   ContentImportAssociations,
@@ -57,7 +57,7 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
   const [content, setContent] = useState('')
   const [preview, setPreview] = useState<ContentImportPreview | null>(null)
   const [mapping, setMapping] = useState<Record<string, string>>({})
-  const [commitMode, setCommitMode] = useState<'create' | 'new-version'>('create')
+  const [commitMode, setCommitMode] = useState<'create' | 'new-version' | undefined>('create')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [reviewVersionId, setReviewVersionId] = useState('')
@@ -65,6 +65,19 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
   const [corrections, setCorrections] = useState<Record<string, string>>({})
   const { confirm, ConfirmPortal } = useConfirm()
   const directImport = kind === 'account'
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  const resultRef = useRef<HTMLElement>(null)
+  const previewRef = useRef<HTMLElement>(null)
+  const articleConflict = kind === 'article' && !articleTargetLabel && preview?.items.some(item => item.existing)
+
+  // 短窗口下固定操作栏仍可见，但解析提示可能在折叠线下。
+  useEffect(() => {
+    if (!open || kind !== 'article' || busy) return
+    const feedback = error ? errorRef.current : result ? resultRef.current : previewRef.current
+    if (!feedback) return
+    feedback.focus({ preventScroll: true })
+    feedback.scrollIntoView({ block: 'start', inline: 'nearest' })
+  }, [open, kind, busy, error, result, preview])
 
   useEffect(() => {
     if (!open) return
@@ -82,7 +95,8 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
   function adoptPreview(parsed: ContentImportPreview): void {
     setPreview(parsed)
     setMapping(Object.fromEntries(parsed.sourceFields.map((field) => [field, field])))
-    setCommitMode('create')
+    const conflict = kind === 'article' && !articleTargetLabel && parsed.items.some(item => item.existing)
+    setCommitMode(conflict ? undefined : 'create')
   }
 
   async function pickFile(): Promise<void> {
@@ -116,7 +130,7 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
   }
 
   async function commit(): Promise<void> {
-    if (busy || (directImport ? !content.trim() : !preview)) return
+    if (busy || !canImport) return
     setBusy(true); setError('')
     try {
       // The import service validates the payload and issues the token required to save it.
@@ -158,7 +172,7 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
   }
 
   const canImport = directImport ? Boolean(content.trim()) : Boolean(
-    preview && preview.items.length && !preview.errors.length &&
+    preview && preview.items.length && !preview.errors.length && commitMode &&
     (!reviewVersions || reviewVersionId) && (!articleTargetLabel || preview.items.length === 1)
   )
   const closeWhenIdle = (): void => {
@@ -184,9 +198,12 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
           <Select ariaLabel="实际送审版本" value={reviewVersionId} onChange={setReviewVersionId} disabled={busy}
             placeholder="请选择实际送审版本" options={reviewVersions.map(version => ({ value: version.id, label: `第 ${version.versionNumber} 版` }))} />
         </label>}
-        {kind === 'article' && <button className="button secondary import-file-picker" disabled={busy || Boolean(result)} onClick={() => void pickFile()}>
-          <FileUp size={16} />选择文章文件（DOCX、Markdown、TXT、CSV、JSON）
-        </button>}
+        {kind === 'article' && <div className="article-file-source">
+          <button className="button secondary" aria-describedby="article-file-formats" disabled={busy || Boolean(result)} onClick={() => void pickFile()}>
+            <FileUp size={16} />选择文章文件
+          </button>
+          <p className="micro-copy" id="article-file-formats">支持 DOCX、Markdown、TXT、CSV、JSON</p>
+        </div>}
         <label className="field">
           <span className="modal-section-title">粘贴 JSON</span>
           <textarea
@@ -210,8 +227,8 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
           : JSON.stringify(IMPORT_EXAMPLES[kind], null, 2)}</code></pre>
       </section>
 
-      {error && <p className="inline-alert" role="alert"><AlertTriangle size={16} />{error}</p>}
-      {result && <section aria-label="导入结果">
+      {error && <p className="inline-alert" ref={errorRef} tabIndex={-1} role="alert"><AlertTriangle size={16} />{error}</p>}
+      {result && <section ref={resultRef} tabIndex={-1} aria-label="导入结果">
         <p role="status">已成功 {result.created.length} 条，失败 {result.failed.length} 条</p>
         <ul>{result.failed.map(failure => <li key={failure.index}>
           第 {failure.index + 1} 条 {preview?.items[failure.index]?.title}：{failure.message}
@@ -224,20 +241,26 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
       </section>}
 
       {!directImport && preview && (
-        <section className="import-preview" aria-label="导入预览">
+        <section ref={previewRef} tabIndex={-1} className="import-preview" aria-label="导入预览">
           <header>
             <strong>解析结果</strong>
             <span>{preview.items.length} 条 · 来源 {preview.source.tool} / {preview.source.format}{preview.source.fileName && kind === 'article' && ` · ${preview.source.fileName}`}</span>
           </header>
-          {preview.errors.length > 0 && <p className="inline-alert" role="alert">{preview.errors.join('；')}</p>}
-          {preview.warnings.length > 0 && <p className="form-hint">{preview.warnings.join('；')}</p>}
+          {preview.errors.length > 0 && <p className="inline-alert article-import-feedback" role="alert">
+            {preview.errors.map(message => {
+              if (kind !== 'article' || preview.source.format !== 'json' || !/JSON at position|Unexpected (?:token|end)|not valid JSON/.test(message)) return message
+              const position = message.match(/line (\d+) column (\d+)/)
+              return `JSON 格式有误${position ? `（第 ${position[1]} 行，第 ${position[2]} 列）` : ''}，请检查引号、逗号和括号后重新解析。`
+            }).join('；')}
+          </p>}
           {!articleTargetLabel && preview.items.some((item) => item.existing) && VERSIONABLE.has(kind) && (
             <div className="import-conflict" role="note">
               <strong>{preview.items.filter((item) => item.existing).length} 条同来源内容已存在</strong>
-              <label><input type="radio" name="import-mode" checked={commitMode === 'create'} onChange={() => setCommitMode('create')} />始终新建条目</label>
-              <label><input type="radio" name="import-mode" checked={commitMode === 'new-version'} onChange={() => setCommitMode('new-version')} />更新为已有条目的新版本</label>
+              <label><input type="radio" name="import-mode" disabled={busy || Boolean(result)} checked={commitMode === 'create'} onChange={() => setCommitMode('create')} />始终新建条目</label>
+              <label><input type="radio" name="import-mode" disabled={busy || Boolean(result)} checked={commitMode === 'new-version'} onChange={() => setCommitMode('new-version')} />更新为已有条目的新版本</label>
             </div>
           )}
+          {preview.warnings.length > 0 && <p className="form-hint">{preview.warnings.join('；')}</p>}
           {MAPPABLE.has(kind) && preview.sourceFields.length > 0 && (
             <details className="import-mapping">
               <summary>字段映射（{preview.sourceFields.length} 个源字段）</summary>
@@ -275,6 +298,9 @@ export function ImportDialog({ open, kind, onClose, onImported, showToast, assoc
       )}
 
       <footer>
+        {articleConflict && !result && <span className="article-conflict-note" role="status">
+          同来源文章已存在，{commitMode === 'create' ? '将新建副本' : commitMode === 'new-version' ? '将更新版本' : '请选择导入方式'}
+        </span>}
         <button className="button secondary" onClick={closeWhenIdle} disabled={busy}>{result ? '完成' : '取消'}</button>
         {!directImport && !preview && (
           <button className="button secondary" onClick={() => void parsePaste()} disabled={busy || !content.trim()}>

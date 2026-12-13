@@ -206,8 +206,8 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
               </label>
               {selected.protocol && (
                 <details className="prompt-advanced">
-                  <summary>系统输出协议（自动拼接，受保护防解析报错）</summary>
-                  <p className="micro-copy">生成时会自动追加在上方业务要求之后，修改业务要求不会破坏 JSON/XML 解析。</p>
+                  <summary>输出格式（只读）</summary>
+                  <p className="micro-copy">生成时会自动附加以下格式要求，不需要手动修改。</p>
                   <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, margin: '8px 0 0', color: 'var(--text-secondary)' }}>{selected.protocol}</pre>
                 </details>
               )}

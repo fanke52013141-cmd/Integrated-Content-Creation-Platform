@@ -32,11 +32,25 @@ try {
   page.setDefaultTimeout(10000)
   for (const item of cases) {
     const dialog = await open(page, item, false)
+    await dialog.getByRole('button', { name: '关闭本页补件', exact: true }).waitFor()
+    const layout = await dialog.evaluate(el => {
+      const footer = el.querySelector('footer')
+      const buttons = [...footer.querySelectorAll('button')].map(button => button.getBoundingClientRect())
+      const search = getComputedStyle(el.querySelector('.article-picker > input'))
+      const name = getComputedStyle(el.querySelector('label.field input'))
+      return {
+        aligned: getComputedStyle(footer).justifyContent === 'flex-end' && buttons.length === 3 &&
+          buttons.every((rect, index) => !index || rect.left - buttons[index - 1].right >= 8),
+        consistent: ['backgroundColor', 'borderColor', 'borderRadius', 'paddingInlineStart']
+          .every(key => search[key] === name[key]) && search.borderRadius === '8px'
+      }
+    })
+    assert.ok(layout.aligned && layout.consistent, item.stage + ': 补件搜索框和底部操作栏样式')
     const field = dialog.getByRole('textbox', { name: item.field, exact: true })
     await field.click()
     await page.keyboard.insertText(item.material)
     assert.equal(await field.inputValue(), item.material, item.stage)
-    await dialog.getByRole('button', { name: '保存暂存', exact: true }).click()
+    await dialog.getByRole('button', { name: '暂存材料', exact: true }).click()
     await dialog.waitFor({ state: 'hidden' })
     assert.equal((await page.evaluate(stage => window.moliu.imports.getPending(stage), item.stage)).material, item.material)
   }
@@ -45,7 +59,7 @@ try {
     const dialog = await open(page, cases[0], false)
     await dialog.getByRole('textbox', { name: '待办名称' }).fill(name)
     await dialog.getByRole('textbox', { name: '评审意见 JSON' }).fill(JSON.stringify({ problems: [{ issue: name, position: '第一段' }] }))
-    await dialog.getByRole('button', { name: '保存暂存' }).click()
+    await dialog.getByRole('button', { name: '暂存材料' }).click()
     await dialog.waitFor({ state: 'hidden' })
   }
   const beforeRestart = await page.evaluate(async () => (await window.moliu.articles.listSummaries({ limit: 1 })).total)
@@ -64,7 +78,7 @@ try {
     const dialog = await open(page, cases[0], true)
     assert.match(await dialog.getByRole('textbox', { name: '评审意见 JSON' }).inputValue(), new RegExp(name))
     await dialog.getByRole('textbox', { name: '正文 Markdown' }).fill(`# ${name}\n\n独立正文。`)
-    await dialog.getByRole('button', { name: '办理并应用' }).click()
+    await dialog.getByRole('button', { name: '应用评审意见' }).click()
     await dialog.waitFor({ state: 'hidden' })
   }
   const results = []
@@ -84,12 +98,13 @@ try {
       await dialog.getByRole('button', { name: '文章', exact: true }).click()
       await page.getByRole('option', { name: /独立交付/ }).click()
       await dialog.getByLabel('已有排版稿').selectOption(layout.id)
-      await dialog.getByRole('button', { name: '保存暂存' }).click()
+      await dialog.getByRole('button', { name: '暂存材料' }).click()
       await dialog.waitFor({ state: 'hidden' })
       await open(page, item, true)
       await dialog.locator('select option:checked[value="' + layout.id + '"]').waitFor({ state: 'attached' })
     }
-    await dialog.getByRole('button', { name: '办理并应用' }).click()
+    const applyLabel = { review: '应用评审意见', 'visual-plan': '应用配图方案', 'publish-form': '应用发布字段' }[item.stage]
+    await dialog.getByRole('button', { name: applyLabel, exact: true }).click()
     await page.getByText('材料已办理，可在当前环节继续使用。').waitFor({ timeout: 10000 })
     const result = await page.evaluate(async ({ title, stage }) => {
       const article = (await window.moliu.articles.listSummaries({ search: title, limit: 10 })).items.find(item => item.title === title)

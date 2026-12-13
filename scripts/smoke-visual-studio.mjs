@@ -49,6 +49,12 @@ try{
     return{providerId:provider.id,accountId:account.id,articleId:article.id,markdown:article.rawMarkdown}
   },server.address().port)
   await page.reload();await page.getByRole('button',{name:'智能配图',exact:true}).click()
+  const outline = page.locator('.studio-plan-outline ol')
+  await outline.waitFor()
+  assert.ok(await outline.evaluate(el => {
+    const style = getComputedStyle(el)
+    return parseFloat(style.paddingInlineStart) >= 2 * parseFloat(style.fontSize)
+  }), '文章结构滚动列表至少为序号保留两字宽')
   await page.getByRole('button',{name:'创建配图风格',exact:true}).click()
   const dialog=page.getByRole('dialog')
   await mkdir(resolve('artifacts/visual-audit'),{recursive:true})
@@ -69,6 +75,11 @@ try{
   await dialog.getByRole('button',{name:'保存风格版本',exact:true}).click()
   await dialog.waitFor({state:'hidden'})
   await page.getByRole('button',{name:'2 风格与提示词',exact:true}).click()
+  assert.ok(await page.locator('.visual-studio-workflow').evaluate(el => {
+    const nav = el.querySelector('.studio-config-column').getBoundingClientRect()
+    const content = el.querySelector('.studio-flow-content').getBoundingClientRect()
+    return nav.bottom <= content.top && content.width >= el.clientWidth - 1
+  }), '风格阶段应收起空设置列，步骤导航不能遮挡内容')
   await page.getByRole('button',{name:'当前公众号的默认配图风格',exact:true}).click()
   await capture(page,{path:resolve('artifacts/visual-audit/default-style-menu.png')})
   await page.getByRole('option',{name:'暖色纸感',exact:true}).click()

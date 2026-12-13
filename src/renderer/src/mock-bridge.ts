@@ -11,7 +11,7 @@
  */
 import { DEFAULT_ACCOUNT_FIELD_NAMES } from '../../shared/contracts'
 import type { CardGroup } from '../../shared/publish-cards'
-import { createUiFixtures } from './ui-fixtures'
+import { createUiFixtures, listPreviewArticles, previewArticleSummary } from './ui-fixtures'
 import type {
   AccountField,
   AccountMemory,
@@ -19,6 +19,8 @@ import type {
   AccountRedline,
   AccountStyleSample,
   AppBootstrap,
+  Article,
+  SaveArticleInput,
   GenerationDomain,
   GenerationTask,
   HotspotBootstrap,
@@ -26,6 +28,9 @@ import type {
   LayoutGenreInfo,
   LayoutThemeInfo,
   LocalFileResult,
+  Material,
+  MaterialSearchInput,
+  SaveManualMaterialInput,
   MoliuApi,
   ProviderPreset,
   PromptDefSummary,
@@ -237,6 +242,9 @@ function createMockBridge(): MoliuApi {
   const fixtures = fixtureParam
     ? createUiFixtures(DEMO_BOOTSTRAP.accounts[0].id)
     : undefined
+  let previewMaterials: Material[] = fixtures?.materials ?? []
+  // 浏览器预览只在本页内保留手动新建稿；刷新后重置，绝不写入桌面数据库。
+  const previewArticles: Article[] = fixtures?.articles ?? []
   const emptyArray = <T>(): Promise<T[]> => Promise.resolve([])
   const void_ = (): Promise<void> => Promise.resolve()
 
@@ -515,14 +523,26 @@ function createMockBridge(): MoliuApi {
     materials: {
       document: () => Promise.resolve(null),
       previewContext: () => Promise.resolve({ fragments: [], totalChars: 0, usedChars: 0, omittedChars: 0, text: '' }),
-      list: () => fixtures ? Promise.resolve(fixtures.materials) : emptyArray(),
-      search: () => Promise.resolve({ items: [], total: 0 }),
+      list: () => Promise.resolve(previewMaterials),
+      search: ({ query, type }: MaterialSearchInput) => Promise.resolve({ query, type, results: [], latencyMs: 0 }),
       addSearchResult: () => void_(),
-      addManual: () => void_(),
+      addManual: async (input: SaveManualMaterialInput) => {
+        const now = new Date().toISOString()
+        const row: Material = { ...input, id: crypto.randomUUID(), kind: 'text', origin: 'manual_text', createdAt: now, updatedAt: now }
+        previewMaterials = [row, ...previewMaterials]
+        return row
+      },
+      updateManual: async (id: string, input: SaveManualMaterialInput) => {
+        const row = previewMaterials.find(item => item.id === id && item.origin === 'manual_text' && !item.hasDocument)
+        if (!row) throw new Error('素材已删除或不是可编辑的手动文字')
+        const saved = { ...row, ...input, updatedAt: new Date().toISOString() }
+        previewMaterials = previewMaterials.map(item => item.id === id ? saved : item)
+        return saved
+      },
       addFile: () => void_(),
       addUrl: () => Promise.reject(new Error('网页抓取请在桌面应用中使用')),
       usage: (): Promise<Record<string, Array<{ id: string; title: string }>>> => Promise.resolve({}),
-      remove: () => void_()
+      remove: async (id: string) => { previewMaterials = previewMaterials.filter(item => item.id !== id) }
     },
     frameworks: {
       listTemplates: () => fixtures ? Promise.resolve(fixtures.templates) : emptyArray(),
@@ -538,21 +558,24 @@ function createMockBridge(): MoliuApi {
       onStream: () => () => undefined
     },
     articles: {
-      getSummary: (id: string) => Promise.resolve(fixtures?.summaries().items.find(item => item.id === id) ?? null),
+      getSummary: async (id: string) => {
+        const article = previewArticles.find(item => item.id === id)
+        return article ? previewArticleSummary(article) : null
+      },
       listRequests: () => fixtures ? Promise.resolve(fixtures.requests) : emptyArray(),
       continueResult: () => Promise.resolve({ articles: [], failed: [] }),
       recoverResult: () => Promise.reject(new Error('演示模式没有可恢复内容')),
       adoptCandidate: () => Promise.reject(new Error('演示模式没有候选')),
       retryRequest: () => Promise.resolve({ articles: [], failed: [] }),
-      listSummaries: (query = {}) => Promise.resolve(fixtures?.summaries(query) ?? { items: [], total: 0 }),
-      factContext: async (id: string) => ({ versionId: fixtures?.articles.find(item => item.id === id)?.currentVersionId ?? '', evidence: null, confirmed: [] }),
+      listSummaries: (query = {}) => Promise.resolve(listPreviewArticles(previewArticles, query)),
+      factContext: async (id: string) => ({ versionId: previewArticles.find(item => item.id === id)?.currentVersionId ?? '', evidence: null, confirmed: [] }),
       confirmFact: () => Promise.reject(new Error('演示模式不保存事实核对状态')),
       getDraft: () => Promise.resolve(null),
       saveDraft: (input: any) => Promise.resolve({ ...input, revision: (input.expectedRevision ?? 0) + 1, updatedAt: new Date().toISOString() }),
       discardDraft: () => void_(),
       commitDraft: () => void_(),
-      list: () => fixtures ? Promise.resolve(fixtures.articles) : emptyArray(),
-      get: (id: string) => Promise.resolve(fixtures?.articles.find(item => item.id === id) ?? null),
+      list: () => Promise.resolve(previewArticles),
+      get: (id: string) => Promise.resolve(previewArticles.find(item => item.id === id) ?? null),
       generate: () => Promise.resolve({ articles: [], failed: [] }),
       revise: () => Promise.resolve({ articles: [], failed: [] }),
       reviseSelection: (input: { baseMarkdown?: string; selectionStart: number; selectionEnd: number }) => {
@@ -569,7 +592,20 @@ function createMockBridge(): MoliuApi {
         model: 'demo-model',
         latencyMs: 120
       }),
-      save: (input: unknown) => Promise.resolve(input),
+      save: async (input: SaveArticleInput) => {
+        const id = input.id ?? crypto.randomUUID()
+        const previous = previewArticles.find(article => article.id === id)
+        const versionCount = (previous?.versionCount ?? 0) + 1
+        const currentVersionId = crypto.randomUUID()
+        const now = new Date().toISOString()
+        const article: Article = {
+          ...input, id, versionCount, currentVersionId, createdAt: previous?.createdAt ?? now, updatedAt: now, references: [],
+          versions: [{ id: currentVersionId, articleId: id, versionNumber: versionCount, source: input.source, rawMarkdown: input.rawMarkdown, createdAt: now }, ...(previous?.versions ?? [])]
+        }
+        if (previous) previewArticles.splice(previewArticles.indexOf(previous), 1)
+        previewArticles.unshift(article)
+        return article
+      },
       restore: () => Promise.reject(new Error('演示模式不支持恢复历史版本，请在桌面应用中操作')),
       setLocked: () => void_(),
       remove: () => void_(),

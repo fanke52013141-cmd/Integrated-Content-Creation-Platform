@@ -35,9 +35,11 @@ import { diffLines } from '../../../shared/text-diff'
 import { availableModels, decodeModelTarget, encodeModelTarget, useModelTarget } from '../lib/models'
 import { errorMessage, formatDate, markdownTitle, sanitizeHtml, MISSING_MODEL_MESSAGE, SELECT_MODEL_MESSAGE, DRAFT_STAGED_LABEL } from '../lib'
 
-interface ArticlesPageProps { accounts: AccountProfileSummary[]; providers: ProviderSummary[]; currentAccountId?: string; onNavigate(route: RouteId, params?: Record<string, string>): void; focusFrameworkId?: string; focusArticleId?: string; importMode?: boolean; dirtyOnly?: boolean; showDrafts?: boolean; showToast(toast: ToastState): void }
+const BLANK_ARTICLE = '# 未命名文章\n\n'
 
-export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate, focusFrameworkId, focusArticleId, importMode, dirtyOnly, showDrafts, showToast }: ArticlesPageProps): React.JSX.Element {
+interface ArticlesPageProps { accounts: AccountProfileSummary[]; providers: ProviderSummary[]; currentAccountId?: string; onNavigate(route: RouteId, params?: Record<string, string>): void; focusFrameworkId?: string; focusArticleId?: string; importMode?: boolean; onBlankRequested?(): void; dirtyOnly?: boolean; showDrafts?: boolean; showToast(toast: ToastState): void }
+
+export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate, focusFrameworkId, focusArticleId, importMode, onBlankRequested, dirtyOnly, showDrafts, showToast }: ArticlesPageProps): React.JSX.Element {
   const { confirm, ConfirmPortal } = useConfirm()
   const stream = useGenerationStream('articles')
   const [articles, setArticles] = useState<ArticleSummary[]>([])
@@ -92,13 +94,13 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
   const outlineInputRef = useRef<HTMLTextAreaElement>(null)
   const [focused, setFocused] = useState(false)
   useEffect(() => { document.documentElement.dataset.writingFocus = focused ? 'true' : 'false'; return () => { delete document.documentElement.dataset.writingFocus } }, [focused])
-  const [importOpen, setImportOpen] = useState(Boolean(importMode))
+  const [importOpen, setImportOpen] = useState(Boolean(importMode && !onBlankRequested))
   const [fileImportOpen, setFileImportOpen] = useState(false)
   const [revisionImport, setRevisionImport] = useState<{ articleId: string; articleVersionId: string; label: string }>()
   const [importing, setImporting] = useState(false)
   const [retrying, setRetrying] = useState(false)
   // 页内跳转（如 文章→文章?import=1）不会重建组件：importMode 变化时同步打开导入面板
-  useEffect(() => { if (importMode) setImportOpen(true) }, [importMode])
+  useEffect(() => { if (importMode && !onBlankRequested) setImportOpen(true) }, [importMode, onBlankRequested])
 
   const models = useMemo(() => availableModels(providers), [providers])
   const [modelTarget, setModelTarget] = useModelTarget(models, undefined, 'article.generate')
@@ -118,6 +120,25 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     status: selected.status,
     dirty, savedMarkdown: selected.rawMarkdown, currentVersionId: selected.currentVersionId
   } : {}, 'articles')
+
+  // 消费一次性入口，避免刷新、前进/后退或 StrictMode 重放时重复落库。
+  const handledBlank = useRef(false)
+  const focusBlankId = useRef('')
+  useEffect(() => {
+    if (!onBlankRequested) { handledBlank.current = false; return }
+    if (handledBlank.current) return
+    handledBlank.current = true
+    onBlankRequested()
+    void importArticle(BLANK_ARTICLE, '空白稿', true)
+  }, [onBlankRequested])
+  useEffect(() => {
+    if (!selected || focusBlankId.current !== selected.id || draftStatus === 'loading') return
+    const input = workspaceRef.current?.querySelector<HTMLTextAreaElement>('.article-markdown-editor')
+    if (!input) return
+    focusBlankId.current = ''
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+  }, [selected?.id, draftStatus])
 
   // F11：把配图方案里已生成/已导入的图片直接插进正文，不再要求用户手写 moliu-asset 地址
   const [imageAssets, setImageAssets] = useState<VisualAsset[]>([])
@@ -283,16 +304,19 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
   }
 
   /** F16：不依赖模型也能进入本工具——粘贴现成稿或从空白开始写 */
-  async function importArticle(rawMarkdown: string, label: string): Promise<void> {
+  async function importArticle(rawMarkdown: string, label: string, fresh = false): Promise<void> {
     if (importing) return
     if (!rawMarkdown.trim()) return showToast({ type: 'error', message: '内容为空，无法导入' })
     setImporting(true)
     try {
       const saved = await window.moliu.articles.save({
-        frameworkId: frameworkId || undefined, accountId: accountId || undefined, materialIds: [...materialIds],
+        frameworkId: fresh ? undefined : frameworkId || undefined,
+        accountId: fresh ? currentAccountId : accountId || undefined,
+        materialIds: fresh ? [] : [...materialIds],
         manualOutline: '', status: 'draft', rawMarkdown, source: 'manual'
       })
-      setImportOpen(false); await refresh(); setSelectedId(saved.id); setComposerOpen(false)
+      if (fresh) { focusBlankId.current = saved.id; setEditorMode('source') }
+      setImportOpen(false); setSelectedId(saved.id); setComposerOpen(false); await refresh()
       showToast({ type: 'success', message: `${label}已保存为本地草稿` })
     } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
     finally { setImporting(false) }
@@ -328,7 +352,7 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
         <div className="article-list-results" ref={listResultsRef} aria-busy={listLoading}>
           {articles.length ? <VirtualList items={filteredArticles} estimateSize={() => 100} renderItem={(article) => (
             <button key={article.id} disabled={listLoading} aria-current={article.id === selectedId ? 'true' : undefined} className={`article-list-item ${article.id === selectedId ? 'active' : ''}`} onClick={() => { setSelectedId(article.id); setLibraryOpen(false) }}>
-              <span className={`badge ${article.status === 'locked' ? 'success' : 'neutral'}`}>{article.status === 'locked' ? '已锁定' : '草稿'}</span>
+              <span className={`badge ${article.status === 'locked' ? 'primary' : 'warning'}`}>{article.status === 'locked' ? '已锁定' : '草稿'}</span>
               <strong title={article.title}>{article.title}</strong>
               <small>第 {article.versionCount} 版 · {formatDate(article.updatedAt)}</small>
               {article.hasWorkDraft && <em>待保存修改</em>}
@@ -816,6 +840,8 @@ function articleTitle(markdown: string): string { return markdownTitle(markdown,
  */
 function ImportDraftDialog({ open, busy, onClose, onImport }: { open: boolean; busy?: boolean; onClose(): void; onImport(markdown: string, label: string): void }): React.JSX.Element {
   const [pasted, setPasted] = useState('')
+  const hasContent = Boolean(pasted.trim())
+  useEffect(() => { if (!open) setPasted('') }, [open])
 
   function withTitle(markdown: string): string {
     if (/^\s*#\s+\S/.test(markdown)) return markdown.trimStart()
@@ -828,8 +854,8 @@ function ImportDraftDialog({ open, busy, onClose, onImport }: { open: boolean; b
     <label className="field"><span>粘贴 Markdown</span><textarea name="importMarkdown" autoComplete="off" rows={8} value={pasted} maxLength={190000} onChange={(event) => setPasted(event.target.value)} placeholder="# 标题&#10;&#10;把已经写好的正文粘贴到这里…" /></label>
     <footer>
       <button className="button secondary" disabled={busy} onClick={onClose}>取消</button>
-      <button className="button secondary" disabled={busy || !pasted.trim()} onClick={() => onImport(withTitle(pasted), '粘贴稿')}><ClipboardPaste size={16} />导入粘贴内容</button>
-      <button className="button primary" disabled={busy} onClick={() => onImport('# 未命名文章\n\n', '空白稿')}><FilePlus2 size={16} />从空白稿开始写</button>
+      <button className={`button ${hasContent ? 'primary' : 'secondary'}`} disabled={busy || !hasContent} onClick={() => onImport(withTitle(pasted), '粘贴稿')}><ClipboardPaste size={16} />导入粘贴内容</button>
+      <button className={`button ${hasContent ? 'secondary' : 'primary'}`} disabled={busy} onClick={() => onImport(BLANK_ARTICLE, '空白稿')}><FilePlus2 size={16} />从空白稿开始写</button>
     </footer>
   </ModalBase>
 }

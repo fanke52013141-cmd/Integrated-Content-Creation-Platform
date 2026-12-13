@@ -162,6 +162,10 @@ try {
   await capture(window, { path: resolve(artifactDir, 'framework-generation.png'), fullPage: false, animations: 'disabled' })
 
   const card = window.locator('.framework-card').first()
+  const frameworkSizes = await window.evaluate(() =>
+    ['.framework-composer > header h3', '.framework-wall > header h3', '.framework-card-title h3']
+      .map(selector => getComputedStyle(document.querySelector(selector)).fontSize))
+  if (frameworkSizes.join() !== '18px,18px,14px') throw new Error('框架面板和卡片标题层级不符合规范')
   await card.getByTitle('锁定').click()
   await window.getByText('已锁定框架版本').waitFor()
   await card.getByTitle('编辑').click()

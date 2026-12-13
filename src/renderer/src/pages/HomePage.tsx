@@ -131,7 +131,7 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
             ) : (
               <div className="home-empty-card">
                 <span className="home-empty-icon" aria-hidden="true"><PenLine size={18} /></span>
-                <strong>{work ? '上次打开的作品已被删除。' : '下一篇好内容，从这里开始'}</strong>
+                <strong>{work ? '上次打开的作品已被删除。' : '还没有最近打开的作品'}</strong>
               </div>
             )}
           </section>
