@@ -293,7 +293,8 @@ function AppShell({ restored, onRestored }: { restored?: RestoreReceipt; onResto
             <ProvidersPage
               providers={data.providers as ProviderSummary[]}
               onRefresh={refresh}
-              onNavigate={navigate}
+              onNavigate={destination => navigate(destination, destination === 'articles' && searchParams.get('resumeComposer') === '1'
+                ? { resumeComposer: '1' } : undefined)}
               returnTo={returnTo}
               showToast={showToast}
             />
@@ -311,6 +312,7 @@ function AppShell({ restored, onRestored }: { restored?: RestoreReceipt; onResto
             <TopicsPage
               accounts={data.accounts}
               providers={data.providers}
+              onRefresh={refresh}
               currentAccountId={currentAccount?.id}
               focusTopicId={focusTopicId}
               onNavigate={navigate}
@@ -352,11 +354,17 @@ function AppShell({ restored, onRestored }: { restored?: RestoreReceipt; onResto
           )}
           {route === 'reviews' && <ReviewsPage providers={data.providers} onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast} />}
           {route === 'visuals' && <VisualsPage providers={data.providers} onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast} />}
-          {route === 'layouts' && <LayoutsPage onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast} />}
+          {route === 'layouts' && <LayoutsPage onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast}
+            initialPlatform={searchParams.get('platform') === 'web' ? 'web' : 'wechat'} />}
           {route === 'publishing' && <PublishingPage view={publishView} onNavigate={navigate} focusArticleId={focusArticleId}
+            requireLayoutChoice={searchParams.get('chooseLayout') === '1'}
             focusLayoutId={searchParams.get('layoutId') ?? undefined} focusArticleVersionId={searchParams.get('articleVersionId') ?? undefined}
             currentAccount={currentAccount} showToast={showToast} />}
-          {route === 'prompts' && <PromptsPage showToast={showToast} />}
+          {route === 'prompts' && <PromptsPage showToast={showToast} focusPromptKey={searchParams.get('promptKey') ?? undefined}
+            onReturnToLayouts={returnTo === 'layouts' ? () => navigate('layouts', {
+              ...(focusArticleId ? { articleId: focusArticleId } : {}),
+              platform: searchParams.get('platform') === 'web' ? 'web' : 'wechat'
+            }) : undefined} />}
         </Suspense>
         </ErrorBoundary>
       </Layout>

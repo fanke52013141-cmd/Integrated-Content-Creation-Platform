@@ -1,20 +1,20 @@
 import { useState } from 'react'
 import { LoaderCircle, Plus, X } from 'lucide-react'
-import type { ReviewSeverity } from '../../../shared/contracts'
+import type { ManualReviewTarget, ReviewSeverity } from '../../../shared/contracts'
 import { errorMessage } from '../lib'
 import { ModalBase } from './ModalBase'
 import { Select } from './Select'
 import type { ToastState } from './Toast'
 
 interface ManualReviewProblemDialogProps {
-  taskId: string
+  target: ManualReviewTarget
   onClose(): void
   onSaved(): Promise<void>
   showToast(toast: ToastState): void
 }
 
 /** 人工补充评审问题：AI 之外的意见也能进入同一条采纳/改稿流程。 */
-export function ManualReviewProblemDialog({ taskId, onClose, onSaved, showToast }: ManualReviewProblemDialogProps): React.JSX.Element {
+export function ManualReviewProblemDialog({ target, onClose, onSaved, showToast }: ManualReviewProblemDialogProps): React.JSX.Element {
   const [position, setPosition] = useState('全文')
   const [severity, setSeverity] = useState<ReviewSeverity>('medium')
   const [issue, setIssue] = useState('')
@@ -23,13 +23,14 @@ export function ManualReviewProblemDialog({ taskId, onClose, onSaved, showToast 
   const [error, setError] = useState('')
 
   async function save(): Promise<void> {
+    if (busy) return
     if (!issue.trim()) { setError('请填写问题'); return }
     setBusy(true); setError('')
     try {
-      await window.moliu.reviews.addManualProblem({ taskId, position: position.trim() || '全文', severity, issue: issue.trim(), suggestion: suggestion.trim() || '请人工判断如何修改' })
+      await window.moliu.reviews.addManualProblem({ ...target, position: position.trim() || '全文', severity, issue: issue.trim(), suggestion: suggestion.trim() || '请人工判断如何修改' })
       showToast({ type: 'success', message: '已添加一条人工评审问题' })
-      await onSaved()
       onClose()
+      await onSaved().catch(reason => showToast({ type: 'warning', message: '问题已保存，列表刷新失败：' + errorMessage(reason) }))
     } catch (reason) {
       setError(errorMessage(reason))
     } finally {
@@ -38,12 +39,12 @@ export function ManualReviewProblemDialog({ taskId, onClose, onSaved, showToast 
   }
 
   return (
-    <ModalBase open onClose={onClose} titleId="manual-review-problem-title" className="manual-topic-dialog manual-review-dialog">
+    <ModalBase open onClose={() => { if (!busy) onClose() }} titleId="manual-review-problem-title" className="manual-topic-dialog manual-review-dialog">
       <header>
         <div>
           <h2 id="manual-review-problem-title">手动添加评审问题</h2>
         </div>
-        <button className="icon-button" aria-label="关闭手动添加问题" onClick={onClose}><X size={20} /></button>
+        <button className="icon-button" aria-label="关闭手动添加问题" disabled={busy} onClick={onClose}><X size={20} /></button>
       </header>
       <div className="manual-topic-body">
         <div className="manual-topic-fields">

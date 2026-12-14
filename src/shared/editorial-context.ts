@@ -17,6 +17,19 @@ export function frameworkTitle(framework: Framework): string {
     .replace(/\s+/g, ' ').slice(0, 100)
 }
 
+/** 手写使用可直接编辑的 Markdown。不复用发送给模型的 XML，也不把补充提纲遗留在关闭的弹窗中。 */
+export function manualArticleMarkdown(framework: Framework | undefined, manualOutline: string): string {
+  const extra = manualOutline.trim()
+  if (!framework) return extra || '# 未命名文章'
+  const title = framework.sections.find(section => /^(标题|题目|主标题)$/.test(section.name) && section.content.trim())
+  const parts = ['# ' + (title?.content.trim() || framework.manualTopic.trim() || '未命名文章')]
+  for (const section of framework.sections) {
+    if (section !== title) parts.push('## ' + section.name.trim(), section.content.trim())
+  }
+  if (extra) parts.push('## 补充提纲', extra)
+  return parts.join('\n\n')
+}
+
 export function frameworkOptions(frameworks: Framework[]) {
   return disambiguateOptions(frameworks.map(framework => ({
     value: framework.id,

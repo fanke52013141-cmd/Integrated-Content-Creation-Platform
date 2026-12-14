@@ -2,13 +2,14 @@
 // - 解析器：正常输出、字段缺失/半角分隔、锚点越界收敛、未知图片丢弃、重复插入点去重、extractBlock 未命中兜底
 // - 落位：插入点/导读/互动语改写渲染输入 Markdown，且不改标题与代码块内容
 // - 服务链路：mock 网关全链路（资产池收集、方案生成、随排版稿落库快照）
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parseLayoutPlan } from '../src/main/services/layout-plan-parser.js'
 import { applyLayoutPlan, ArticleLayoutService, renderLayoutMarkdown } from '../src/main/services/article-layout-service.js'
 import { LayoutPlanService } from '../src/main/services/layout-plan-service.js'
 import { AppDatabase } from '../src/main/database.js'
 import { makePromptRegistryStub } from './helpers/prompt-registry-stub.js'
-import type { ModelGateway } from '../src/main/gateway/model-gateway.js'
+import { ModelGateway } from '../src/main/gateway/model-gateway.js'
+import type { KeyStore } from '../src/main/security/key-store.js'
 import type { LayoutPlan } from '../src/shared/contracts.js'
 
 const ASSETS = [
@@ -182,7 +183,7 @@ describe('applyLayoutPlan', () => {
 
 describe('LayoutPlanService 全链路（mock 网关）', () => {
   const dbs: AppDatabase[] = []
-  afterEach(() => { while (dbs.length) dbs.pop()!.close() })
+  afterEach(() => { vi.unstubAllGlobals(); while (dbs.length) dbs.pop()!.close() })
 
   function setup(markdown: string) {
     const db = new AppDatabase(':memory:')
@@ -190,6 +191,8 @@ describe('LayoutPlanService 全链路（mock 网关）', () => {
     const provider = db.saveProvider({ displayName: '测试', protocol: 'openai-compatible', baseUrl: 'http://127.0.0.1:1/v1', defaultModel: 'mock', enabled: true, isRelay: false,
       capabilities: { chat: true, streaming: false, jsonMode: false, vision: false, image: false },
       models: [{ modelId: 'mock', displayName: 'mock', reasoningVariants: [], isDefault: true, enabled: true }] }, Buffer.from('KEY'), 'mock')
+    db.seedPrompts([{ key: 'layout.plan', title: '排版方案', description: '', template: '排版' }])
+    db.updatePrompt('layout.plan', '排版', '', { providerId: provider.id, modelId: 'mock' })
     const article = db.saveArticle({ materialIds: [], manualOutline: '', status: 'draft', source: 'manual', rawMarkdown: markdown })
     const pack = db.saveVisualPack({ kind: 'manual', articleId: article.id, articleVersionId: article.currentVersionId, articleStatusSnapshot: 'draft',
       cover: { visual: '', prompt: '封面主视觉', overlayText: '' }, inlineImages: [{ location: '第2段', purpose: '信息图', ratio: '16:9', prompt: 'p', alt: '注意力机制信息图' }], releaseImages: [], rawXml: '' })
@@ -204,6 +207,74 @@ describe('LayoutPlanService 全链路（mock 网关）', () => {
   })
 
   const ARTICLE = '# 全文标题\n\n第一段。\n\n第二段讲注意力机制。\n\n第三段收尾。'
+
+  it('只允许当前明确绑定的供应商和模型，版本变化、解绑、失效都不发起调用', async () => {
+    const { db, provider, article } = setup(ARTICLE)
+    const chat = vi.fn(gatewayResponse('导读：测试', true).chat)
+    const service = new LayoutPlanService(db, { chat } as unknown as ModelGateway, makePromptRegistryStub())
+    const input = { articleId: article.id, providerId: provider.id, model: 'mock' }
+    await expect(service.generate({ ...input, providerId: 'another' })).rejects.toThrow('绑定')
+    await expect(service.generate({ ...input, model: 'another' })).rejects.toThrow('绑定')
+    await expect(service.generate({ ...input, expectedArticleVersionId: 'older' })).rejects.toThrow('新版本')
+    db.updatePrompt('layout.plan', '排版', '', null)
+    await expect(service.generate(input)).rejects.toThrow('绑定')
+    db.updatePrompt('layout.plan', '排版', '', { providerId: provider.id, modelId: 'mock' })
+    db.saveProvider({ ...provider, enabled: false })
+    await expect(service.generate(input)).rejects.toThrow('不可用')
+    expect(chat).not.toHaveBeenCalled()
+    expect(new ArticleLayoutService(db).create({ articleId: article.id, platform: 'wechat' }).plainText).toContain('第一段')
+  })
+
+  it('首轮默认只请求一次；勾选自检后回退未改善的轮次，不混入被拒绝的建议', async () => {
+    const { db, provider, article } = setup(ARTICLE)
+    const initial = '- 图片：unknown.png ｜ 位置：第2段之后\n封面位：unknown.png\n导读：首轮\n标注：1 ｜ key'
+    const improved = '封面位：unknown.png\n导读：采纳轮\n标注：2 ｜ ok'
+    const rejected = '封面位：unknown.png\n导读：回退轮\n标注：3 ｜ lead'
+    const variants = [initial, initial, improved, rejected]
+    const chat = vi.fn(() => gatewayResponse(variants.shift(), true).chat())
+    const service = new LayoutPlanService(db, { chat } as unknown as ModelGateway, makePromptRegistryStub())
+    const input = { articleId: article.id, providerId: provider.id, model: 'mock' }
+    expect((await service.generate(input)).plan.leadIn).toBe('首轮')
+    expect(chat).toHaveBeenCalledTimes(1)
+    const result = await service.generate({ ...input, useSkill: true })
+    expect(chat).toHaveBeenCalledTimes(4)
+    expect(result.plan.leadIn).toBe('采纳轮')
+    expect(result.warnings).toHaveLength(1)
+    expect(result.skillTrace?.at(-1)?.improved).toBe(false)
+    expect(result.suggestedAnnotations).toEqual({ articleVersionId: article.currentVersionId, items: [{ startLine: 4, kind: 'ok' }] })
+  })
+
+  it('首轮期间正文发生变化，不继续付费修正或交还旧方案', async () => {
+    const { db, provider, article } = setup(ARTICLE)
+    const chat = vi.fn(async () => {
+      db.saveArticle({ ...article, source: 'manual', rawMarkdown: ARTICLE + '修改' })
+      return gatewayResponse('封面位：unknown.png\n导读：旧版本', true).chat()
+    })
+    const service = new LayoutPlanService(db, { chat } as unknown as ModelGateway, makePromptRegistryStub())
+    await expect(service.generate({ articleId: article.id, providerId: provider.id, model: 'mock', useSkill: true })).rejects.toThrow('新版本')
+    expect(chat).toHaveBeenCalledTimes(1)
+  })
+
+  it('真实文本网关遇到限流不静默重发；用户仅确认了首轮请求', async () => {
+    const { db, provider, article } = setup(ARTICLE)
+    const fetch = vi.fn(async () => Response.json({ error: { message: 'busy' } }, { status: 429 }))
+    vi.stubGlobal('fetch', fetch)
+    const gateway = new ModelGateway(db, { read: () => 'test' } as unknown as KeyStore)
+    const service = new LayoutPlanService(db, gateway, makePromptRegistryStub())
+    await expect(service.generate({ articleId: article.id, providerId: provider.id, model: 'mock' })).rejects.toMatchObject({ status: 429 })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('小红书不接收隐藏的 AI 编排，正常排版和其他平台的主动方案不受影响', () => {
+    const { db, article } = setup(ARTICLE)
+    const service = new ArticleLayoutService(db)
+    const input = { articleId: article.id, platform: 'xiaohongshu' as const, plan: { insertions: [], leadIn: '公众号专属' } }
+    expect(() => service.create(input)).toThrow('小红书')
+    expect(() => service.previewArticle(input)).toThrow('小红书')
+    expect(db.listArticleLayouts(article.id)).toHaveLength(0)
+    expect(service.create({ ...input, plan: undefined }).plainText).not.toContain('公众号专属')
+    expect(service.create({ ...input, platform: 'web' }).plainText).toContain('公众号专属')
+  })
 
   it('收集文章资产池（排除发布图），解析方案并按用户已选主题沿用', async () => {
     const { db, provider, article } = setup(ARTICLE)

@@ -45,3 +45,19 @@ describe('排版预览文档', () => {
     expect(doc).toContain('width=device-width, initial-scale=1')
   })
 })
+
+describe('暗色校样不污染原稿', () => {
+  it('不替换正文中的 hex 文字或锚点，历史颜色仅应用在校样样式层', () => {
+    const content = '<article><p><strong style="color:#123456">#123456</strong><a href="#123456">原文</a></p></article>'
+    const dark = layoutPreviewDocument(content, { dark: true, accentOverride: { from: '#123456', to: '#bddccc' } })
+    expect(dark).toContain(content)
+    expect(dark).toContain('color: #bddccc !important')
+    expect(dark).toContain('background: #303a36 !important')
+    expect(layoutPreviewDocument(content)).not.toContain('#bddccc')
+    expect(layoutPreviewDocument(content)).toContain(content)
+  })
+  it('颜色参数不能退出样式上下文', () => {
+    const dark = layoutPreviewDocument('<p>文字</p>', { dark: true, accentOverride: { from: '#000000', to: '</style><p>错误</p>' } })
+    expect(dark).not.toContain('错误')
+  })
+})

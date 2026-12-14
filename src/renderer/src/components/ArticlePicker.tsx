@@ -27,7 +27,7 @@ export function ArticlePicker({ value, onChange, disabled, compact = false, sear
   }, [value])
   const choices = selected && !items.some(item => item.id === selected.id) ? [selected, ...items] : items
   const search = <input aria-label="搜索可选文章" placeholder="搜索标题或正文" value={query} disabled={disabled} onChange={event => { setQuery(event.target.value); setPage(0) }} />
-  const selector = <Select value={value} onChange={onChange} disabled={disabled} ariaLabel="文章" searchable={false} options={choices.map(item => ({ value: item.id, label: item.title, hint: `${item.status === 'locked' ? '已锁定' : '草稿'} · 第 ${item.versionCount} 版 · ${formatTimedDate(item.updatedAt)} · ${item.id.slice(0, 8)}` }))} />
+  const selector = <Select detailed="stacked" value={value} onChange={onChange} disabled={disabled} ariaLabel="文章" searchable={false} options={choices.map(item => ({ value: item.id, label: item.title, hint: `${item.status === 'locked' ? '已锁定' : '草稿'} · 第 ${item.versionCount} 版 · ${formatTimedDate(item.updatedAt)} · ${item.id.slice(0, 8)}` }))} />
   const pagination = <Pagination className="article-picker-pagination" page={page} pageSize={30} total={total} disabled={disabled} onPageChange={setPage} />
   return <div className="article-picker">
     {searchBelow ? <>{selector}{search}{pagination}</> : compact ? <>{selector}<details className="article-picker-search"><summary>搜索更多文章</summary>{search}{pagination}</details></> : <>{search}{selector}{pagination}</>}

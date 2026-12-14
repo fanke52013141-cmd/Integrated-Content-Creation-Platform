@@ -7,6 +7,9 @@ export interface SelectOption {
   label: string
   /** 副标题，例如“默认”“草稿”“v2”，靠右显示 */
   hint?: string
+  /** 保留未展开显示的检索词（例如主题性格）。 */
+  keywords?: string
+  swatch?: string
 }
 
 interface SelectProps {
@@ -22,7 +25,7 @@ interface SelectProps {
   searchable?: boolean
   autoFocus?: boolean
   /** 标题与来源都需可见时展开较宽的选项面板，仍限制在视口内。 */
-  detailed?: boolean
+  detailed?: boolean | 'stacked'
 }
 
 // 超过这个数量，滚动找选项就比重打一遍标题更累（作品多起来后下拉尤其明显）
@@ -67,7 +70,7 @@ export function Select({
   const visible = useMemo(() => {
     const keyword = query.trim().toLowerCase()
     if (!allowSearch || !keyword) return options
-    return options.filter((option) => `${option.label} ${option.hint ?? ''}`.toLowerCase().includes(keyword))
+    return options.filter((option) => `${option.label} ${option.hint ?? ''} ${option.keywords ?? ''}`.toLowerCase().includes(keyword))
   }, [allowSearch, options, query])
   const [activeIndex, setActiveIndex] = useState(() =>
     Math.max(0, options.findIndex((option) => option.value === value))
@@ -131,17 +134,12 @@ export function Select({
   // 自动化断言和快速键盘操作都可能跑在它前面。
   useEffect(() => {
     if (!open) return
-    setQuery('')
-    const index = Math.max(0, visible.findIndex((option) => option.value === value))
-    setActiveIndex(index)
     if (allowSearch) {
       searchRef.current?.focus({ preventScroll: true })
       return
     }
     listRef.current?.focus({ preventScroll: true })
-    revealOption(listRef.current, index)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+  }, [open, allowSearch])
 
   // 点击外部、Escape 关闭。焦点多半还在触发器上（弹层是 portal），所以 Escape 必须挂在文档上
   useEffect(() => {
@@ -153,7 +151,7 @@ export function Select({
       setOpen(false)
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
+      if (event.isComposing || event.keyCode === 229 || event.key !== 'Escape') return
       event.stopPropagation()
       setOpen(false)
       triggerRef.current?.focus()
@@ -172,14 +170,22 @@ export function Select({
     requestAnimationFrame(() => triggerRef.current?.focus())
   }, [onChange])
 
+  const openMenu = (): void => {
+    // 在 portal 挂载前清空上一次筛选，否则可见索引 0 对应的并不是当前选中项。
+    setQuery('')
+    setActiveIndex(Math.max(0, options.findIndex(option => option.value === value)))
+    setOpen(true)
+  }
+
   const onTriggerKeydown = (event: React.KeyboardEvent): void => {
     if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      setOpen(true)
+      openMenu()
     }
   }
 
   const onListKeydown = (event: React.KeyboardEvent): void => {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
     if (event.key === 'Tab') {
       // The list lives in a portal outside the dialog. Return focus to the
       // trigger before the browser / dialog advances to the next control.
@@ -188,7 +194,7 @@ export function Select({
       return
     }
     // 正在搜索框里打字时，Home/End 属于光标移动，不能被列表抢走
-    const typing = event.target instanceof HTMLInputElement
+    const typing = event.target instanceof HTMLInputElement && event.target.value.length > 0
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       setActiveIndex((current) => Math.min(visible.length - 1, current + 1))
@@ -236,7 +242,7 @@ export function Select({
         aria-label={ariaLabel}
         aria-controls={open ? listId : undefined}
         data-autofocus={autoFocus ? '' : undefined}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => open ? setOpen(false) : openMenu()}
         onKeyDown={onTriggerKeydown}
       >
         <span className={`select-value ${selected ? '' : 'placeholder'}`}>
@@ -246,7 +252,7 @@ export function Select({
       </button>
 
       {open && createPortal(
-        <div ref={popoverRef} className={detailed ? 'select-popover select-detailed' : 'select-popover'} style={popoverStyle} onKeyDown={onListKeydown}>
+        <div ref={popoverRef} className={detailed === 'stacked' ? 'select-popover select-detailed select-stacked' : detailed ? 'select-popover select-detailed' : 'select-popover'} style={popoverStyle} onKeyDown={onListKeydown}>
           {!options.length ? (
             <div className="select-empty">{emptyText}</div>
           ) : (
@@ -287,7 +293,10 @@ export function Select({
                         onClick={() => selectOption(option)}
                         onMouseMove={() => setActiveIndex(index)}
                       >
-                        <span className="select-option-label" title={option.label}>{option.label}</span>
+                        <span className="select-option-label" title={option.label}>
+                          {option.swatch && <span className="select-swatch" aria-hidden="true" style={{ backgroundColor: option.swatch }} />}
+                          {option.label}
+                        </span>
                         {option.hint && <span className="select-option-hint" title={option.hint}>{option.hint}</span>}
                         {isSelected && <Check size={16} className="select-option-check" />}
                       </li>

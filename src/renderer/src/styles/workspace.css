@@ -64,14 +64,6 @@
   gap: var(--workspace-card-gap);
   overflow: hidden;
 }
-.layout-page-workspace > .layout-setup {
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--workspace-card-inset);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--workspace-card-radius);
-  background: var(--surface);
-}
 .workspace-panel-title { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
 .layouts-page .layout-setup > .layout-composer {
   border: 0;
@@ -263,7 +255,6 @@
 @media (max-width: 900px) {
   /* 单列改由整页滚动，两个区域按内容撑高，避免设置下半段被预览遮住。 */
   .page > .layout-page-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content max-content; overflow-y: auto; }
-  .layout-page-workspace > .layout-setup { overflow: visible; }
   .layouts-page .layout-page-workspace > .layout-workbench { grid-template-rows: auto auto; overflow: visible; }
 }
 .articles-page .article-rail :is(.article-revision, .article-history) {

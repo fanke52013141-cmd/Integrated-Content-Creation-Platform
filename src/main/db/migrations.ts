@@ -165,6 +165,18 @@ export const MIGRATIONS: MigrationStep[] = [
         );
       `)
     }
+  },
+  {
+    version: 10,
+    description: '保留旧版式缺省值，新建版式按主题继承',
+    up(db) {
+      // SQLite 为旧行提供缺省引擎标记，不重写历史 JSON、稿件 HTML、修订号或更新时间。
+      for (const table of ['account_layout_versions', 'account_layout_drafts', 'account_layout_templates']) {
+        if (!db.prepare(`PRAGMA table_info(${table})`).all().some(column => column.name === 'style_engine')) {
+          db.exec(`ALTER TABLE ${table} ADD COLUMN style_engine TEXT NOT NULL DEFAULT 'mly-layout-v7'`)
+        }
+      }
+    }
   }
 ]
 

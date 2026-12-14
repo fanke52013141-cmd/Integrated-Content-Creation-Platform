@@ -204,10 +204,8 @@ export class AccountRepository {
 
   save(input: SaveAccountInput): AccountProfile {
     const profileId = input.id ?? crypto.randomUUID()
-    const versionId = crypto.randomUUID()
+    const versionId = input.createDraftVersionId ?? crypto.randomUUID()
     const now = new Date().toISOString()
-    const existing = input.id ? this.get(input.id) : null
-    const versionNumber = existing ? existing.versionCount + 1 : 1
     const fields = input.fields.map((field) => ({ ...field, source: field.source ?? 'user' }))
     const fieldsJson = JSON.stringify(fields)
     const wizardJson = JSON.stringify(input.wizardAnswers)
@@ -215,7 +213,23 @@ export class AccountRepository {
     const intro = fieldValue(input.fields, '简介')
     const domain = fieldValue(input.fields, '领域')
 
-    this.runInTransaction(() => {
+    return this.runInTransaction(() => {
+      const existing = input.id ? this.get(input.id) : null
+      if (input.createDraftVersionId !== undefined) {
+        if (!input.id || !input.createDraftVersionId || input.expectedDraftVersionId !== undefined ||
+          input.status !== 'draft' || input.source !== 'manual' || input.initialLayoutThemeId) {
+          throw new Error('无效的定位草稿创建请求')
+        }
+        if (existing) {
+          if (existing.status === 'draft' && existing.currentVersionId === versionId && existing.versionCount === 1) return existing
+          throw new Error('定位草稿已修改或锁定，请返回账号列表核对后再继续')
+        }
+      }
+      if (input.expectedDraftVersionId !== undefined && (existing?.status !== 'draft' ||
+        existing.currentVersionId !== input.expectedDraftVersionId)) {
+        throw new Error('定位草稿已修改、锁定或删除，请返回账号列表核对后再继续')
+      }
+      const versionNumber = existing ? existing.versionCount + 1 : 1
       if (!existing) {
         const currentCount = (
           this.db.prepare('SELECT COUNT(*) AS count FROM account_profiles WHERE is_current = 1')
@@ -262,10 +276,10 @@ export class AccountRepository {
         wizardJson,
         now
       )
+      const saved = this.get(profileId)
+      if (!saved) throw new Error('账号保存失败')
+      return saved
     })
-    const saved = this.get(profileId)
-    if (!saved) throw new Error('账号保存失败')
-    return saved
   }
 
   setCurrent(id: string): void {

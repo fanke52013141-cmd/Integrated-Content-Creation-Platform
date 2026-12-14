@@ -1,4 +1,5 @@
 import { registerVisualStudioIpc } from './ipc-visual-studio.js'
+import { addManualReviewProblem } from './services/manual-review-problem.js'
 import { buildMaterialContext, contextBudget } from './services/material-context.js'
 import { app, clipboard, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { randomUUID } from 'node:crypto'
@@ -8,9 +9,9 @@ import { toFriendlyIpcError } from './ipc-errors.js'
 import { PROVIDER_PRESETS } from './gateway/presets.js'
 import { dreaminaLogin, dreaminaStatus } from './gateway/dreamina-cli.js'
 import { listArticleGenres, listLayoutThemes } from './services/layout-themes.js'
+import { layoutStyleConfigSchema, makeLayoutPreset, readLayoutPreset } from './services/layout-preset.js'
 import { checkLayoutRendering } from './services/layout-render-check.js'
 import { validateWechatLayout } from './services/layout-validator.js'
-import { DEFAULT_LAYOUT_SECTION_ORDER } from '../shared/layout-config.js'
 import { WECHAT_LAYOUT_SAMPLE_OPTIONS } from '../shared/wechat-layout-samples.js'
 import {
   cancelAllGenerations,
@@ -54,7 +55,6 @@ import type {
   SaveArticleInput,
   RestoreArticleVersionInput,
   RenameArticleVersionInput,
-  LayoutPresetPackage,
   SaveReviewRoleInput, StartReviewInput, UpdateReviewProblemInput, AddManualReviewProblemInput,
   TopicSchemaField,
   UpdateHotFavoriteTagsInput
@@ -144,37 +144,6 @@ const providerSchema = z.object({
     }
   })
 })
-
-const layoutStyleConfigSchema = z.object({
-  bodyFontSize: z.number().min(13).max(20).optional(),
-  bodyLineHeight: z.number().min(1.4).max(2.2).optional(),
-  paragraphSpacing: z.number().int().min(8).max(32).optional(),
-  paragraphFirstLineIndent: z.boolean().optional(),
-  bodyFontFamily: z.enum(['system', 'serif']).optional(),
-  heading2FontSize: z.number().int().min(16).max(26).optional(),
-  heading3FontSize: z.number().int().min(14).max(22).optional(),
-  heading2Variant: z.enum(['accent-bar', 'underline', 'filled']).optional(),
-  quoteVariant: z.enum(['bar', 'card', 'plain']).optional(),
-  imageRadius: z.number().int().min(0).max(24).optional(),
-  imageCaptionFontSize: z.number().int().min(10).max(16).optional(),
-  accentColor: z.string().regex(/^#[\da-fA-F]{6}$/).optional(),
-  textColor: z.string().regex(/^#[\da-fA-F]{6}$/).optional(),
-  showTitleInBody: z.boolean().optional(),
-  brandHeaderText: z.string().max(1200).optional(),
-  brandFooterText: z.string().max(1200).optional(),
-  sectionOrder: z.array(z.enum(DEFAULT_LAYOUT_SECTION_ORDER)).length(DEFAULT_LAYOUT_SECTION_ORDER.length)
-    .refine(order => new Set(order).size === order.length, '版式区块顺序不能包含重复项').optional(),
-  calloutVariant: z.enum(['tag', 'outline', 'tinted']).optional()
-}).strict()
-
-const layoutPresetPackageSchema = z.object({
-  format: z.literal('moliu-layout-preset'),
-  schemaVersion: z.literal(1),
-  exportedAt: z.string().datetime(),
-  themeId: z.string().trim().min(1).max(60),
-  styleConfig: layoutStyleConfigSchema,
-  customCss: z.string().max(20_000).optional()
-}).strict()
 
 /** AI 排版方案的入参校验：结构来自渲染层编辑后的 plan，锚点字段按约定收紧 */
 const layoutPlanSchema = z.object({
@@ -323,18 +292,10 @@ export function registerIpc(container: AppContainer): void {
     const input = z.object({ layoutId: z.string().uuid(), targetDir: z.string().min(1).max(1_000).optional(), mode: z.enum(['long', 'pages']).optional() }).parse(raw)
     return workspace.exportLayoutLongImage(input)
   })
-  handle('app:export-layout-preset', (_event, raw: unknown) => {
-    const input = z.object({ themeId: z.string().trim().min(1).max(60), styleConfig: layoutStyleConfigSchema, customCss: z.string().max(20_000).optional() }).strict().parse(raw)
-    if (!listLayoutThemes().some((theme) => theme.id === input.themeId)) throw new Error('版式包只能导出内置主题')
-    const bundle: LayoutPresetPackage = { format: 'moliu-layout-preset', schemaVersion: 1, exportedAt: new Date().toISOString(), ...input }
-    return workspace.exportLayoutPreset(bundle)
-  })
+  handle('app:export-layout-preset', (_event, raw: unknown) => workspace.exportLayoutPreset(makeLayoutPreset(raw)))
   handle('app:import-layout-preset', async () => {
     const raw = await workspace.importLayoutPreset()
-    if (raw === null) return null
-    const bundle = layoutPresetPackageSchema.parse(raw)
-    if (!listLayoutThemes().some((theme) => theme.id === bundle.themeId)) throw new Error('版式包中的主题不存在或当前版本不支持')
-    return bundle
+    return raw === null ? null : readLayoutPreset(raw)
   })
   handle('app:backup-create', (_event, raw?: { targetDir?: string }) => {
     const input = z.object({ targetDir: z.string().min(1).max(1_000).optional() }).optional().parse(raw)
@@ -600,6 +561,9 @@ export function registerIpc(container: AppContainer): void {
     return runGeneration(event, 'account', async () => accountGenerator.generate({ ...input, ...target }))
   })
   handle('accounts:save', (_event, input: SaveAccountInput) => {
+    if (input.createDraftVersionId !== undefined || input.expectedDraftVersionId !== undefined) {
+      z.object({ id: z.string().uuid(), createDraftVersionId: z.string().uuid().optional(), expectedDraftVersionId: z.string().uuid().optional() }).parse(input)
+    }
     const errors = validateAccountFields(input.fields)
     if (errors.length) throw new Error(errors.join('；'))
     if (!input.initialLayoutThemeId) return database.saveAccount(input)
@@ -824,7 +788,7 @@ export function registerIpc(container: AppContainer): void {
       providerId: providerIdSchema.optional(),
       model: z.string().trim().min(1).max(160).optional()
     }).parse(raw)
-    return database.saveTopic(input)
+    return database.saveTopic(input, { verifyActiveSources: !input.id && input.source === 'manual' })
   })
   handle('topics:set-locked', (_event, id: string, locked: boolean) =>
     database.setTopicLocked(requireId(id), Boolean(locked))
@@ -1094,7 +1058,7 @@ export function registerIpc(container: AppContainer): void {
   handle('reviews:start',(event,raw:StartReviewInput)=>{const input=z.object({articleId:z.string().uuid(),roleIds:z.array(z.string().uuid()).min(1).max(10),fallbackProviderId:providerIdSchema,fallbackModel:z.string().min(1).max(160)}).parse(raw);return runGeneration(event,'reviews',(signal)=>reviewService.start(input,(streamEvent)=>sendToStream(event,'reviews:stream',streamEvent),signal))})
   handle('reviews:problems:update',(_e,raw:UpdateReviewProblemInput)=>database.updateReviewProblem(z.object({id:z.string().uuid(),position:z.string().min(1),severity:z.enum(['high','medium','low']),issue:z.string().min(1),suggestion:z.string().min(1),adopted:z.boolean()}).parse(raw)))
   handle('reviews:problems:set-adopted',(_e,raw:{taskId:string;adopted:boolean})=>{const x=z.object({taskId:z.string().uuid(),adopted:z.boolean()}).parse(raw);database.setReviewTaskProblemsAdopted(x.taskId,x.adopted)})
-  handle('reviews:problems:add',(_e,raw:AddManualReviewProblemInput)=>{const x=z.object({taskId:z.string().uuid(),position:z.string().min(1),severity:z.enum(['high','medium','low']),issue:z.string().min(1),suggestion:z.string().min(1)}).parse(raw);const task=database.getReviewTask(x.taskId);const created=database.addReviewOpinion({taskId:x.taskId,dimensions:[],overallSuggestion:'',rawXml:'',extractionMatched:true,problems:[{...x,adopted:true,isManual:true}] });if(task&&task.status==='running'&&!task.roleIds.length)database.finishReviewTask(task.id,'completed',[]);return created.problems[0]})
+  handle('reviews:problems:add', (_e, raw: AddManualReviewProblemInput) => addManualReviewProblem(database, raw))
   handle('reviews:apply',(event,taskId:string,providerId:string,model:string,force?:boolean)=>runGeneration(event,'reviews',(signal)=>reviewService.apply(requireId(taskId),requireId(providerId),model,{force:Boolean(force)},(streamEvent)=>sendToStream(event,'reviews:stream',streamEvent),signal)))
   handle('visuals:list',(_e,articleId?:string)=>database.listVisualPacks(articleId?requireId(articleId):undefined))
   handle('visuals:list-assets',(_e,packId:string)=>database.listVisualAssets(requireId(packId)))
@@ -1202,7 +1166,12 @@ export function registerIpc(container: AppContainer): void {
     }
   })
   handle('layouts:plan',(event,raw:unknown)=>{
-    const input=z.object({articleId:z.string().uuid(),providerId:providerIdSchema,model:z.string().trim().min(1).max(160),userThemeId:z.string().trim().min(1).max(60).optional(),useSkill:z.boolean().optional()}).parse(raw)
+    const input = z.object({
+      articleId: z.string().uuid(), expectedArticleVersionId: z.string().uuid().optional(),
+      platform: z.enum(['wechat', 'web']).optional(),
+      providerId: providerIdSchema, model: z.string().trim().min(1).max(160),
+      userThemeId: z.string().trim().min(1).max(60).optional(), useSkill: z.boolean().optional()
+    }).parse(raw)
     return runGeneration(event,'layouts',(signal)=>layoutPlanService.generate(input,undefined,signal))
   })
   handle('layouts:remove',(_e,id:string)=>database.removeArticleLayout(requireId(id)))

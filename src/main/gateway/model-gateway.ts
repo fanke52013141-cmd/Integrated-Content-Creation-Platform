@@ -93,6 +93,13 @@ export interface ChatOptions {
   signal?: AbortSignal
 }
 
+interface NonStreamingChatOptions extends ChatOptions {
+  /** 对明确约定请求次数的操作，网络错误、限流及 JSON 降级均不隐式重发。 */
+  singleAttempt?: boolean
+  /** 在实际获得供应商队列名额后再核对来源版本和绑定。 */
+  beforeSend?(): void
+}
+
 export interface ChatStreamOptions extends ChatOptions {
   /** 流式中断重试前回调：上层应清空已收到的半截预览 */
   onRetry?: () => void
@@ -312,12 +319,13 @@ export class ModelGateway {
     }
   }
 
-  async chat(request: UnifiedRequest, options?: ChatOptions): Promise<UnifiedResponse> {
+  async chat(request: UnifiedRequest, options?: NonStreamingChatOptions): Promise<UnifiedResponse> {
     options = withRequestSignal(request, options)
     return this.executeOutbound(request.providerId, 'text', () => this.chatDirect(request, options), options?.signal)
   }
 
-  private async chatDirect(request: UnifiedRequest, options?: ChatOptions): Promise<UnifiedResponse> {
+  private async chatDirect(request: UnifiedRequest, options?: NonStreamingChatOptions): Promise<UnifiedResponse> {
+    options?.beforeSend?.()
     const provider = this.database.getProvider(request.providerId)
     if (!provider || !provider.enabled) {
       throw new GatewayError('ProviderConfigError', '供应商不存在或已停用')
@@ -346,7 +354,9 @@ export class ModelGateway {
           : {})
       })
       const jsonModeWanted = Boolean(request.jsonMode) && !jsonModeSimulated
-      let result = await this.requestJsonWithRetry<OpenAiResponse>(endpoint, apiKey, buildChatBody(jsonModeWanted), options?.signal, CHAT_TIMEOUT_MS)
+      let result = options?.singleAttempt
+        ? await this.requestJsonOnce<OpenAiResponse>(endpoint, apiKey, buildChatBody(jsonModeWanted), options.signal, CHAT_TIMEOUT_MS)
+        : await this.requestJsonWithRetry<OpenAiResponse>(endpoint, apiKey, buildChatBody(jsonModeWanted), options?.signal, CHAT_TIMEOUT_MS)
 
       // 推理型模型在 json_object 约束下可能把输出预算大量耗在思考上
       // （实测 GLM-5.3-flash：思考量随机波动，超预算时 finish_reason=length，
@@ -354,7 +364,7 @@ export class ModelGateway {
       // 系统提示词本身已要求「只返回 JSON」，多数供应商都能遵守。
       const firstContent = extractReplyText(result.choices?.[0]?.message)
       const firstFinish = result.choices?.[0]?.finish_reason
-      if (jsonModeWanted && firstFinish === 'length' && (!firstContent || !isWellFormedJson(firstContent))) {
+      if (!options?.singleAttempt && jsonModeWanted && firstFinish === 'length' && (!firstContent || !isWellFormedJson(firstContent))) {
         result = await this.requestJsonWithRetry<OpenAiResponse>(endpoint, apiKey, buildChatBody(false), options?.signal, CHAT_TIMEOUT_MS)
       }
 

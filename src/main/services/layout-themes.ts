@@ -1,4 +1,5 @@
 import type { LayoutStyleConfig } from '../../shared/contracts.js'
+import { contrastRatio } from '../../shared/render-measure.js'
 
 /**
  * 排版主题注册表：纯静态、无 DB 依赖。
@@ -551,8 +552,14 @@ export function buildLayoutThemeCss(themeId: string, config: LayoutStyleConfig =
   // serif 为用户显式 opt-in 的实验项（UI 上标注可能与真机有差异）
   const fontFamily = config.bodyFontFamily === 'serif' ? SERIF_STACK : undefined
   const accent = accentColor ?? getLayoutTheme(themeId).accent
-  const heading2Variant = config.heading2Variant ?? 'accent-bar'
-  const quoteVariant = config.quoteVariant ?? 'bar'
+  const { heading2Variant, quoteVariant } = config
+  // 标签本身是 p，不能让正文颜色、缩进和段距盖掉它。表面与前景始终成对计算。
+  const solid = readableInk(accent, '#ffffff')
+  const calloutSurface = config.calloutVariant === 'tinted' ? tintHex(accent) : '#ffffff'
+  const tagStyle = config.calloutVariant === 'outline' || config.calloutVariant === 'tinted'
+    ? `background: transparent; color: ${readableInk(accent, calloutSurface)}; padding: 0;`
+    : `background: ${solid}; color: #ffffff;`
+  const emphasis = readableInk(accent, '#f5f5f5')
   const overrides = [
     bodyFontSize !== undefined ? `.mly-body,.mly-body p { font-size: ${bodyFontSize}px; }` : '',
     bodyLineHeight !== undefined ? `.mly-body,.mly-body p { line-height: ${bodyLineHeight}; }` : '',
@@ -569,13 +576,31 @@ export function buildLayoutThemeCss(themeId: string, config: LayoutStyleConfig =
     quoteVariant === 'bar' ? `.mly-body blockquote { border-left: 4px solid ${accent}; border-radius: 0 6px 6px 0; background: #f7f8fa; padding: 12px 16px; }` : '',
     quoteVariant === 'card' ? `.mly-body blockquote { border-left: 0; border-radius: 8px; background: #f5f6f7; padding: 14px 16px; }` : '',
     quoteVariant === 'plain' ? `.mly-body blockquote { border-left: 0; border-radius: 0; background: transparent; padding: 4px 12px; color: #666666; }` : '',
-    config.calloutVariant === 'outline' ? `.mly-body .mly-callout { background: #ffffff; border: 1px solid ${accent}; border-radius: 6px; } .mly-body .mly-callout .mly-callout-tag { color: ${accent}; background: transparent; padding: 0; }` : '',
-    config.calloutVariant === 'tinted' ? `.mly-body .mly-callout { background: ${tintHex(accent)}; border: 0; border-left: 3px solid ${accent}; border-radius: 0 6px 6px 0; } .mly-body .mly-callout .mly-callout-tag { color: ${accent}; background: transparent; padding: 0; }` : '',
-    accentColor ? `.mly-body strong,.mly-body em,.mly-body a,.mly-body sup { color: ${accentColor}; }.mly-body h2,.mly-body blockquote { border-left-color: ${accentColor}; }.mly-body th { background-color: ${accentColor}; border-color: ${accentColor}; }` : '',
+    config.calloutVariant === 'outline' ? `.mly-body .mly-callout { background: #ffffff; border: 1px solid ${accent}; border-radius: 6px; }` : '',
+    config.calloutVariant === 'tinted' ? `.mly-body .mly-callout { background: ${calloutSurface}; border: 0; border-left: 3px solid ${accent}; border-radius: 0 6px 6px 0; }` : '',
+    `.mly-body .mly-callout .mly-callout-tag { ${tagStyle} font-size: 12px; line-height: 1.65; text-indent: 0; margin: 0 0 8px; }`,
+    accentColor ? `.mly-body h2,.mly-body blockquote,.mly-body .mly-lead,.mly-body .mly-callout,.mly-body .mly-brand-header { border-left-color: ${accent}; }.mly-body .mly-hero { border-top-color: ${accent}; border-bottom-color: ${accent}; }` : '',
+    accentColor || emphasis !== accent ? `.mly-body strong,.mly-body em,.mly-body a,.mly-body sup,.mly-body .mly-secnum { color: ${emphasis}; }` : '',
+    // 只在明确换色或原配色不达标时重配表头，保留「AI 科普」等浅底深字设计。
+    accentColor || solid !== accent ? `.mly-body th { background: ${solid}; background-color: ${solid}; border-color: ${solid}; color: #ffffff; }` : '',
+    '.mly-body th strong,.mly-body th em,.mly-body th a,.mly-body th sup { color: inherit; }',
     textColor ? `.mly-body,.mly-body p,.mly-body h2,.mly-body h3,.mly-body h4 { color: ${textColor}; }` : '',
     customCss?.trim() ?? ''
   ].filter(Boolean).join('\n')
   return `${getLayoutTheme(themeId).css}\n${overrides}`
+}
+
+/** 保留原色相，必要时以 1% 的步长向松烟正文色靠拢，给 4.5:1 留出舍入余量。 */
+function readableInk(hex: string, surface: string): string {
+  const normalized = hex.length === 4 ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}` : hex
+  if (contrastRatio(normalized, surface) >= 4.6) return normalized
+  const channels = [1, 3, 5].map(offset => Number.parseInt(normalized.slice(offset, offset + 2), 16))
+  const ink = [34, 43, 38]
+  for (let percentage = 1; percentage < 100; percentage++) {
+    const adjusted = '#' + channels.map((channel, i) => Math.round(channel + (ink[i] - channel) * percentage / 100).toString(16).padStart(2, '0')).join('')
+    if (contrastRatio(adjusted, surface) >= 4.6) return adjusted
+  }
+  return '#222b26'
 }
 
 function tintHex(hex: string): string {

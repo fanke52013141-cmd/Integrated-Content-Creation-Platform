@@ -29,7 +29,8 @@ const statusNames: Record<Publication['status'], { label: string; badge: string 
   failed: { label: '推送失败', badge: 'danger' }, unknown: { label: '结果待确认', badge: 'warning' }
 }
 
-export function PublishingPage({ onNavigate, focusArticleId, focusLayoutId, focusArticleVersionId, currentAccount, showToast, hidden, platformTabs, onPreviewNewsPic }: {
+export function PublishingPage({ onNavigate, focusArticleId, focusLayoutId, focusArticleVersionId, requireLayoutChoice, currentAccount, showToast, hidden, platformTabs, onPreviewNewsPic }: {
+  requireLayoutChoice?: boolean
   onNavigate(route: RouteId, params?: Record<string, string>, options?: { replace: boolean }): void
   focusArticleId?: string
   focusLayoutId?: string
@@ -99,7 +100,7 @@ export function PublishingPage({ onNavigate, focusArticleId, focusLayoutId, focu
       setRenderChecking(false)
     }
   }
-  const { layout: selectedLayout, error: layoutError } = layouts ? resolvePublishLayout(layouts, {
+  const { layout: selectedLayout, error: layoutError } = layouts && !requireLayoutChoice ? resolvePublishLayout(layouts, {
     articleId: focusArticleId, layoutId: focusLayoutId, articleVersionId: focusArticleVersionId
   }) : {}
   const layoutId = selectedLayout?.id ?? ''
@@ -108,7 +109,7 @@ export function PublishingPage({ onNavigate, focusArticleId, focusLayoutId, focu
     : !check?.ready ? '请完成上方检查项目。'
       : sourceWarnings?.length ? `可交付，另有 ${sourceWarnings.length} 项排版提醒` : '内容检查通过'
   const renderIssues = renderResult?.layoutId === layoutId ? renderResult.issues : []
-  const { article, error: selectionError } = useSelectedArticle(!layouts || layoutError ? '' : selectedLayout?.articleId ?? focusArticleId ?? '', articles)
+  const { article, error: selectionError } = useSelectedArticle(!layouts || layoutError || requireLayoutChoice ? '' : selectedLayout?.articleId ?? focusArticleId ?? '', articles)
   const currentLayout = Boolean(article && selectedLayout && article.currentVersionId === selectedLayout.articleVersionId)
   const sourceVersion = article?.versions?.find(item => item.id === selectedLayout?.articleVersionId)?.versionNumber
   const layoutOptions = useMemo(() => {
@@ -336,7 +337,7 @@ export function PublishingPage({ onNavigate, focusArticleId, focusLayoutId, focu
           {article && !currentLayout && <p className="inline-alert" role="status">正文已有第 {article.versionCount} 版，此稿仅可预览，不能推送。请选择新版排版稿或<button className="text-button" onClick={() => onNavigate('layouts', { articleId: article.id })}>重新排版</button>。</p>}
           {selectedCover?.url && <img className="delivery-cover" src={selectedCover.url} alt="将要交付的封面" />}</div>
         <details><summary>查看正文排版</summary><article className="layout-preview-body" dangerouslySetInnerHTML={{ __html: sanitizeHtml(selectedLayout.html).replace(/<h1(\s|>)/gi, '<h2$1').replace(/<\/h1>/gi, '</h2>') }} /></details>
-      </div> : <EmptyState icon={Send} title="还没有可交付的排版稿" actionLabel="去排版" onAction={() => onNavigate('layouts', focusArticleId ? { articleId: focusArticleId } : undefined)} />}
+      </div> : <EmptyState icon={Send} title={requireLayoutChoice && layoutOptions.length ? '请先选择要交付的公众号排版稿' : '还没有可交付的排版稿'} actionLabel="去排版" onAction={() => onNavigate('layouts', focusArticleId ? { articleId: focusArticleId } : undefined)} />}
       {formError && <p className="inline-alert">{formError}</p>}
         {check && !check.ready && <ul className="delivery-issues" role="status">{check.issues.map(issue => <li key={issue}>{issue}{article && /封面/.test(issue) && <button className="text-button" onClick={() => onNavigate('visuals', { articleId: article.id })}>去配图选封面</button>}{article && /重新排版|排版稿有/.test(issue) && <button className="text-button" onClick={() => onNavigate('layouts', { articleId: article.id })}>去重新排版</button>}</li>)}</ul>}
         {pendingDraft && <button type="button" className="text-button" onClick={() => focusPublishStep('delivery-' + pendingDraft.id)}>去核对上次推送</button>}

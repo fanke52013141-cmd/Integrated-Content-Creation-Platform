@@ -1,5 +1,6 @@
 import { frameworkIssue } from '../shared/editorial-context.js'
 import { DatabaseSync } from 'node:sqlite'
+import { isDeepStrictEqual } from 'node:util'
 import { copyFileSync, existsSync, readdirSync, rmSync, renameSync } from 'node:fs'
 import { basename as pathBasename, dirname as pathDirname, join as pathJoin } from 'node:path'
 import { applyPendingMigrations, BASELINE_VERSION, latestVersion, recordVersion } from './db/migrations.js'
@@ -7,6 +8,7 @@ import { VisualStudioRepository } from './repositories/visual-studio-repository.
 import { WorkflowRepository } from './repositories/workflow-repository.js'
 import { SettingsRepository } from './repositories/settings-repository.js'
 import { AccountLayoutTemplateRepository } from './repositories/account-layout-template-repository.js'
+import { LAYOUT_ENGINE, styleForReflow } from '../shared/layout-config.js'
 import { currentTaskContext } from './services/task-runner.js'
 import { MaterialRepository } from './repositories/material-repository.js'
 import { AccountRepository } from './repositories/account-repository.js'
@@ -22,6 +24,7 @@ import type {
   AccountProfileSummary,
   AccountRedline,
   AccountStatus,
+  UpdateReviewProblemInput,
   AccountStyleSample,
   AddAccountMemoryInput,
   AddAccountPlatformInput,
@@ -217,7 +220,7 @@ export interface PendingImageTask {
   progress: number
   createdAt: string
 }
-interface AccountLayoutVersionRow { id:string; profile_id:string; platform:LayoutPlatform; version_number:number; theme_id:string; custom_css:string|null; style_config_json:string; created_at:string; updated_at:string }
+interface AccountLayoutVersionRow { id:string; profile_id:string; platform:LayoutPlatform; version_number:number; theme_id:string; custom_css:string|null; style_config_json:string; style_engine:string; created_at:string; updated_at:string }
 interface PromptDefRow { key: string; title: string; description: string; default_template: string; active_version: number; version_count: number; active_content: string; updated_at: string }
 interface PromptVersionRow { id: string; prompt_key: string; version: number; content: string; source: 'builtin' | 'user'; note: string; created_at: string }
 interface ArtifactImportRow { id: string; artifact_type: string; artifact_id: string | null; version_id: string | null; tool: string; format: string; external_id: string | null; file_name: string | null; content_hash: string | null; source_json: string; imported_at: string }
@@ -275,6 +278,30 @@ export class AppDatabase {
   }
 
   /**
+   * 外部交付不会随本地数据库一起回滚。备份可以多出历史，但不能少掉一笔、丢掉核对结果，
+   * 或把已提交的发表请求倒退成可再次发送的草稿。复盘统计和修改时间不用于判断交付状态。
+   */
+  assertRestorePreservesDeliveries(sourcePath: string): void {
+    if (!this.db.prepare('SELECT 1 FROM publications LIMIT 1').get()) return
+    const sql = `SELECT p.id, p.article_id, p.article_version_id, p.layout_id, p.channel_id,
+        p.status, p.external_draft_id, p.publish_msgid, p.published_url, p.thumb_media_id,
+        p.created_at, p.error_message, s.data_json AS snapshot, r.data_json AS resolution
+      FROM publications p
+      LEFT JOIN publication_snapshots s ON s.publication_id = p.id
+      LEFT JOIN publication_resolutions r ON r.publication_id = p.id`
+    const backup = new DatabaseSync(sourcePath, { readOnly: true })
+    try {
+      const byId = backup.prepare(`${sql} WHERE p.id = ?`)
+      // 逐条比较，不受最近 300 条历史上限限制，也不把所有文章 HTML 同时读入内存。
+      for (const current of this.db.prepare(sql).iterate()) {
+        if (!isDeepStrictEqual(current, byId.get(current.id))) throw new Error('交付记录不匹配')
+      }
+    } catch (error) {
+      throw new Error('备份无法保留当前交付记录或核对结果，已停止恢复。请到「发布管理」核对，并选择包含这些记录的备份。', { cause: error })
+    } finally { backup.close() }
+  }
+
+  /**
    * 从备份文件恢复：先只读校验确实是本应用库，再覆盖当前库并重开连接。
    * 恢复前自动把旧库另存为 *-pre-restore 文件，失败时可人工回退。
    */
@@ -282,8 +309,15 @@ export class AppDatabase {
     if (!this.isDatabaseFile(sourcePath)) throw new Error('所选文件不是本应用的数据库备份')
     const rollback = `${this.location}.pre-restore`
     const staged = `${this.location}.restore-${crypto.randomUUID()}`
-    this.backupTo(rollback)
-    copyFileSync(sourcePath, staged)
+    try {
+      copyFileSync(sourcePath, staged)
+      // 对即将真正替换的副本复核，覆盖直接恢复入口和图片准备期间的变化。
+      this.assertRestorePreservesDeliveries(staged)
+      this.backupTo(rollback)
+    } catch (error) {
+      rmSync(staged, { force: true })
+      throw error
+    }
     this.db.close()
     try {
       for (const suffix of ['-wal', '-shm']) rmSync(`${this.location}${suffix}`, { force: true })
@@ -1682,7 +1716,7 @@ export class AppDatabase {
     return row ? this.mapTopic(row) : null
   }
 
-  saveTopic(input: SaveTopicInput): Topic {
+  saveTopic(input: SaveTopicInput, options: { verifyActiveSources?: boolean } = {}): Topic {
     const topicId = input.id ?? crypto.randomUUID()
     const versionId = crypto.randomUUID()
     const now = new Date().toISOString()
@@ -1693,6 +1727,13 @@ export class AppDatabase {
     )
 
     this.transaction(() => {
+      // 仅新建手动选题要求来源仍有效。旧稿改字、导入和历史恢复要保留原有引用。
+      if (options.verifyActiveSources) {
+        const locked = this.db.prepare("SELECT 1 FROM account_profiles WHERE id = ? AND status = 'locked'")
+        if (input.accountIds.some(id => !locked.get(id))) throw new Error('部分账号已解锁或删除，请核对后重新保存')
+        const active = this.db.prepare("SELECT 1 FROM hot_favorites WHERE id = ? AND status = 'active'")
+        if (input.relatedHotIds.some(id => !active.get(id))) throw new Error('部分热点已删除或归档，请核对后重新保存')
+      }
       if (existing) {
         this.db.prepare(`
           UPDATE topics
@@ -2006,7 +2047,16 @@ export class AppDatabase {
     return this.getArticle(id)!
   }
 
-  removeArticle(id: string): void { this.db.prepare('DELETE FROM articles WHERE id=?').run(id) }
+  removeArticle(id: string): void {
+    this.transaction(() => {
+      // publications 同时引用成稿和排版稿。任意一条级联删除都会抹去核对历史和防重依据。
+      if (this.db.prepare(`SELECT 1 FROM publications WHERE article_id = ?
+        OR layout_id IN (SELECT id FROM article_layouts WHERE article_id = ?) LIMIT 1`).get(id, id)) {
+        throw new Error('这篇成稿已关联交付记录，不能删除。请到「发布管理」查看记录、核对待确认的草稿。')
+      }
+      this.db.prepare('DELETE FROM articles WHERE id=?').run(id)
+    })
+  }
 
   createManualVisualPack(articleId: string): VisualPack {
     const article = this.getArticle(articleId)
@@ -2133,9 +2183,9 @@ export class AppDatabase {
 
   getAccountLayoutDraft(accountId: string, platform: LayoutPlatform): AccountLayoutDraft | null {
     const row = this.db.prepare('SELECT * FROM account_layout_drafts WHERE profile_id=? AND platform=?').get(accountId, platform) as {
-      theme_id: string; custom_css: string | null; style_config_json: string; base_version_id: string | null; revision: number; updated_at: string
+      theme_id: string; custom_css: string | null; style_config_json: string; style_engine: string; base_version_id: string | null; revision: number; updated_at: string
     } | undefined
-    return row ? { accountId, platform, themeId: row.theme_id, customCss: row.custom_css ?? undefined, styleConfig: parseJson(row.style_config_json, {}), baseVersionId: row.base_version_id, revision: row.revision, updatedAt: row.updated_at } : null
+    return row ? { accountId, platform, themeId: row.theme_id, customCss: row.custom_css ?? undefined, styleConfig: styleForReflow(parseJson(row.style_config_json, {}), row.style_engine, platform), baseVersionId: row.base_version_id, revision: row.revision, updatedAt: row.updated_at } : null
   }
 
   saveAccountLayoutDraft(input: SaveAccountLayoutDraftInput): AccountLayoutDraft {
@@ -2144,9 +2194,9 @@ export class AppDatabase {
       if (input.baseVersionId && !this.db.prepare('SELECT 1 FROM account_layout_versions WHERE id=? AND profile_id=? AND platform=?').get(input.baseVersionId, input.accountId, input.platform)) throw new Error('版式基准版本不属于该账号和平台')
       const current = this.getAccountLayoutDraft(input.accountId, input.platform)
       if ((current?.revision ?? 0) !== input.expectedRevision) throw new Error('编辑草稿已在其他窗口更新，请重新读取后再保存')
-      this.db.prepare(`INSERT INTO account_layout_drafts(profile_id,platform,theme_id,custom_css,style_config_json,base_version_id,revision,updated_at)
-        VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(profile_id,platform) DO UPDATE SET theme_id=excluded.theme_id,custom_css=excluded.custom_css,style_config_json=excluded.style_config_json,base_version_id=excluded.base_version_id,revision=excluded.revision,updated_at=excluded.updated_at`)
-        .run(input.accountId, input.platform, input.themeId, input.customCss ?? null, JSON.stringify(input.styleConfig), input.baseVersionId, input.expectedRevision + 1, new Date().toISOString())
+      this.db.prepare(`INSERT INTO account_layout_drafts(profile_id,platform,theme_id,custom_css,style_config_json,style_engine,base_version_id,revision,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(profile_id,platform) DO UPDATE SET theme_id=excluded.theme_id,custom_css=excluded.custom_css,style_config_json=excluded.style_config_json,style_engine=excluded.style_engine,base_version_id=excluded.base_version_id,revision=excluded.revision,updated_at=excluded.updated_at`)
+        .run(input.accountId, input.platform, input.themeId, input.customCss ?? null, JSON.stringify(input.styleConfig), LAYOUT_ENGINE, input.baseVersionId, input.expectedRevision + 1, new Date().toISOString())
     })
     return this.getAccountLayoutDraft(input.accountId, input.platform)!
   }
@@ -2173,9 +2223,9 @@ export class AppDatabase {
       `).get(input.accountId, input.platform) as { version_number: number | null }
       const versionNumber = (current.version_number ?? 0) + 1
       this.db.prepare(`
-        INSERT INTO account_layout_versions(id,profile_id,platform,version_number,theme_id,custom_css,style_config_json,created_at)
-        VALUES(?,?,?,?,?,?,?,?)
-      `).run(id, input.accountId, input.platform, versionNumber, input.themeId, input.customCss ?? null, JSON.stringify(input.styleConfig ?? {}), now)
+        INSERT INTO account_layout_versions(id,profile_id,platform,version_number,theme_id,custom_css,style_config_json,style_engine,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?)
+      `).run(id, input.accountId, input.platform, versionNumber, input.themeId, input.customCss ?? null, JSON.stringify(input.styleConfig ?? {}), LAYOUT_ENGINE, now)
       this.db.prepare(`
         INSERT INTO account_layout_bindings(profile_id,platform,version_id,updated_at)
         VALUES(?,?,?,?)
@@ -2188,7 +2238,15 @@ export class AppDatabase {
 
   listArticleLayouts(articleId?:string):ArticleLayout[] { const rows=this.db.prepare(`SELECT * FROM article_layouts ${articleId?'WHERE article_id=?':''} ORDER BY created_at DESC`).all(...(articleId?[articleId]:[])) as unknown as ArticleLayoutRow[]; return rows.map(row=>({...mapArticleLayout(row),importSource:this.getArtifactImportSource('layout',row.id)})) }
   saveArticleLayout(input:Omit<ArticleLayout,'id'|'createdAt'>):ArticleLayout { const id=crypto.randomUUID(),now=new Date().toISOString();this.db.prepare('INSERT INTO article_layouts(id,article_id,article_version_id,article_status_snapshot,platform,title,html,plain_text,theme_id,layout_version_id,layout_config_snapshot_json,render_engine_version,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id,input.articleId,input.articleVersionId,input.articleStatusSnapshot,input.platform,input.title,input.html,input.plainText,input.themeId??null,input.layoutVersionId??null,input.layoutConfigSnapshot?JSON.stringify(input.layoutConfigSnapshot):null,input.renderEngineVersion??null,now);return mapArticleLayout(this.db.prepare('SELECT * FROM article_layouts WHERE id=?').get(id) as unknown as ArticleLayoutRow) }
-  removeArticleLayout(id:string):void { this.db.prepare('DELETE FROM article_layouts WHERE id=?').run(id) }
+  removeArticleLayout(id: string): void {
+    this.transaction(() => {
+      // 在同一写事务中查完整台账，不依赖界面只展示的最近 300 条记录。
+      if (this.db.prepare('SELECT 1 FROM publications WHERE layout_id = ? LIMIT 1').get(id)) {
+        throw new Error('这份排版稿已关联交付记录，不能删除。请到「发布管理」查看记录、核对待确认的草稿。')
+      }
+      this.db.prepare('DELETE FROM article_layouts WHERE id=?').run(id)
+    })
+  }
   getArticleLayout(id:string):ArticleLayout|null { const row=this.db.prepare('SELECT * FROM article_layouts WHERE id=?').get(id) as unknown as ArticleLayoutRow|undefined; return row?{...mapArticleLayout(row),importSource:this.getArtifactImportSource('layout',row.id)}:null }
   getWechatPublishChannel(): WechatPublishChannel { return this.publishing.getWechatChannel() }
   saveWechatPublishChannel(input: { appId: string; enabled: boolean }, encryptedSecret?: Buffer): WechatPublishChannel { return this.publishing.saveWechatChannel(input, encryptedSecret) }
@@ -2220,9 +2278,33 @@ export class AppDatabase {
   /** 评审收尾：按角色成功/失败数量落真实状态与失败原因，全失败绝不能记成 completed */
   finishReviewTask(id:string, status:'completed'|'partial'|'failed', failures:ReviewFailure[]):void { this.db.prepare("UPDATE review_tasks SET status=?,failures_json=?,updated_at=? WHERE id=? AND status='running'").run(status,JSON.stringify(failures),new Date().toISOString(),id) }
   markReviewTaskApplied(id:string):void { this.db.prepare("UPDATE review_tasks SET status='applied',updated_at=? WHERE id=?").run(new Date().toISOString(),id) }
-  updateReviewProblem(input:{id:string;position:string;severity:ReviewSeverity;issue:string;suggestion:string;adopted:boolean}):ReviewProblem { this.db.prepare('UPDATE review_problems SET position=?,severity=?,issue=?,suggestion=?,adopted=? WHERE id=?').run(input.position,input.severity,input.issue,input.suggestion,input.adopted?1:0,input.id); return this.getReviewProblem(input.id)! }
+  /** 旧窗口仍可能发出点击：当前版本的核对与采纳/修改必须在同一事务内。 */
+  private requireWritableReviewTask(owner: { taskId: string } | { problemId: string }): void {
+    const row = this.db.prepare(`
+      SELECT t.id FROM review_tasks t JOIN articles a ON a.id = t.article_id
+      WHERE t.article_version_id = a.current_version_id AND t.status IN ('completed', 'partial')
+        AND t.id = ${'taskId' in owner ? '?' : `(
+          SELECT o.task_id FROM review_opinions o JOIN review_problems p ON p.opinion_id = o.id WHERE p.id = ?
+        )`}
+    `).get('taskId' in owner ? owner.taskId : owner.problemId)
+    if (!row) throw new Error('文章版本或评审状态已变化，历史意见只读，请刷新后再试')
+  }
+  updateReviewProblem(input: UpdateReviewProblemInput): ReviewProblem {
+    return this.transaction(() => {
+      this.requireWritableReviewTask({ problemId: input.id })
+      this.db.prepare('UPDATE review_problems SET position=?,severity=?,issue=?,suggestion=?,adopted=? WHERE id=?')
+        .run(input.position, input.severity, input.issue, input.suggestion, input.adopted ? 1 : 0, input.id)
+      return this.getReviewProblem(input.id)!
+    })
+  }
   /** 批量设置一次评审任务内全部问题的采纳态（「全部忽略 / 全部采纳」快捷操作），单条 SQL 避免逐条 IPC 往返 */
-  setReviewTaskProblemsAdopted(taskId:string,adopted:boolean):void { this.db.prepare('UPDATE review_problems SET adopted=? WHERE opinion_id IN (SELECT id FROM review_opinions WHERE task_id=?)').run(adopted?1:0,taskId) }
+  setReviewTaskProblemsAdopted(taskId: string, adopted: boolean): void {
+    this.transaction(() => {
+      this.requireWritableReviewTask({ taskId })
+      this.db.prepare('UPDATE review_problems SET adopted=? WHERE opinion_id IN (SELECT id FROM review_opinions WHERE task_id=?)')
+        .run(adopted ? 1 : 0, taskId)
+    })
+  }
   private getReviewOpinion(id:string):ReviewOpinion|null { const row=this.db.prepare('SELECT * FROM review_opinions WHERE id=?').get(id) as unknown as ReviewOpinionRow|undefined; return row?this.mapReviewOpinion(row):null }
   private getReviewProblem(id:string):ReviewProblem|null { const row=this.db.prepare('SELECT * FROM review_problems WHERE id=?').get(id) as unknown as ReviewProblemRow|undefined; return row?mapReviewProblem(row):null }
   private mapReviewOpinion(row:ReviewOpinionRow):ReviewOpinion { return {id:row.id,taskId:row.task_id,roleId:row.role_id??undefined,roleName:row.role_name,providerId:row.provider_id??undefined,model:row.model??undefined,dimensions:parseJson<string[]>(row.dimensions_json,[]),overallSuggestion:row.overall_suggestion,rawXml:row.raw_xml,extractionMatched:Boolean(row.extraction_matched),createdAt:row.created_at,problems:(this.db.prepare('SELECT * FROM review_problems WHERE opinion_id=? ORDER BY created_at').all(row.id) as unknown as ReviewProblemRow[]).map(mapReviewProblem)} }
@@ -2856,7 +2938,7 @@ function mapVisualPack(row:VisualPackRow):VisualPack { return {id:row.id,kind:ro
 function mapVisualAsset(row:VisualAssetRow):VisualAsset { return {id:row.id,packId:row.pack_id,kind:row.kind,slot:row.slot??0,prompt:row.prompt,fileName:row.file_name,source:row.source,providerId:row.provider_id??undefined,model:row.model??undefined,size:row.size??undefined,costUsd:row.cost_usd??undefined,costEstimated:row.cost_estimated?true:undefined,remoteUrl:row.remote_url??undefined,background:row.background==='transparent'?'transparent':undefined,wechatMediaId:row.wechat_media_id??undefined,wechatUploadedAt:row.wechat_uploaded_at??undefined,createdAt:row.created_at,url:visualAssetUrl(row.file_name)} }
 function visualAssetUrl(fileName:string):string { return `moliu-asset://assets/${fileName.split('/').map(encodeURIComponent).join('/')}` }
 function mapArticleLayout(row:ArticleLayoutRow):ArticleLayout { return {id:row.id,articleId:row.article_id,articleVersionId:row.article_version_id,articleStatusSnapshot:row.article_status_snapshot,platform:row.platform,title:row.title,html:row.html,plainText:row.plain_text,themeId:row.theme_id??undefined,layoutVersionId:row.layout_version_id??undefined,layoutConfigSnapshot:row.layout_config_snapshot_json?parseJson<{themeId:string;customCss?:string;styleConfig?:AccountLayoutVersion['styleConfig']}>(row.layout_config_snapshot_json,{themeId:row.theme_id??'wechat-green'}):undefined,renderEngineVersion:row.render_engine_version??undefined,createdAt:row.created_at} }
-function mapAccountLayoutVersion(row:AccountLayoutVersionRow):AccountLayoutVersion { return {id:row.id,accountId:row.profile_id,platform:row.platform,versionNumber:row.version_number,themeId:row.theme_id,customCss:row.custom_css??undefined,styleConfig:parseJson(row.style_config_json,{}),createdAt:row.created_at,updatedAt:row.updated_at} }
+function mapAccountLayoutVersion(row:AccountLayoutVersionRow):AccountLayoutVersion { return {id:row.id,accountId:row.profile_id,platform:row.platform,versionNumber:row.version_number,themeId:row.theme_id,customCss:row.custom_css??undefined,styleConfig:styleForReflow(parseJson(row.style_config_json,{}), row.style_engine, row.platform),createdAt:row.created_at,updatedAt:row.updated_at} }
 
 function serializeFrameworkXml(sections: FrameworkSection[]): string {
   const body = sections.map((section) => (

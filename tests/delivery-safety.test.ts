@@ -19,6 +19,14 @@ const first = { rawMarkdown: '# 非常非常长的标题不应当直接变成摘
 const third = { rawMarkdown: first.rawMarkdown.replace('东门', '西门'), currentVersionId: 'v3', versionCount: 3 }
 
 describe('交付前的版本与材料核对', () => {
+  it('占位复制也只接受公众号稿，拒绝跨平台 IPC', async () => {
+    const db = new AppDatabase(':memory:')
+    try {
+      const article = db.saveArticle({ rawMarkdown: first.rawMarkdown, source: 'manual', status: 'draft', materialIds: [], manualOutline: '' })
+      const layout = new ArticleLayoutService(db).create({ articleId: article.id, platform: 'web' })
+      await expect(publisher(db).prepareClipboard(layout.id, 'placeholders')).rejects.toThrow('微信公众号')
+    } finally { db.close() }
+  })
   it('只采用选中封面和正文图片，保留正文次序，忽略链接、示例代码、重复图和未采用候选', () => {
     const inventory = [4, 3, 2, 1].map(id => ({
       id: String(id), kind: id === 4 || id === 1 ? 'cover' as const : 'inline' as const, fileName: id + '.png'
@@ -96,7 +104,7 @@ describe('交付前的版本与材料核对', () => {
     } finally { db.close() }
   })
 
-  it('草稿回执丢失：重启、重新排版和重试另一条失败记录都不能重复发送，核对后才能恢复', async () => {
+  it('草稿回执丢失：删除稿件、重启、重新排版和重试另一条失败记录都不能重复发送，核对后才能恢复', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'moliu-gate-'))
     const path = join(dir, 'work.db')
     let db = new AppDatabase(path)
@@ -119,6 +127,14 @@ describe('交付前的版本与材料核对', () => {
       const failed = await service.pushDraft(input)
       const unknown = await service.pushDraft(input)
       expect(unknown.status).toBe('unknown')
+      const remaining = service.resolveUnknown({ id: unknown.id, decision: 'unresolved', note: '尚未确认', expectedUpdatedAt: unknown.updatedAt, remoteId: 'must-not-unlock' })
+      expect(remaining.externalDraftId).toBeFalsy()
+      const recorded = db.workflow.getResolution(unknown.id)
+      const snapshot = db.workflow.getSnapshot(unknown.id)
+      expect(recorded).toBeDefined()
+      expect(snapshot).toBeDefined()
+      expect(() => db.removeArticleLayout(layout.id)).toThrow('交付记录')
+      expect(() => db.removeArticle(saved.id)).toThrow('交付记录')
       db.close()
       db = new AppDatabase(path)
       service = publisher(db)
@@ -126,13 +142,20 @@ describe('交付前的版本与材料核对', () => {
       await expect(service.pushDraft({ ...input, layoutId: relayout.id })).rejects.toThrow('待确认')
       await expect(service.retry(failed.id)).rejects.toThrow('待确认')
       expect(db.workflow.hasUnconfirmedDraft(saved.id, saved.currentVersionId, 'wx-b')).toBe(false)
-      const remaining = service.resolveUnknown({ id: unknown.id, decision: 'unresolved', note: '尚未确认', expectedUpdatedAt: unknown.updatedAt, remoteId: 'must-not-unlock' })
-      expect(remaining.externalDraftId).toBeFalsy()
+      expect(db.workflow.getResolution(unknown.id)).toEqual(recorded)
+      expect(db.workflow.getSnapshot(unknown.id)).toEqual(snapshot)
+      expect(db.getArticleLayout(layout.id)?.id).toBe(layout.id)
+      expect(() => db.removeArticleLayout(layout.id)).toThrow('交付记录')
+      expect(() => db.removeArticle(saved.id)).toThrow('交付记录')
+      expect((await service.preflight({ ...input, layoutId: relayout.id })).ready).toBe(false)
+      db.removeArticleLayout(relayout.id)
+      expect(db.getArticleLayout(relayout.id)).toBeNull()
       expect((await service.preflight(input)).ready).toBe(false)
       expect(writes).toBe(2)
       service.resolveUnknown({ id: unknown.id, decision: 'not-received', note: '已在该模拟账号核对未收到', expectedUpdatedAt: remaining.updatedAt })
       expect((await service.retry(unknown.id)).status).toBe('draft')
       expect(writes).toBe(3)
+      expect(() => db.removeArticleLayout(layout.id)).toThrow('交付记录')
     } finally { db.close(); rmSync(dir, { recursive: true, force: true }) }
   })
 })

@@ -46,7 +46,7 @@ import { Select } from '../components/Select'
 import { useConfirm } from '../components/useConfirm'
 import type { ToastState } from '../components/Toast'
 import { errorMessage, formatFullDate } from '../lib'
-import { accountDraftKey, readAccountDraft } from '../../../shared/account-draft'
+import { accountDraftKey, clearWizardDraft, emptyWizardDraft, readAccountDraft, readWizardDraft, writeWizardDraft, type WizardDraft } from '../../../shared/account-draft'
 import { topicDraftKey } from '../../../shared/topic-composer'
 import { AccountLayoutPanel } from '../components/layout/AccountLayoutPanel'
 
@@ -73,6 +73,7 @@ export function AccountPage({
   showToast
 }: AccountPageProps): React.JSX.Element {
   const [mode, setMode] = useState<AccountMode>('list')
+  const [wizardAccountId, setWizardAccountId] = useState<string>()
   const [account, setAccount] = useState<AccountProfile | null>(null)
   const [loadingAccount, setLoadingAccount] = useState(false)
   const [editorDirty, setEditorDirty] = useState(false)
@@ -103,17 +104,30 @@ export function AccountPage({
   }, [accounts, mode, account?.id])
 
   async function showSavedAccount(saved: AccountProfile): Promise<void> {
-    await onRefresh()
     accountRequest.current += 1
     setAccount(saved)
     setLoadingAccount(false)
     setEditorDirty(false)
     setMode('list')
+    await refreshAccounts()
+  }
+
+  async function refreshAccounts(): Promise<void> {
+    await onRefresh().catch(error => showToast({ type: 'warning', message: '账号已保存，列表刷新失败：' + errorMessage(error) }))
   }
 
   if (mode === 'wizard') {
     return (
       <AccountWizard
+        accounts={accounts}
+        wizardAccountId={wizardAccountId}
+        onRefresh={onRefresh}
+        onBaseline={async saved => {
+          accountRequest.current += 1
+          setAccount(saved)
+          setLoadingAccount(false)
+          await refreshAccounts()
+        }}
         onCancel={() => setMode('list')}
         onSaved={(saved) => void showSavedAccount(saved)}
         showToast={showToast}
@@ -126,7 +140,7 @@ export function AccountPage({
     <AccountList
       accounts={accounts}
       selectedId={account?.id}
-      onCreate={() => { void (async () => { if (await mayLeaveEditor()) { setEditorDirty(false); setMode('wizard') } })() }}
+      onCreate={id => { void (async () => { if (await mayLeaveEditor()) { setWizardAccountId(id); setEditorDirty(false); setMode('wizard') } })() }}
       onOpen={(id) => { void (async () => { if (id !== account?.id && await mayLeaveEditor()) { setEditorDirty(false); await openAccount(id) } })() }}
       onRefresh={onRefresh}
       showToast={showToast}
@@ -160,7 +174,7 @@ function AccountList({
   accounts: AccountProfileSummary[]
   selectedId?: string
   detail: React.ReactNode
-  onCreate(): void
+  onCreate(accountId?: string): void
   onOpen(id: string): void
   onRefresh(): Promise<void>
   showToast(toast: ToastState): void
@@ -186,6 +200,7 @@ function AccountList({
       await window.moliu.accounts.remove(account.id)
       localStorage.removeItem(accountDraftKey(account.id))
       localStorage.removeItem(topicDraftKey(account.id))
+      clearWizardDraft(localStorage, account.id)
       await onRefresh()
       showToast({ type: 'success', message: '账号已删除' })
     } catch (error) {
@@ -201,7 +216,7 @@ function AccountList({
         title="账号定位"
         actions={<div className="page-intro-actions">
           <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入账号定位</button>
-          {accounts.length > 0 && <button className="button secondary" onClick={onCreate}><Plus size={16} />新建账号</button>}
+          {accounts.length > 0 && <button className="button secondary" onClick={() => onCreate()}><Plus size={16} />新建账号</button>}
         </div>}
       />
 
@@ -239,6 +254,8 @@ function AccountList({
                   </div>
                   <time dateTime={account.updatedAt}>{formatFullDate(account.updatedAt)}</time>
                   </button>
+                  {account.status === 'draft' && readWizardDraft(localStorage, [account], account.id).baseline &&
+                    <button className="text-button" onClick={() => onCreate(account.id)}>继续向导</button>}
                   <footer>
                     <div className="account-card-actions">
                       <button type="button" className="icon-button danger" aria-label={`删除 ${account.name}`} title="删除账号" disabled={deleting} onClick={() => void removeAccount(account)}>
@@ -259,7 +276,7 @@ function AccountList({
         </>
       ) : (
         <section className="account-start page-workspace">
-          <EmptyState icon={ContactRound} title="还没有账号定位" description="新建或导入账号定位，记录目标读者和写作风格。也可以先写一篇通用草稿。" actionLabel="新建账号" onAction={onCreate} />
+          <EmptyState icon={ContactRound} title="还没有账号定位" description="新建或导入账号定位，记录目标读者和写作风格。也可以先写一篇通用草稿。" actionLabel="新建账号" onAction={() => onCreate()} />
         </section>
       )}
       <ImportDialog
@@ -285,52 +302,61 @@ const wizardStepLabels: Record<(typeof WIZARD_QUESTIONS)[number]['id'], string> 
 }
 
 function AccountWizard({
+  accounts,
+  wizardAccountId,
+  onRefresh,
+  onBaseline,
   onCancel,
   onSaved,
   showToast
 }: {
+  accounts: AccountProfileSummary[]
+  wizardAccountId?: string
+  onRefresh(): Promise<void>
+  onBaseline(account: AccountProfile): Promise<void>
   onCancel(): void
   onSaved(account: AccountProfile): void
   showToast(toast: ToastState): void
 }): React.JSX.Element {
-  const [answers, setAnswers] = useState<WizardAnswer[]>(() => {
-    const stored = localStorage.getItem('moliu:wizard-draft')
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored) as WizardAnswer[]
-        if (parsed.length === 7) return parsed
-      } catch {
-        // Ignore invalid local draft.
-      }
-    }
-    return WIZARD_QUESTIONS.map((item) => ({
-      questionId: item.id,
-      question: item.question,
-      answer: ''
-    }))
-  })
-  const [step, setStep] = useState(0)
-  const [extraContext, setExtraContext] = useState('')
+  const [initial] = useState(() => readWizardDraft(localStorage, accounts, wizardAccountId))
+  const [answers, setAnswers] = useState(initial.answers)
+  const [step, setStep] = useState(initial.baseline ? WIZARD_QUESTIONS.length : 0)
+  const [extraContext, setExtraContext] = useState(initial.extraContext)
   const [generating, setGenerating] = useState(false)
   const [generated, setGenerated] = useState<GenerateAccountResult>()
   const [fields, setFields] = useState<AccountField[]>([])
   const [saving, setSaving] = useState(false)
   const [confirmRegenerate, setConfirmRegenerate] = useState(false)
   /** 基线先行：进入生成前先把答案落成草稿账号，AI 失败/中断也不丢答案 */
-  const [baselineId, setBaselineId] = useState<string>()
+  const [baseline, setBaseline] = useState(initial.baseline)
+  const finished = useRef(false)
+  const mounted = useRef(true)
+  const inFlight = useRef(false)
+  const [storageError, setStorageError] = useState(false)
   const [initialLayoutThemeId, setInitialLayoutThemeId] = useState('')
   const [initialLayoutThemes, setInitialLayoutThemes] = useState<Array<{ value: string; label: string }>>([])
   useEffect(() => {
-    let active = true
+    mounted.current = true
     void window.moliu.layouts.themes().then(items => {
-      if (active) setInitialLayoutThemes(items.map(item => ({ value: item.id, label: item.name })))
+      if (mounted.current) setInitialLayoutThemes(items.map(item => ({ value: item.id, label: item.name })))
     }).catch(() => undefined)
-    return () => { active = false }
+    return () => { mounted.current = false }
   }, [])
 
+  function persistDraft(draft: WizardDraft): boolean {
+    if (finished.current || !mounted.current) return false
+    try {
+      writeWizardDraft(localStorage, draft)
+      setStorageError(false)
+      return true
+    } catch {
+      setStorageError(true)
+      return false
+    }
+  }
   useEffect(() => {
-    localStorage.setItem('moliu:wizard-draft', JSON.stringify(answers))
-  }, [answers])
+    persistDraft({ answers, extraContext, baseline })
+  }, [answers, extraContext, baseline])
 
   const currentQuestion = WIZARD_QUESTIONS[step]
   const answered = answers.filter((item) => item.answer.trim())
@@ -341,52 +367,76 @@ function AccountWizard({
     )
   }
 
-  async function ensureBaseline(): Promise<string | undefined> {
-    if (baselineId) return baselineId
-    if (!answers.some((item) => item.answer.trim())) return undefined
+  async function ensureBaseline(): Promise<WizardDraft['baseline']> {
+    if (baseline && !baseline.pending) return baseline
+    if (!baseline && !answered.length && !fields.length) return undefined
+    // 预写两把稳定 ID，再发首次 IPC。即使 SQLite 成功后回包丢失，重开仍重放同一版本。
+    const pending = baseline ?? { id: crypto.randomUUID(), currentVersionId: crypto.randomUUID(), versionCount: 1, pending: true }
+    if (!persistDraft({ answers, extraContext, baseline: pending })) {
+      throw new Error('暂存失败，未创建账号。请检查本地存储空间后重试')
+    }
+    setBaseline(pending)
     try {
       const saved = await window.moliu.accounts.save({
-        fields: baselineFieldsFromAnswers(answers),
+        id: pending.id,
+        createDraftVersionId: pending.currentVersionId,
+        fields: answered.length ? baselineFieldsFromAnswers(answers) : fields,
         wizardAnswers: answers,
         status: 'draft',
         source: 'manual'
       })
-      setBaselineId(saved.id)
-      showToast({ type: 'info', message: '已先把答案保存为草稿基线，生成失败也不会丢失' })
-      return saved.id
+      const reference = { id: saved.id, currentVersionId: saved.currentVersionId, versionCount: saved.versionCount }
+      // 全局导航不会等待 IPC。已切走时保留预写的独立副本，不覆盖后来打开的另一份向导。
+      if (!mounted.current) {
+        await onRefresh().catch(() => undefined)
+        return reference
+      }
+      persistDraft({ answers, extraContext, baseline: reference })
+      setBaseline(reference)
+      await onBaseline(saved)
+      if (mounted.current) showToast({ type: 'info', message: '已先把答案保存为草稿基线，生成失败也不会丢失' })
+      return reference
     } catch (error) {
-      // 基线保存失败必须可见：否则用户以为有兜底，实际生成失败会丢答案
-      showToast({ type: 'warning', message: `草稿基线保存失败，生成结果可能无法回退：${errorMessage(error)}` })
-      return undefined
+      // 不用 undefined ID 补写另一份：重试或重新打开时仍持有 pending。
+      await onRefresh().catch(() => undefined)
+      throw new Error('草稿基线尚未确认，请重试：' + errorMessage(error))
     }
   }
 
   async function generate(): Promise<void> {
+    if (inFlight.current) return
+    inFlight.current = true
     setGenerating(true)
     try {
       await ensureBaseline()
+      if (!mounted.current) return
       const result = await window.moliu.accounts.generate({
         answers,
         extraContext
       })
+      if (!mounted.current) return
       setGenerated(result)
       setFields(result.fields)
       showToast({ type: 'success', message: `账号定位已生成 · ${result.latencyMs}ms` })
     } catch (error) {
-      showToast({ type: 'error', message: errorMessage(error) })
+      if (mounted.current) showToast({ type: 'error', message: errorMessage(error) })
     } finally {
+      inFlight.current = false
       setGenerating(false)
       setConfirmRegenerate(false)
     }
   }
 
   async function save(status: 'draft' | 'locked'): Promise<void> {
+    if (inFlight.current) return
+    inFlight.current = true
     setSaving(true)
     try {
-      // 必须用返回值而非 state：setBaselineId 的更新在同一次点击内不可见
-      const baseId = await ensureBaseline()
+      // 同一次点击先存基线再锁定，不能读尚未刷新的 React 状态。
+      const base = await ensureBaseline()
       const saved = await window.moliu.accounts.save({
-        id: baseId,
+        id: base?.id,
+        expectedDraftVersionId: base?.currentVersionId,
         initialLayoutThemeId: initialLayoutThemeId || undefined,
         fields,
         wizardAnswers: answers,
@@ -395,12 +445,18 @@ function AccountWizard({
         providerId: generated?.providerId,
         model: generated?.model
       })
-      localStorage.removeItem('moliu:wizard-draft')
+      finished.current = true
+      if (!mounted.current) {
+        await onRefresh().catch(() => undefined)
+        return
+      }
+      try { clearWizardDraft(localStorage, saved.id) } catch { /* 已保存的版本不会被旧基线覆盖 */ }
       showToast({ type: 'success', message: status === 'locked' ? '账号已保存并锁定' : '草稿已保存' })
       onSaved(saved)
     } catch (error) {
-      showToast({ type: 'error', message: errorMessage(error) })
+      if (mounted.current) showToast({ type: 'error', message: errorMessage(error) })
     } finally {
+      inFlight.current = false
       setSaving(false)
     }
   }
@@ -416,7 +472,7 @@ function AccountWizard({
     <div className="page wizard-page">
       <PageHeader
         title="账号定位"
-        leading={<PageBackButton label="返回账号列表" onClick={onCancel} />}
+        leading={<PageBackButton label="返回账号列表" disabled={saving || (generating && baseline?.pending)} onClick={onCancel} />}
         actions={step < 7 || fields.length > 0 ? <>
           {step < 7 ? <>
             <button className="button secondary" disabled={step === 0} onClick={() => setStep((current) => Math.max(0, current - 1))}>
@@ -429,10 +485,10 @@ function AccountWizard({
             <button className="button secondary" onClick={() => setConfirmRegenerate(true)} disabled={generating || saving}>
               <RotateCcw size={16} />重新生成
             </button>
-            <button className="button secondary" disabled={saving} onClick={() => void save('draft')}>
+            <button className="button secondary" disabled={saving || generating} onClick={() => void save('draft')}>
               <Save size={16} />{saving ? '保存中…' : '保存为草稿'}
             </button>
-            <button className="button primary" disabled={saving} onClick={() => void save('locked')}>
+            <button className="button primary" disabled={saving || generating} onClick={() => void save('locked')}>
               <Lock size={16} />{saving ? '保存中…' : '保存并锁定'}
             </button>
           </> : null}
@@ -459,6 +515,16 @@ function AccountWizard({
         </aside>
 
         <div className="wizard-workspace">
+          {storageError && <p className="inline-alert" role="alert">本地暂存失败，请检查存储空间并重试后再离开。</p>}
+          {baseline && !fields.length && !generating && <p className="micro-copy">
+            正在继续草稿「{accounts.find(item => item.id === baseline.id)?.name || '未命名账号'}」，保存时会更新同一账号。
+            <button className="text-button" disabled={saving} onClick={() => {
+              setBaseline(undefined)
+              setAnswers(emptyWizardDraft().answers)
+              setExtraContext('')
+              setStep(0)
+            }}>另建账号</button>
+          </p>}
           {step === 7 && fields.length > 0 && <label className="field">
             <span>默认公众号模板</span>
             <Select ariaLabel="默认公众号模板" value={initialLayoutThemeId} onChange={setInitialLayoutThemeId}

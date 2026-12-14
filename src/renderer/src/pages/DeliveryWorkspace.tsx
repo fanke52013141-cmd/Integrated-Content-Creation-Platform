@@ -19,6 +19,7 @@ export function DeliveryWorkspace({ view, ...props }: Props & { view: PublishVie
   const cardPlatform = view === 'wechat' ? lastCardView : view
   // 发布形式只切换工作台，不改变已选中的公众号排版快照。
   const layoutParams = {
+    ...(props.requireLayoutChoice ? { chooseLayout: '1' } : {}),
     ...(props.focusArticleId !== undefined ? { articleId: props.focusArticleId } : {}),
     ...(props.focusLayoutId !== undefined ? { layoutId: props.focusLayoutId } : {}),
     ...(props.focusArticleVersionId !== undefined ? { articleVersionId: props.focusArticleVersionId } : {})

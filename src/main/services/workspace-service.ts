@@ -65,16 +65,23 @@ export class WorkspaceService {
     return { path: target }
   }
 
+  private currentLayout(id: string) {
+    const layout = this.database.getArticleLayout(id)
+    if (!layout) throw new Error('排版稿不存在')
+    this.database.workflow.assertCurrentSavedVersion(layout.articleId, layout.articleVersionId)
+    return layout
+  }
+
   /** 富文本排版稿另存为单个 HTML 文件（图片内嵌，离线可打开） */
   async exportLayout(input: { layoutId: string; targetDir?: string }): Promise<LocalFileResult> {
-    const layout = this.database.getArticleLayout(input.layoutId)
-    if (!layout) throw new Error('排版稿不存在')
-    this.database.workflow.assertSaved(layout.articleId)
+    const layout = this.currentLayout(input.layoutId)
     const fileName = `${slug(layout.title)}-排版稿-${layout.id.slice(0, 8)}.html`
     const directory = input.targetDir ? this.insideData(input.targetDir) : await this.pickDirectory([formatFilter('HTML', ['html'])])
     if (!directory) return { path: null }
     await mkdir(directory, { recursive: true })
-    const target = await this.writeUnique(directory, fileName, await this.embedImages(wrapDocument(layout.title, layout.html)))
+    const body = await this.embedImages(wrapDocument(layout.title, layout.html))
+    this.currentLayout(layout.id)
+    const target = await this.writeUnique(directory, fileName, body)
     return { path: target }
   }
 
@@ -82,9 +89,7 @@ export class WorkspaceService {
   async exportLayoutLongImage(input: {
     layoutId: string; targetDir?: string; mode?: 'long' | 'pages'
   }): Promise<LocalFileResult & { pageCount?: number }> {
-    const layout = this.database.getArticleLayout(input.layoutId)
-    if (!layout) throw new Error('排版稿不存在')
-    this.database.workflow.assertSaved(layout.articleId)
+    const layout = this.currentLayout(input.layoutId)
     if (input.mode === 'pages' && layout.platform !== 'xiaohongshu') throw new Error('请先选择小红书排版稿，再导出分页图')
     if (input.mode === 'pages' && layout.html.startsWith('<article class="mly-body"><h1 class="mly-title">')) {
       // 旧版快照只有含标题、图片占位符的纯文本，不能从当前文章覆盖旧稿或假装图片齐全。
@@ -98,12 +103,14 @@ export class WorkspaceService {
       if (layout.title.length > 64 || body.length > 4_000) throw new Error('图文包标题最多 64 字，正文最多 4000 字，请缩短标题或拆分正文')
       const images = await renderLayoutPages(layout.html)
       await mkdir(directory, { recursive: true })
+      this.currentLayout(layout.id)
       const path = await writePublishCardPackage(directory, { title: layout.title, body, topics: '', digest: '', images })
       return { path, pageCount: images.length }
     }
     const png = await renderLayoutLongImage(layout.html)
     const fileName = `${slug(layout.title)}-长图-${layout.id.slice(0, 8)}.png`
     await mkdir(directory, { recursive: true })
+    this.currentLayout(layout.id)
     const target = await this.writeUnique(directory, fileName, png)
     return { path: target }
   }
@@ -260,6 +267,7 @@ export class WorkspaceService {
     const checksum = await sha256(dbFile)
     if (expectedChecksum && expectedChecksum !== checksum) throw new Error('备份文件校验不一致，可能已损坏，已停止恢复')
     if (!this.database.isDatabaseFile(dbFile)) throw new Error('备份中的 moliu.db 不是本应用的数据库')
+    this.database.assertRestorePreservesDeliveries(dbFile)
     const stagedImages = join(this.dataPath, `images-restore-${randomUUID()}`)
     const rollbackImages = join(this.dataPath, `images-pre-restore-${randomUUID()}`)
     await mkdir(stagedImages)

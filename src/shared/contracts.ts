@@ -426,6 +426,10 @@ export interface GenerateAccountResult {
 export interface SaveAccountInput {
   initialLayoutThemeId?: string
   id?: string
+  /** 向导续写时只允许更新自己的草稿基线，防止覆盖退出后另行编辑的版本。 */
+  expectedDraftVersionId?: string
+  /** 首次保存前持久化的定位草稿版本号；确认回包丢失后同一请求可以安全重放。 */
+  createDraftVersionId?: string
   fields: AccountField[]
   wizardAnswers: WizardAnswer[]
   status: AccountStatus
@@ -862,7 +866,12 @@ export interface SaveReviewRoleInput { id?: string; name: string; systemPrompt: 
 export interface StartReviewInput { articleId: string; roleIds: string[]; fallbackProviderId: string; fallbackModel: string }
 export interface StartReviewResult { task: ReviewTask; failed: ReviewFailure[] }
 export interface UpdateReviewProblemInput { id: string; position: string; severity: ReviewSeverity; issue: string; suggestion: string; adopted: boolean }
-export interface AddManualReviewProblemInput { taskId: string; position: string; severity: ReviewSeverity; issue: string; suggestion: string }
+export type ManualReviewTarget =
+  | { articleId: string; articleVersionId: string; taskId?: string }
+  | { taskId: string; articleId?: never; articleVersionId?: never }
+export type AddManualReviewProblemInput = ManualReviewTarget & {
+  position: string; severity: ReviewSeverity; issue: string; suggestion: string
+}
 
 export interface VisualCover { visual: string; prompt: string; overlayText: string }
 export interface VisualPrompt { location: string; purpose: string; ratio: string; prompt: string; alt: string }
@@ -1022,7 +1031,17 @@ export interface LayoutPlan {
   annotations?: { articleVersionId: string; items: LayoutParagraphAnnotation[] }
 }
 
-export interface GenerateLayoutPlanInput { articleId: string; providerId: string; model: string; /** 用户已选主题时传入，AI 输出「沿用」而非另行推荐 */ userThemeId?: string; /** 排版多轮自检自修 Skill：规划 → 渲染合规与对比度实测 → 有告警自动修正 */ useSkill?: boolean }
+export interface GenerateLayoutPlanInput {
+  articleId: string
+  expectedArticleVersionId?: string
+  platform?: 'wechat' | 'web'
+  /** 工作台显示的唯一绑定。主进程必须重新核对，不能回退到其他供应商。 */
+  providerId: string
+  model: string
+  userThemeId?: string
+  /** 默认只生成一轮；仅在用户明确选择后，发现问题可再修正最多两轮。 */
+  useSkill?: boolean
+}
 /** 生成排版方案的结果：extractionMatched=false 时 plan 为空方案，界面提示人工模式 */
 export interface GenerateLayoutPlanResult {
   suggestedAnnotations?: LayoutPlan['annotations']
@@ -1098,7 +1117,7 @@ export interface AccountLayoutDraft { accountId: string; platform: LayoutPlatfor
 export interface SaveAccountLayoutDraftInput { accountId: string; platform: LayoutPlatform; themeId: string; styleConfig: LayoutStyleConfig; customCss?: string; baseVersionId: string | null; expectedRevision: number }
 export interface LayoutPreviewSampleInput { platform: LayoutPlatform; themeId?: string; styleConfig?: LayoutStyleConfig; customCss?: string; sampleId?: import('./wechat-layout-samples.js').WechatLayoutSampleId }
 export interface LayoutPreviewResult { title: string; html: string; plainText: string; themeId: string; violations?: LayoutViolation[] }
-export interface LayoutPresetPackage { format: 'moliu-layout-preset'; schemaVersion: 1; exportedAt: string; themeId: string; styleConfig: LayoutStyleConfig; /** 高级自定义 CSS（themeId='custom' 或含覆盖规则时随包导出，批次 7 起完整支持） */ customCss?: string }
+export interface LayoutPresetPackage { format: 'moliu-layout-preset'; schemaVersion: 1 | 2; exportedAt: string; themeId: string; styleConfig: LayoutStyleConfig; /** 内置主题的可移植 CSS 覆盖；v1 读取保留旧隐式值，v2 以空项继承主题 */ customCss?: string }
 /** 文章类型的一键排版预设：选中类型即装配主题 + 样式 + 推荐组件 */
 export interface LayoutGenrePreset {
   /** 推荐主题（与 recommendThemeForGenre 同源） */

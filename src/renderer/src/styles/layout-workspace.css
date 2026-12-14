@@ -38,71 +38,64 @@
 .layout-compatibility-report p, .layout-compatibility-report dl { margin: 0; }
 .layout-compatibility-report dt { font-weight: 650; }
 .layout-compatibility-report dd { margin: 0 0 6px; color: var(--text-secondary); }
-@media (max-width: 1280px) { .layouts-page .layout-composer { grid-template-columns: repeat(2, minmax(0, 1fr)); } .layout-composer > .button { grid-column: auto; justify-self: start; } }
 @media (max-width: 900px) { .layouts-page .layout-workbench { grid-template-columns: minmax(0, 1fr); } .layout-versions { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); } .layout-versions header { width: 100%; } .layout-versions .layout-version-item { flex: 1 1 220px; min-width: 0; } }
 @media (max-width: 760px) { .layouts-page .layout-composer { grid-template-columns: minmax(0, 1fr); } .layout-preview { padding: 20px; } .layout-device-wrap { padding: 16px; } }
 
-.theme-gallery { margin-top: 20px; padding: 18px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--surface); }
-.theme-gallery > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
-.theme-gallery > header > div { display: flex; align-items: baseline; gap: 10px; }
-.theme-gallery > header strong { font-size: 14px; }
-.theme-gallery > header span { color: var(--text-tertiary); font-size: 12px; }
-.theme-gallery .search-field { width: min(240px, 45vw); }
-.theme-gallery-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 12px; padding-bottom: 4px; }
-.theme-card { min-width: 0; padding: 0; overflow: hidden; text-align: left; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface); cursor: pointer; }
-.theme-card:hover { border-color: var(--border-strong); }
-.theme-card.active { border-color: var(--theme-accent); box-shadow: 0 0 0 1px var(--theme-accent); }
-.theme-preview { display: flex; flex-direction: column; gap: 7px; min-height: 132px; padding: 16px; background: var(--theme-surface); border-bottom: 1px solid var(--border-subtle); color: #1f2937; }
-.theme-preview-eyebrow { width: 30px; height: 4px; background: var(--theme-accent); border-radius: 2px; }
-.theme-preview > strong { color: #111827; font-size: 20px; line-height: 1.25; letter-spacing: -0.03em; }
-.theme-preview-rule { width: 34px; height: 3px; margin: 2px 0 3px; background: var(--theme-accent); border-radius: 2px; }
-.theme-preview-line { display: block; width: 100%; height: 5px; background: #e5e7eb; border-radius: 3px; }
-.theme-preview-line.short { width: 72%; }
-.theme-preview-quote { width: 82%; min-height: 18px; margin-top: 4px; padding-left: 8px; background: color-mix(in srgb, var(--theme-accent) 7%, transparent); border-left: 2px solid var(--theme-accent); border-radius: 0 4px 4px 0; }
-.theme-card-copy { display: flex; flex-direction: column; gap: 4px; padding: 11px 12px 12px; }
-.theme-card-copy strong { font-size: 13px; }
-.theme-card-copy small { min-height: 32px; color: var(--text-tertiary); font-size: 11px; line-height: 1.5; }
-.theme-gallery-empty { margin: 0; padding: 24px; color: var(--text-tertiary); text-align: center; }
 .layout-setup .layout-composer { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-/* 仅平台与主题并排；合集、模板等条件字段按 DOM 顺序各占一行。 */
+/* 平台和主题共享一行，合集模板独占一行。 */
 .layout-setup .layout-composer > * { grid-column: 1 / -1; min-width: 0; }
-.layout-setup .layout-composer > :is(.layout-platform-field, .layout-theme-field) { grid-column: auto; }
+.layout-setup .layout-composer:has(.layout-theme-field) > :is(.layout-platform-field, .layout-theme-field) { grid-column: auto; }
 .layout-setup .layout-composer > details > summary { cursor: pointer; color: var(--text-secondary); }
 .layout-setup .layout-composer > details[open] > :not(summary) { margin-top: var(--space-md); }
-.layout-setup .layout-composer > .button { justify-self: stretch; max-width: none; }
-.layout-setup .layout-composer > .button.primary { border-color: var(--primary); background: var(--surface); color: var(--primary); }
-.layout-setup .layout-composer > .button.primary:hover:not(:disabled) { background: var(--surface-graphite); color: var(--text-on-dark); }
-.layout-setup .theme-gallery { padding: 16px 0 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; }
-.layout-setup .theme-gallery > header { flex-wrap: wrap; }
-.layout-setup .theme-gallery .search-field { width: min(160px, 100%); }
-.layout-setup .theme-gallery-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .layout-advanced-options { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
 .layout-advanced-options > summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
 .layout-advanced-options[open] > .field { margin-top: 16px; }
-.layout-setup .theme-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: center; gap: 2px 4px; padding: 8px; border-radius: 6px; }
-.layout-setup .theme-card.active { border-color: var(--primary); background: var(--surface-selected); color: var(--text-on-dark); box-shadow: 0 0 0 1px var(--primary); }
-.layout-setup .theme-preview { min-height: 0; padding: 0; gap: var(--space-xs); border: 0; background: transparent; }
-.layout-setup .theme-preview > strong { font-size: 16px; }
-.layout-setup .theme-card.active .theme-preview > strong { color: var(--text-on-dark); }
-.layout-setup .theme-card.active .theme-card-copy small { color: var(--muted-on-dark); }
-.layout-setup .theme-preview > :not(strong, .theme-preview-rule) { display: none; }
-.layout-setup .theme-preview-rule { width: 24px; height: 4px; margin: 0; }
-.layout-setup .theme-card-copy { display: contents; }
-.layout-setup .theme-card-copy small { grid-column: 1 / -1; min-height: 0; }
-@media (max-width: 720px) { .theme-gallery > header { align-items: flex-start; flex-direction: column; } .theme-gallery .search-field { width: 100%; } }
 
 /* ─────────────────────────────────────────────────────────────
  * 松烟青瓷重排（2026-12，Stitch 项目 9473181873921853079）
- * 排版设置/版本/预览：白纸卡 12px 圆角；生成按钮悬停青瓷容器；
- * 主题卡选中青瓷容器色；预览题衬线。
+ * 排版设置/版本/预览：白纸卡 12px 圆角；
+ * 预览题衬线。
  * ───────────────────────────────────────────────────────────── */
 .layouts-page .layout-composer { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
 .layouts-page .layout-workbench { border-radius: var(--workspace-card-radius); }
 .layout-versions, .layout-preview-pane { background: var(--surface-solid); }
 .layout-preview-head h3 { font-family: var(--font-brand); font-weight: 600; }
-.layout-setup .layout-composer > .button.primary { border-color: var(--primary); background: var(--surface-solid); color: var(--primary); }
-.layout-setup .layout-composer > .button.primary:hover:not(:disabled) { background: var(--primary-container); border-color: var(--border-strong); color: var(--on-primary-container); }
-.layout-setup .theme-card.active { border-color: var(--primary); background: var(--primary-container); color: var(--on-primary-container); box-shadow: 0 0 0 1px var(--primary); }
-.layout-setup .theme-card.active .theme-preview > strong { color: var(--on-primary-container); }
-.layout-setup .theme-card.active .theme-card-copy small { color: var(--on-primary-container); }
-.theme-gallery { border: 1px solid var(--border); border-radius: var(--workspace-card-radius); background: var(--surface-solid); }
+
+
+/* 三栏桌面里，把生成操作放在滚动区之外，避免叠在输入框和最后一行历史记录上。 */
+.layout-controls {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--workspace-card-radius);
+  background: var(--surface);
+}
+.layout-controls > .layout-setup { min-width: 0; overflow-y: auto; padding: var(--workspace-card-inset); }
+.layout-generate { padding: 12px var(--workspace-card-inset); border-top: 1px solid var(--border); }
+.layout-generate > .button, .layout-controls .layout-show-sample { width: 100%; max-width: none; }
+.layout-show-sample { margin-top: 12px; }
+.layout-setup :is(.layout-style-editor, .layout-plan-editor) > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 0;
+}
+.layout-setup :is(.layout-style-editor, .layout-plan-editor) > summary span { grid-column: 2; }
+.layout-setup .layout-plan-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.layout-plan-model { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.layout-plan-model > span { min-width: 0; overflow-wrap: anywhere; }
+.layout-plan-model > .text-button, .layout-plan-toolbar > .button { white-space: nowrap; }
+.layout-recipes { min-width: 0; padding-block: 8px; border-block: 1px solid var(--border); }
+.layout-recipes > summary { font-size: 13px; color: var(--primary); cursor: pointer; }
+.layout-recipes .layout-style-actions { justify-content: flex-start; flex-wrap: wrap; }
+.layout-recipes .micro-copy { margin: 8px 0; }
+@media (max-width: 900px) {
+  .layout-controls { display: block; }
+  .layout-controls > .layout-setup { overflow: visible; }
+  .layout-generate { position: sticky; bottom: 0; z-index: 1; background: var(--surface); border-radius: 0 0 var(--workspace-card-radius) var(--workspace-card-radius); }
+  .page > .layout-page-workspace { scroll-padding-bottom: 72px; }
+}

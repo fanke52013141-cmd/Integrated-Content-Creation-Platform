@@ -27,14 +27,14 @@ import { CreationHistory } from '../components/CreationHistory'
 import { MaterialPicker } from '../components/MaterialPicker'
 import { useGenerationStream, isCancelError } from '../hooks/useGenerationStream'
 import { useEditorialDraft, useFrameworkDraft } from '../hooks/useEditorialDraft'
-import { frameworkIssue, frameworkOptions, frameworkTitle, writingMaterials, writingOutline } from '../../../shared/editorial-context'
+import { frameworkIssue, frameworkOptions, frameworkTitle, manualArticleMarkdown, writingMaterials, writingOutline } from '../../../shared/editorial-context'
 import { useWorkDraft } from '../hooks/useWorkDraft'
 import { useReportWork } from '../active-work'
 import { resolveAccountSelection } from '../../../shared/creation-state'
 import { countArticleWords, estimateReadMinutes, runArticleChecks, type ArticleCheckReport } from '../../../shared/article-checker'
 import { diffLines } from '../../../shared/text-diff'
 import { availableModels, decodeModelTarget, encodeModelTarget, useModelTarget } from '../lib/models'
-import { errorMessage, formatDate, markdownTitle, sanitizeHtml, MISSING_MODEL_MESSAGE, SELECT_MODEL_MESSAGE, DRAFT_STAGED_LABEL } from '../lib'
+import { errorMessage, formatDate, markdownTitle, sanitizeHtml, SELECT_MODEL_MESSAGE, DRAFT_STAGED_LABEL } from '../lib'
 
 const BLANK_ARTICLE = '# 未命名文章\n\n'
 
@@ -175,7 +175,7 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     if (handledBlank.current) return
     handledBlank.current = true
     onBlankRequested()
-    void importArticle(BLANK_ARTICLE, '空白稿', true)
+    void importArticle(BLANK_ARTICLE, '空白稿', 'blank')
   }, [onBlankRequested])
   useEffect(() => {
     if (!selected || focusBlankId.current !== selected.id || draftStatus === 'loading') return
@@ -252,6 +252,11 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
   const filteredArticles = articles
 
   async function generate(candidateCount: number = count): Promise<void> {
+    if (stream.active || importing) return
+    if (!models.length) {
+      setComposeError({ field: 'model', message: '还没有可用的文本模型。可以直接手写，或配置模型后继续。' })
+      return
+    }
     const target = decodeModelTarget(modelTarget)
     if (outlineIssue) {
       setComposeError({ field: 'outline', message: outlineIssue })
@@ -373,7 +378,7 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
   async function renameVersion(versionId: string, label: string): Promise<void> { if (!selected) return; try { await window.moliu.articles.renameVersion({ articleId: selected.id, versionId, label }); await refresh(); showToast({ type: 'success', message: label.trim() ? `已把这一版命名为「${label.trim()}」` : '已清除这一版的名称' }) } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) } }
   async function restore(versionId: string): Promise<void> { if (!selected) return; if (dirty && !(await confirm({ title: '恢复历史版本', message: '恢复会放弃当前未保存修改，是否继续？', confirmLabel: '恢复' }))) return; try { await discard(); const saved = await window.moliu.articles.restore({ articleId: selected.id, versionId }); if (!saved) throw new Error('本地服务没有返回恢复结果，文章保持原样'); if (activeArticle.current === selected.id) setSelected(saved); await markSaved({ currentVersionId: saved.currentVersionId }); await refresh(); showToast({ type: 'success', message: '已从历史版本创建新草稿' }) } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) } }
   async function remove(): Promise<void> {
-    if (!selected || !(await confirm({ title: '删除这篇成稿？', message: '其全部本地版本会一并删除。', danger: true, confirmLabel: '确认' }))) return
+    if (!selected || !(await confirm({ title: '删除这篇成稿？', message: '全部本地版本、评审、配图和排版稿将一并删除。已关联交付记录的成稿不能删除。', danger: true, confirmLabel: '确认' }))) return
     try {
       await window.moliu.articles.remove(selected.id)
       selectIfCurrent(selected.id, '')
@@ -388,18 +393,20 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
   }
 
   /** F16：不依赖模型也能进入本工具——粘贴现成稿或从空白开始写 */
-  async function importArticle(rawMarkdown: string, label: string, fresh = false): Promise<void> {
+  async function importArticle(rawMarkdown: string, label: string, mode: 'import' | 'blank' | 'outline' = 'import'): Promise<void> {
     if (importing) return
     if (!rawMarkdown.trim()) return showToast({ type: 'error', message: '内容为空，无法导入' })
     setImporting(true)
     try {
       const saved = await window.moliu.articles.save({
-        // 粘贴、导入和空白都是独立稿；只有显式导入修订稿才沿用原关联。
-        accountId: currentAccountId,
-        materialIds: [],
-        manualOutline: '', status: 'draft', rawMarkdown, source: 'manual'
+        // 只有从写作基线手写时带入框架、账号和素材；独立导入和空白稿仍保持原语义。
+        ...(mode === 'outline'
+          ? { accountId: accountId || undefined, frameworkId: selectedFramework?.id, materialIds: [...materialIds], manualOutline: manualOutline.trim() }
+          : { accountId: currentAccountId, materialIds: [], manualOutline: '' }),
+        status: 'draft', rawMarkdown, source: 'manual'
       })
-      if (fresh) { focusBlankId.current = saved.id; setEditorMode('source') }
+      if (mode !== 'import') { focusBlankId.current = saved.id; setEditorMode('source') }
+      if (mode === 'outline') { composer.clear(true); recent.clear(true) }
       setImportOpen(false); openResult(saved.id); setComposerOpen(false); await refresh()
       showToast({ type: 'success', message: `${label}已保存为本地草稿` })
     } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
@@ -467,11 +474,21 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
         </>}
       </>}
     />
-    <ModalBase open={composerOpen} onClose={() => { if (!stream.active) { setComposerOpen(false); setComposeError(undefined) } }} titleId="article-composer-title" className="article-composer-dialog" closeOnOverlay={!stream.active}>
-      <header className="article-composer-heading"><div><h2 id="article-composer-title">新建草稿</h2></div><button className="icon-button" aria-label="关闭新建草稿" disabled={stream.active} onClick={() => { setComposerOpen(false); setComposeError(undefined) }}><X size={20} /></button></header>
+    <ModalBase open={composerOpen} onClose={() => { if (!stream.active && !importing) { setComposerOpen(false); setComposeError(undefined) } }} titleId="article-composer-title" className="article-composer-dialog" closeOnOverlay={!stream.active && !importing}>
+      <header className="article-composer-heading"><div><h2 id="article-composer-title">新建草稿</h2></div><button className="icon-button" aria-label="关闭新建草稿" disabled={stream.active || importing} onClick={() => { setComposerOpen(false); setComposeError(undefined) }}><X size={20} /></button></header>
       <div className="article-composer-body">
-      <div className="article-compose-grid"><label className="field"><span>内容框架</span><Select detailed value={frameworkId} onChange={chooseFramework} placeholder="不关联框架" ariaLabel="内容框架" options={[{ value: '', label: '不关联框架' }, ...frameworkOptions(frameworks)]} /></label><label className="field"><span>账号定位</span><Select value={accountId} onChange={value => composer.patch({ accountId: value, keepAccount: false })} placeholder="不使用账号定位" ariaLabel="账号定位" options={[{ value: '', label: '不使用账号定位' }, ...accounts.map((account) => ({ value: account.id, label: account.name, hint: account.status === 'draft' ? '草稿' : undefined }))]} /></label><label className="field"><span>模型</span><Select value={modelTarget} onChange={(value) => { setComposeError(undefined); setModelTarget(value) }} placeholder="选择模型" ariaLabel="模型" options={[{ value: '', label: '选择模型' }, ...models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))]} /></label></div>
-      <label className="field article-outline-field"><span>{frameworkId ? '补充提纲（与框架冲突时优先）' : '手动框架'}</span><textarea ref={outlineInputRef} name="manualOutline" aria-invalid={composeError?.field === 'outline' || undefined} autoComplete="off" rows={3} value={manualOutline} maxLength={30000} onChange={(event) => { setComposeError(undefined); composer.patch({ manualOutline: event.target.value }) }} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); void generate() } }} placeholder="输入文章结构（Ctrl+Enter 直接生成）" /></label>
+      <div className="article-compose-grid">
+        <label className="field"><span>内容框架</span><Select detailed value={frameworkId} onChange={chooseFramework} placeholder="不关联框架" ariaLabel="内容框架" options={[{ value: '', label: '不关联框架' }, ...frameworkOptions(frameworks)]} /></label>
+        <label className="field"><span>账号定位</span><Select value={accountId} onChange={value => composer.patch({ accountId: value, keepAccount: false })} placeholder="不使用账号定位" ariaLabel="账号定位" options={[{ value: '', label: '不使用账号定位' }, ...accounts.map((account) => ({ value: account.id, label: account.name, hint: account.status === 'draft' ? '草稿' : undefined }))]} /></label>
+        {models.length ? <label className="field"><span>模型</span><Select value={modelTarget} onChange={(value) => { setComposeError(undefined); setModelTarget(value) }} placeholder="选择模型" ariaLabel="模型" options={[{ value: '', label: '选择模型' }, ...models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))]} /></label>
+          : <div className="field"><span className="field-label">暂未配置文本模型</span>
+            <button className="button secondary" disabled={importing} onClick={() => {
+              recent.patch({ origin })
+              onNavigate('providers', { returnTo: 'articles', resumeComposer: '1' })
+            }}>去配置模型</button>
+          </div>}
+      </div>
+      <label className="field article-outline-field"><span>{frameworkId ? '补充提纲（与框架冲突时优先）' : '手动框架'}</span><textarea ref={outlineInputRef} name="manualOutline" aria-invalid={composeError?.field === 'outline' || undefined} autoComplete="off" rows={3} value={manualOutline} maxLength={30000} onChange={(event) => { setComposeError(undefined); composer.patch({ manualOutline: event.target.value }) }} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); void generate() } }} placeholder={models.length ? "输入文章结构（Ctrl+Enter 直接生成）" : "输入提纲，手写时会带入正文"} /></label>
       {composerReady && outlineIssue && !composeError && <p role="alert" className="inline-alert">{outlineIssue}</p>}
       {composeError && <p className="inline-alert" role="alert">{composeError.message}</p>}
       <details className="editorial-input-summary">
@@ -492,18 +509,21 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
         onNavigate(route, { returnTo: 'articles' })
       }} maxHeight={158} />
       <div className="article-composer-options"><MaterialContextPreview ids={materialIds} query={outline} baseText={outline} providerId={decodeModelTarget(modelTarget)?.providerId} model={decodeModelTarget(modelTarget)?.modelId} />
-      <details className="composer-advanced"><summary><Sliders size={16} />高级选项</summary><div className="field article-count"><span className="field-label">每批生成</span><Segmented ariaLabel="每批生成" value={String(count)} onChange={(value) => setCount(Number(value))} options={[1, 2, 3].map((value) => ({ value: String(value), label: `${value} 篇` }))} /></div><label className="field article-polish-toggle"><span className="field-label">文风体检自动修正</span><span className="check-line"><input type="checkbox" checked={polish} onChange={(event) => composer.patch({ polish: event.target.checked })} />生成后自动按文风体检意见改写并复检（最多 2 轮，不改善则保留原稿）</span></label></details></div>
+      {models.length > 0 && <details className="composer-advanced"><summary><Sliders size={16} />高级选项</summary><div className="field article-count"><span className="field-label">每批生成</span><Segmented ariaLabel="每批生成" value={String(count)} onChange={(value) => setCount(Number(value))} options={[1, 2, 3].map((value) => ({ value: String(value), label: `${value} 篇` }))} /></div><label className="field article-polish-toggle"><span className="field-label">文风体检自动修正</span><span className="check-line"><input type="checkbox" checked={polish} onChange={(event) => composer.patch({ polish: event.target.checked })} />生成后自动按文风体检意见改写并复检（最多 2 轮，不改善则保留原稿）</span></label></details>}</div>
       {stream.active && <StreamingPreview progress={stream.progress} content={stream.content} label="正在写作…" />}
       </div>
       <footer className="article-composer-footer">
-        <button className="button secondary" disabled={stream.active} onClick={() => { setComposerOpen(false); setComposeError(undefined) }}>取消</button>
+        <button className="button secondary" disabled={stream.active || importing} onClick={() => { setComposerOpen(false); setComposeError(undefined) }}>取消</button>
         {stream.active
           ? <button className="button danger" onClick={stream.cancel}><X size={16} />取消生成</button>
+          : !models.length ? <button className="button primary" disabled={importing || Boolean(outlineIssue)}
+              onClick={() => void importArticle(manualArticleMarkdown(selectedFramework, manualOutline), '手写稿', 'outline')}>
+              <PenLine size={16} />{importing ? '正在创建…' : frameworkId ? '按框架手写' : manualOutline.trim() ? '按提纲手写' : '从空白开始'}
+            </button>
           : <button
               className="button primary"
-              disabled={!models.length || Boolean(outlineIssue)}
+              disabled={Boolean(outlineIssue)}
               onClick={() => void generate()}
-              title={!models.length ? MISSING_MODEL_MESSAGE : undefined}
             >
               <Sparkles size={16} />生成草稿
             </button>}

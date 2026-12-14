@@ -1,4 +1,4 @@
-import type { ProviderModel, ProviderSummary } from './contracts.js'
+import type { PromptModelBinding, ProviderModel, ProviderSummary } from './contracts.js'
 
 export interface ModelOption {
   provider: ProviderSummary
@@ -26,6 +26,12 @@ export function availableModels(providers: ProviderSummary[]): ModelOption[] {
   return providers
     .filter((provider) => provider.enabled && provider.hasApiKey && provider.capabilities.chat)
     .flatMap((provider) => provider.models.filter((model) => model.enabled && (model.kind ?? 'text') === 'text').map((model) => ({ provider, model })))
+}
+
+/** 排版只认提示词的明确绑定，不能在同名模型、历史选择和供应商默认之间静默切换。 */
+export function boundLayoutModel(providers: ProviderSummary[], binding?: PromptModelBinding | null): ModelOption | undefined {
+  if (!binding) return undefined
+  return availableModels(providers).find(({ provider, model }) => provider.id === binding.providerId && model.modelId === binding.modelId)
 }
 
 /** 可用生图模型：已启用 + 可用凭据（密钥或即梦 CLI 登录态）+ 开启生图能力 + 模型类型为生图 */

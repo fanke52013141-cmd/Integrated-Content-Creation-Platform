@@ -172,8 +172,9 @@ try {
     const aligned = await page.locator('.layout-composer').evaluate(el => {
       const theme = el.querySelector('[aria-label="排版主题"]').getBoundingClientRect()
       const collections = el.querySelector('details').getBoundingClientRect()
-      const action = el.querySelector('button.primary').getBoundingClientRect()
-      return theme.bottom <= collections.top && collections.bottom <= action.top
+      const action = el.closest('.layout-controls').querySelector('.layout-generate button.primary').getBoundingClientRect()
+      const scroll = el.closest('.layout-setup').getBoundingClientRect()
+      return theme.bottom <= collections.top && scroll.bottom <= action.top && action.bottom <= window.innerHeight
     })
     if (!aligned) throw new Error('排版主题、公众号合集或生成按钮发生重叠')
   }

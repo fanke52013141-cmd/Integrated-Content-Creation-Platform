@@ -85,6 +85,7 @@ try {
       articleId: article.id, roleIds: [role.id], fallbackProviderId: provider.id, fallbackModel: model
     })
     const beforeStale = second.task.articleVersionNumber
+    for (const opinion of second.task.opinions) for (const problem of opinion.problems) await window.moliu.reviews.updateProblem({ ...problem, adopted: true })
     await saveVersion('# 手工改成的新版本\n\n已经是另一版正文了。')
     let staleRejected = ''
     try {
@@ -92,7 +93,9 @@ try {
     } catch (error) {
       staleRejected = error instanceof Error ? error.message : String(error)
     }
-    for (const opinion of second.task.opinions) for (const problem of opinion.problems) await window.moliu.reviews.updateProblem({ ...problem, adopted: true })
+    const staleMutation = await window.moliu.reviews.setProblemsAdopted(second.task.id, false)
+      .then(() => '', error => String(error))
+    if (!staleMutation.includes('历史意见只读')) throw new Error('旧版评审不能再改动采纳状态')
     const forced = await window.moliu.reviews.apply(second.task.id, provider.id, model, true)
 
     // 3. 部分角色失败记 partial，全部失败记 failed；failed 的任务不能被应用

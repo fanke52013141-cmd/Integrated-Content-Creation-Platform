@@ -150,6 +150,53 @@ describe('本地导出', () => {
 })
 
 describe('整库备份与恢复', () => {
+  it('旧备份不能清除未知交付、核对历史或已收到的回执；相同或更多记录仍可恢复', async () => {
+    const dataPath = tempDataDir('backup-delivery')
+    const db = new AppDatabase(join(dataPath, 'moliu.db'))
+    const workspace = new WorkspaceService(db, dataPath)
+    try {
+      const articleId = seedArticle(db, '交付保护')
+      const articleVersionId = db.getArticle(articleId)!.currentVersionId
+      const layout = db.saveArticleLayout({
+        articleId, articleVersionId, articleStatusSnapshot: 'draft', platform: 'wechat',
+        title: '测试', html: '<p>原始内容</p>', plainText: '原始内容'
+      })
+      const before = await workspace.createBackup()
+      const input = { articleId, layoutId: layout.id, thumbMediaId: 'test', appId: 'wx-test' }
+      const delivery = db.createPublication({
+        ...input, articleVersionId, channelId: 'wechat-official', status: 'unknown', title: layout.title,
+        snapshot: { appId: input.appId, html: layout.html, input }
+      })
+      writeFileSync(join(dataPath, 'images', 'live.png'), TINY_PNG)
+      const pending = await workspace.createBackup()
+      db.workflow.saveResolution(delivery.id, { decision: 'unresolved', note: '保留核对内容', checkedAt: delivery.updatedAt })
+      for (const old of [before, pending]) {
+        await expect(workspace.restoreBackup({ bundleDir: old.path })).rejects.toThrow('交付记录')
+        expect(readFileSync(join(dataPath, 'images', 'live.png'))).toEqual(TINY_PNG)
+        expect(db.workflow.hasUnconfirmedDraft(articleId, articleVersionId, input.appId)).toBe(true)
+        expect(db.workflow.getSnapshot(delivery.id)?.html).toBe(layout.html)
+        expect(db.workflow.getResolution(delivery.id)?.note).toBe('保留核对内容')
+      }
+      const matching = await workspace.createBackup()
+      await expect(workspace.restoreBackup({ bundleDir: matching.path })).resolves.toEqual({ restoredImages: 1 })
+      const previousRollback = readFileSync(join(dataPath, 'moliu.db.pre-restore'))
+      db.updatePublicationOutcome(delivery.id, 'draft', input.thumbMediaId, undefined, 'received-id')
+      expect(() => db.restoreFrom(join(matching.path, 'moliu.db'))).toThrow('交付记录')
+      expect(db.getPublication(delivery.id)?.externalDraftId).toBe('received-id')
+      expect(readFileSync(join(dataPath, 'moliu.db.pre-restore')).equals(previousRollback)).toBe(true)
+      // 在隔离库为备份增加另一条记录，验证不是把“记录条数相等”当作安全条件。
+      const more = join(dataPath, 'more.db')
+      db.backupTo(more)
+      const copy = new AppDatabase(more)
+      try {
+        copy.createPublication({ ...input, articleVersionId, channelId: 'wechat-official', status: 'published', title: layout.title })
+      } finally { copy.close() }
+      db.restoreFrom(more)
+      expect(db.listPublications()).toHaveLength(2)
+      expect(db.getPublication(delivery.id)?.externalDraftId).toBe('received-id')
+    } finally { db.close() }
+  })
+
   it('备份包含快照与图片，恢复回到备份时点并保留改前副本', async () => {
     const dataPath = tempDataDir('backup')
     const database = new AppDatabase(join(dataPath, 'moliu.db'))

@@ -36,7 +36,7 @@ export function LayoutParagraphAnnotations({ markdown, value, onChange, disabled
     <p className="micro-copy">标注应用到生成的排版稿。</p>
     {paragraphs.length === 0 ? <p className="micro-copy">当前文章没有可标注的普通正文段落。</p> : (
       <div className="layout-style-actions">
-        <Select ariaLabel="选择正文段落" value={paragraph} onChange={setParagraph} disabled={disabled} searchable={true}
+        <Select detailed="stacked" ariaLabel="选择正文段落" value={paragraph} onChange={setParagraph} disabled={disabled} searchable={true}
           placeholder="选择正文段落" options={paragraphs.map((entry, index) => ({ value: String(entry.startLine), label: `${index + 1}. ${shorten(entry.text)}` }))} />
         <Select ariaLabel="排版组件" value={kind} onChange={next => setKind(next as LayoutParagraphAnnotation['kind'])}
           disabled={disabled} options={[...kindOptions]} />

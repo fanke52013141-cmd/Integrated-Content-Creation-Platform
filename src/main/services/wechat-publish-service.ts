@@ -325,13 +325,13 @@ export class WechatPublishService {
     if (!layout || !article) throw new Error('排版稿或文章不存在')
     this.database.workflow.assertSaved(article.id)
     if (layout.articleVersionId !== article.currentVersionId) throw new Error('正文已有新版本，请重新排版后复制')
+    if (layout.platform !== 'wechat') throw new Error('请选择微信公众号排版稿')
     const names = localAssetNames(layout.html)
     if (mode === 'placeholders') {
       let count = 0
       const html = layout.html.replace(/<img\b[^>]*>/gi, () => `<p>【图片 ${++count}：请在公众号编辑器手动插入】</p>`)
       return { html, text: html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), imageCount: count }
     }
-    if (layout.platform !== 'wechat') throw new Error('请选择微信公众号排版稿')
     const violations = validateWechatLayout({ html: layout.html, title: layout.title }).filter(item => item.level === 'error')
     if (violations.length) throw new Error(formatViolations(violations))
     this.uploading++

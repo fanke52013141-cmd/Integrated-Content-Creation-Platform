@@ -74,7 +74,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
   const [modelTarget, setModelTarget] = useModelTarget(availableModels(providers), 'moliu:stage-model:review')
   const [lastFailed, setLastFailed] = useState<ReviewFailure[]>([])
   const [roleDialogOpen, setRoleDialogOpen] = useState(false)
-  const [manualTaskId, setManualTaskId] = useState('')
+  const [manualTarget, setManualTarget] = useState<{ articleId: string; articleVersionId: string; taskId?: string }>()
   const [importOpen, setImportOpen] = useState(false)
   const [retrying, setRetrying] = useState(false)
   const [reviewRunning, setReviewRunning] = useState(false)
@@ -207,17 +207,14 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
     }
   }
 
-  async function openManualProblem(): Promise<void> {
-    if (!selectedArticle) return
-    const existing = articleTasks[0]
-    if (existing) { setManualTaskId(existing.id); return }
-    try {
-      const task = await window.moliu.reviews.createManualTask(selectedArticle.id)
-      await refreshTasks(selectedArticle.id)
-      setManualTaskId(task.id)
-    } catch (error) {
-      showToast({ type: 'error', message: errorMessage(error) })
-    }
+  function canAppendProblem(task: ReviewTask): boolean {
+    return task.articleId === selectedArticle?.id && task.articleVersionId === selectedArticle.currentVersionId &&
+      (task.status === 'completed' || task.status === 'partial' || (task.status === 'running' && !task.roleIds.length))
+  }
+
+  function openManualProblem(task = articleTasks.find(canAppendProblem)): void {
+    if (!selectedArticle || needsSavedVersion || (task && !canAppendProblem(task))) return
+    setManualTarget({ articleId: selectedArticle.id, articleVersionId: selectedArticle.currentVersionId, taskId: task?.id })
   }
 
   const toggleRole = (roleId: string, checked: boolean): void => {
@@ -275,7 +272,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
           void refresh().then(() => refreshTasks(articleId)).catch(error => showToast({ type: 'error', message: errorMessage(error) }))
         }} />
         <button className="button secondary" onClick={() => setRoleDialogOpen(true)}><UsersRound size={16} aria-hidden="true" />评审角色</button>
-        <button className="button secondary" disabled={!selectedArticle} onClick={() => void openManualProblem()} title={selectedArticle ? undefined : '先选择一篇文章'}><Plus size={16} />手动加问题</button>
+        <button className="button secondary" disabled={!selectedArticle || needsSavedVersion} onClick={() => openManualProblem()} title={!selectedArticle ? '先选择一篇文章' : needsSavedVersion ? '请先保存正文' : undefined}><Plus size={16} />手动加问题</button>
         <details className="review-more-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
           <summary className="button secondary" aria-label="更多评审操作"><MoreHorizontal size={16} /></summary>
           <div>
@@ -338,7 +335,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
           <p className="inline-alert">评审失败角色：{lastFailed.map((item) => `${item.roleName || '未知角色'}（${item.message.slice(0, 60)}）`).join('；')}<button className="text-button" disabled={retrying} onClick={() => void retryFailed(lastFailed)}>{retrying ? '重跑中…' : `只重跑失败的 ${lastFailed.length} 个角色`}</button></p>
         )}
 
-        {selectedArticle?.status === 'locked' && articleTasks.some((task) => task.status === 'completed') && (
+        {selectedArticle?.status === 'locked' && articleTasks.some((task) => task.status === 'completed' && canAppendProblem(task)) && (
           <NextStepBar text="评审完成，可继续配图" actionLabel="去配图" onAction={() => onNavigate('visuals', { articleId: selectedArticle.id })} />
         )}
 
@@ -351,16 +348,21 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
             />
           ) : articleTasks.map((task) => {
             const status = reviewStatusOf(task, reviewRunning)
+            const editable = canAppendProblem(task) && !needsSavedVersion
+            const historical = isReviewBaselineStale(task, selectedArticle) && task.status !== 'applied'
             return <article className="review-task" data-review-task-id={task.id} key={task.id}>
               <header className="review-task-head">
                 <div>
                   <strong>{markdownTitle(selectedArticle?.rawMarkdown ?? '')}</strong>
-                  <span className={`badge ${status.badge}`}>{status.label}</span>
+                  {(!historical || status.label !== statusLabels.completed) && <span className={`badge ${status.badge}`}>{status.label}</span>}
                   <SourceBadge source={task.importSource} />
-                  {isReviewBaselineStale(task, selectedArticle) && task.status !== 'applied' && (
-                    <span className="badge warning">基线已过期 · 评审第 {task.articleVersionNumber} 版</span>
+                  {historical && (
+                    <span className="badge warning">基线已过期 · 第 {task.articleVersionNumber} 版只读</span>
                   )}
-                  <small>{formatDate(task.createdAt)} · 基于第 {task.articleVersionNumber} 版 · {task.opinions.filter((opinion) => opinion.roleId && task.roleIds.includes(opinion.roleId)).length}/{task.roleIds.length} 个角色有效 · 采纳 {allAdoptedCount(task)} 条问题{highSeverityCount(task) > 0 ? ` · 高严重度 ${highSeverityCount(task)} 条` : ''}</small>
+                  <small>{formatDate(task.createdAt)} · 基于第 {task.articleVersionNumber} 版
+                    {task.roleIds.length > 0 && ` · ${task.opinions.filter(opinion => opinion.roleId && task.roleIds.includes(opinion.roleId)).length}/${task.roleIds.length} 个角色有效`}
+                    {' · '}采纳 {allAdoptedCount(task)} 条问题{highSeverityCount(task) > 0 ? ` · 高严重度 ${highSeverityCount(task)} 条` : ''}
+                  </small>
                   {task.failures.length > 0 && (
                     <small className="review-task-failures">失败：{task.failures.map((item) => `${item.roleName || '未知角色'} ${item.message.slice(0, 40)}`).join('；')}</small>
                   )}
@@ -370,16 +372,16 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
                     <RotateCcw size={16} />{retrying ? '重跑中…' : `只重跑失败的 ${task.failures.length} 个角色`}
                   </button>
                 )}
-                {task.status !== 'applied' && (
+                {editable && (
                   <details className="review-more-actions review-task-more" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
                     <summary className="button secondary compact" aria-label="更多本次评审操作"><MoreHorizontal size={16} /></summary>
                     <div>
-                      <button className="button ghost compact" onClick={() => setManualTaskId(task.id)}><Plus size={16} />手动加问题</button>
+                      <button className="button ghost compact" onClick={() => openManualProblem(task)}><Plus size={16} />手动加问题</button>
                       {allProblemsCount(task) > 0 && <button className="button ghost compact" disabled={stream.active || allAdoptedCount(task) === 0} onClick={() => void setTaskAdopted(task, false)}>全部忽略</button>}
                     </div>
                   </details>
                 )}
-                {task.status !== 'applied' && allProblemsCount(task) > 0 && (
+                {editable && allProblemsCount(task) > 0 && (
                   <button className="button secondary compact" disabled={stream.active || allAdoptedCount(task) === allProblemsCount(task)} onClick={() => void setTaskAdopted(task, true)}>
                     全部采纳
                   </button>
@@ -397,7 +399,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
                   {opinion.overallSuggestion && <p className="review-overall">{opinion.overallSuggestion}</p>}
                   {opinion.problems.length ? opinion.problems.map((problem) => (
                     <label className={`review-problem ${problem.adopted ? 'adopted' : ''}`} key={problem.id}>
-                      <input type="checkbox" name="problemAdopted" autoComplete="off" checked={problem.adopted} onChange={async (event) => {
+                      <input type="checkbox" name="problemAdopted" autoComplete="off" disabled={!editable} checked={problem.adopted} onChange={async (event) => {
                         const adopted = event.target.checked
                         try {
                           await window.moliu.reviews.updateProblem({ ...problem, adopted })
@@ -432,11 +434,11 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
     )}
 
     {roleDialogOpen && <RoleDialog roles={roles} providers={providers} onClose={() => setRoleDialogOpen(false)} onSaved={async () => { setRoleDialogOpen(false); await refresh() }} showToast={showToast} />}
-    {manualTaskId && (
+    {manualTarget && manualTarget.articleId === articleId && (
       <ManualReviewProblemDialog
-        taskId={manualTaskId}
-        onClose={() => setManualTaskId('')}
-        onSaved={() => refreshTasks(selectedArticle?.id ?? '')}
+        target={manualTarget}
+        onClose={() => setManualTarget(undefined)}
+        onSaved={() => refreshTasks(manualTarget.articleId)}
         showToast={showToast}
       />
     )}

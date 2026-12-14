@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { AccountLayoutTemplate, LayoutStyleConfig, SaveAccountLayoutTemplateInput } from '../../shared/contracts.js'
+import { LAYOUT_ENGINE, styleForReflow } from '../../shared/layout-config.js'
 
 interface TemplateRow {
   id: string
@@ -9,6 +10,7 @@ interface TemplateRow {
   theme_id: string
   custom_css: string
   style_config_json: string
+  style_engine: string
   revision: number
   updated_at: string
 }
@@ -16,7 +18,7 @@ interface TemplateRow {
 function mapTemplate(row: TemplateRow): AccountLayoutTemplate {
   return {
     id: row.id, accountId: row.profile_id, name: row.name, themeId: row.theme_id,
-    customCss: row.custom_css || undefined, styleConfig: JSON.parse(row.style_config_json) as LayoutStyleConfig,
+    customCss: row.custom_css || undefined, styleConfig: styleForReflow(JSON.parse(row.style_config_json) as LayoutStyleConfig, row.style_engine, 'wechat'),
     revision: row.revision, updatedAt: row.updated_at
   }
 }
@@ -73,16 +75,16 @@ export class AccountLayoutTemplateRepository {
       if (input.id) {
         const result = this.db.prepare(`
           UPDATE account_layout_templates
-          SET name=?,theme_id=?,custom_css=?,style_config_json=?,revision=revision+1,updated_at=?
+          SET name=?,theme_id=?,custom_css=?,style_config_json=?,style_engine=?,revision=revision+1,updated_at=?
           WHERE profile_id=? AND id=? AND revision=?
-        `).run(name, input.themeId, input.customCss ?? '', styleJson, updatedAt, input.accountId, id, input.expectedRevision)
+        `).run(name, input.themeId, input.customCss ?? '', styleJson, LAYOUT_ENGINE, updatedAt, input.accountId, id, input.expectedRevision)
         if (!result.changes) throw new Error('模板已更新或删除，请重新载入模板库')
       } else {
         if (!this.db.prepare('SELECT 1 FROM account_profiles WHERE id=?').get(input.accountId)) throw new Error('账号不存在')
         this.db.prepare(`
-          INSERT INTO account_layout_templates(id,profile_id,name,theme_id,custom_css,style_config_json,revision,updated_at)
-          VALUES (?,?,?,?,?,?,1,?)
-        `).run(id, input.accountId, name, input.themeId, input.customCss ?? '', styleJson, updatedAt)
+          INSERT INTO account_layout_templates(id,profile_id,name,theme_id,custom_css,style_config_json,style_engine,revision,updated_at)
+          VALUES (?,?,?,?,?,?,?,1,?)
+        `).run(id, input.accountId, name, input.themeId, input.customCss ?? '', styleJson, LAYOUT_ENGINE, updatedAt)
       }
       return {
         id, accountId: input.accountId, name, themeId: input.themeId, customCss: input.customCss || undefined,

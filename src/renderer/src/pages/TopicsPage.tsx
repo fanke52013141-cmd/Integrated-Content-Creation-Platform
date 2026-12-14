@@ -1,6 +1,6 @@
 import { SourcePlatformIcon } from '../components/SourcePlatformIcon'
 import { orderTopicDialogFields } from '../topic-dialog-fields'
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   BookmarkCheck,
   ChevronDown,
@@ -46,7 +46,7 @@ import { ManualTopicDialog } from '../components/ManualTopicDialog'
 import { SourceBadge } from '../components/SourceBadge'
 import { useGenerationStream, isCancelError } from '../hooks/useGenerationStream'
 import {
-  filterTopicList, LEGACY_TOPIC_SEED, MAX_TOPIC_ACCOUNTS, MAX_TOPIC_FAVORITES, MAX_TOPIC_SEEDS,
+  filterTopicList, ideaAlreadySaved, LEGACY_TOPIC_SEED, MAX_TOPIC_ACCOUNTS, MAX_TOPIC_FAVORITES, MAX_TOPIC_SEEDS,
   readTopicDraft, topicInputError, topicSeedLines, topicTitleField, writeTopicDraft, type TopicDraft
 } from '../../../shared/topic-composer'
 import { availableModels, decodeModelTarget, encodeModelTarget, useModelTarget } from '../lib/models'
@@ -57,6 +57,7 @@ type TopicView = 'drafts' | 'library'
 interface TopicsPageProps {
   accounts: AccountProfileSummary[]
   providers: ProviderSummary[]
+  onRefresh(): Promise<void>
   currentAccountId?: string
   focusTopicId?: string
   onNavigate(route: RouteId, params?: Record<string, string>): void
@@ -66,6 +67,7 @@ interface TopicsPageProps {
 export function TopicsPage({
   accounts,
   providers,
+  onRefresh,
   currentAccountId,
   focusTopicId,
   onNavigate,
@@ -80,14 +82,20 @@ export function TopicsPage({
   const [view, setView] = useState<TopicView>('drafts')
   const lockedAccounts = useMemo(() => accounts.filter((account) => account.status === 'locked'), [accounts])
   const currentLockedId = lockedAccounts.find((account) => account.id === currentAccountId)?.id
-  const [accountIds, setAccountIds] = useState<Set<string>>(() => new Set(currentLockedId ? [currentLockedId] : []))
   const [draft, setDraft] = useState(() => readTopicDraft(localStorage, currentAccountId))
+  const activeDraft = useRef<TopicDraft | undefined>(draft)
+  const ideaInFlight = useRef(false)
+  const accountIds = useMemo(() => new Set(draft.accountIds ?? (currentLockedId ? [currentLockedId] : [])), [draft.accountIds, currentLockedId])
+  const invalidAccounts = [...accountIds].some(id => !lockedAccounts.some(account => account.id === id))
+  const alreadySaved = ideaAlreadySaved(draft, accountIds, topics)
   const [legacySeed, setLegacySeed] = useState(() => localStorage.getItem(LEGACY_TOPIC_SEED))
   const [draftError, setDraftError] = useState('')
   const [savingIdea, setSavingIdea] = useState(false)
-  const { seedKeyword } = draft
+  const { seedKeyword, count = 3, poolMode = 'round-robin' } = draft
   const favoriteIds = useMemo(() => new Set(draft.favoriteIds), [draft])
-  function updateDraft(next: TopicDraft): void {
+  function updateDraft(changes: Partial<TopicDraft>): void {
+    const next = { ...draft, accountIds: [...accountIds], ...changes }
+    activeDraft.current = next
     setDraft(next)
     try {
       writeTopicDraft(localStorage, currentAccountId, next)
@@ -96,8 +104,6 @@ export function TopicsPage({
       setDraftError('本地暂存失败，请先保存想法再离开。')
     }
   }
-  const [count, setCount] = useState(3)
-  const [poolMode, setPoolMode] = useState<'round-robin' | 'exhaustive'>('round-robin')
   const [lastFailed, setLastFailed] = useState<Array<{ index: number; message: string; taskId?: string; accountId?: string; seedKeyword?: string }>>([])
   const [listQuery, setListQuery] = useState('')
   const [accountFilter, setAccountFilter] = useState<'all' | 'current'>('all')
@@ -109,21 +115,16 @@ export function TopicsPage({
 
   // 切换侧栏账号时原子替换主题、来源和账号池，不让旧账号出现在新账号的首帧或提交中。
   useLayoutEffect(() => {
-    setDraft(readTopicDraft(localStorage, currentAccountId))
+    const next = readTopicDraft(localStorage, currentAccountId)
+    activeDraft.current = next
+    setDraft(next)
     setDraftError('')
-    setAccountIds(new Set(currentLockedId ? [currentLockedId] : []))
     setManualOpen(false)
-  }, [currentAccountId, currentLockedId])
+    return () => { activeDraft.current = undefined }
+  }, [currentAccountId])
 
   const models = useMemo(() => availableModels(providers), [providers])
   const [modelTarget, setModelTarget] = useModelTarget(models, undefined, 'topic.generate')
-
-  useEffect(() => {
-    setAccountIds((current) => {
-      const valid = new Set([...current].filter((id) => lockedAccounts.some((account) => account.id === id)))
-      return valid.size === current.size ? current : valid
-    })
-  }, [currentAccountId, lockedAccounts])
 
   // 只去重，不截断。超限时保留整份输入，按钮和键盘快捷键共用同一条校验。
   const seedKeywords = useMemo(() => topicSeedLines(seedKeyword), [seedKeyword])
@@ -201,7 +202,7 @@ export function TopicsPage({
   }), [showToast])
 
   async function saveIdea(): Promise<void> {
-    if (savingIdea || loading || invalidFavorites) return
+    if (ideaInFlight.current || alreadySaved || loading || invalidFavorites || invalidAccounts) return
     if (inputError || seedKeywords.length !== 1) {
       return showToast({ type: 'error', message: inputError || '一次可保存一个想法，请填写一句主题。' })
     }
@@ -209,6 +210,7 @@ export function TopicsPage({
     const titleField = topicTitleField(schema)
     const fields = Object.fromEntries(schema.map((field) => [field.name, '']))
     fields[titleField] = title
+    ideaInFlight.current = true
     setSavingIdea(true)
     try {
       const saved = await window.moliu.topics.save({
@@ -216,23 +218,35 @@ export function TopicsPage({
         status: 'draft', source: 'manual', fields
       })
       setTopics((existing) => [saved, ...existing.filter((item) => item.id !== saved.id)])
+      // 慢响应不得将已切换的账号、已修改的主题恢复成提交时的状态。
+      if (activeDraft.current !== draft) return
+      updateDraft({ savedIdeaId: saved.id })
       setListQuery('')
       setAccountFilter('all')
       setView('drafts')
       showToast({ type: 'success', message: '想法已保存到选题草稿，可继续修改或用 AI 扩写' })
     } catch (error) {
+      // 另一窗口可能在点击后解锁账号或归档热点。刷新来源，让用户在原输入框中核对。
+      if (activeDraft.current === draft) await Promise.allSettled([onRefresh(), refresh()])
       showToast({ type: 'error', message: errorMessage(error) })
     } finally {
+      ideaInFlight.current = false
       setSavingIdea(false)
     }
   }
 
   async function generate(): Promise<void> {
-    if (loading || invalidFavorites || stream.active) return
+    if (loading || invalidFavorites || invalidAccounts || stream.active) return
     if (inputError) return showToast({ type: 'error', message: inputError })
     if (!seedKeywords.length) return showToast({ type: 'error', message: '请填写热点关键词或主题（每行一个）' })
     if (!models.length) {
       if (draftError) return showToast({ type: 'error', message: draftError })
+      // 热点带入、旧草稿可能没有显式账号池。在离开页面前冻结这一次的真实选择。
+      try {
+        writeTopicDraft(localStorage, currentAccountId, { ...draft, accountIds: [...accountIds] })
+      } catch {
+        return setDraftError('本地暂存失败，请先保存想法再离开。')
+      }
       return onNavigate('providers', { returnTo: 'topics' })
     }
     const target = decodeModelTarget(modelTarget)
@@ -331,11 +345,11 @@ export function TopicsPage({
         title="选题生成"
         secondaryActions={<>
           <button className="button secondary" onClick={() => onNavigate('hotspots')}>从热点找选题</button>
-          <button className="button secondary" disabled={loading || invalidFavorites} onClick={() => setManualOpen(true)}>手动新建</button>
+          <button className="button secondary" disabled={loading || invalidFavorites || invalidAccounts} onClick={() => setManualOpen(true)}>手动新建</button>
           <details className="topic-page-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
             <summary className="button secondary" aria-label="更多选题操作"><MoreHorizontal size={16} /></summary>
             <div>
-              <button className="button ghost compact" onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button>
+              <button className="button ghost compact" disabled={invalidAccounts} onClick={() => setImportOpen(true)}><FileUp size={16} />导入</button>
               <ExportMenu label={`导出当前 ${displayedTopics.length} 条`} disabled={exporting || !displayedTopics.length} onExport={(format) => void exportTopics(format)} />
               <ExportMenu label="导出全部账号…" disabled={exporting || !topics.length} onExport={(format) => void exportTopics(format, true)} />
               <button className="button ghost compact" onClick={() => setSchemaOpen(true)}>配置选题字段</button>
@@ -346,7 +360,7 @@ export function TopicsPage({
           ) : (
             <button
               className="button primary"
-              disabled={stream.active || loading || Boolean(inputError) || invalidFavorites}
+              disabled={stream.active || loading || Boolean(inputError) || invalidFavorites || invalidAccounts}
               onClick={() => void generate()}
               title={inputError || (!models.length ? MISSING_MODEL_MESSAGE : undefined)}
             >
@@ -388,12 +402,12 @@ export function TopicsPage({
                           autoComplete="off"
                           checked={accountIds.has(account.id)}
                           disabled={accountIds.size >= MAX_TOPIC_ACCOUNTS && !accountIds.has(account.id)}
-                          onChange={(event) => setAccountIds((current) => {
-                            const next = new Set(current)
+                          onChange={(event) => {
+                            const next = new Set(accountIds)
                             if (event.target.checked) next.add(account.id)
                             else next.delete(account.id)
-                            return next
-                          })}
+                            updateDraft({ accountIds: [...next] })
+                          }}
                         />
                         {account.name}
                       </label>
@@ -401,6 +415,9 @@ export function TopicsPage({
                     {!accountIds.size && <p className="micro-copy">{currentAccountId && !currentLockedId ? '当前账号尚未锁定，' : ''}当前为通用创作。</p>}
                     {lockedAccounts.length > MAX_TOPIC_ACCOUNTS && <p className="micro-copy">单次最多选择 {MAX_TOPIC_ACCOUNTS} 个账号。</p>}
                   </div>
+                  {invalidAccounts && <p className="inline-alert" role="alert">部分账号已解锁或删除，请核对。
+                    <button className="text-button" onClick={() => updateDraft({ accountIds: selectedAccounts.map(item => item.id) })}>移除失效账号</button>
+                  </p>}
                 </div>
                 <label className="field topic-keyword-field">
                   <span>主题方向</span>
@@ -408,7 +425,7 @@ export function TopicsPage({
                     name="seedKeyword"
                     autoComplete="off"
                     value={seedKeyword}
-                    onChange={(event) => updateDraft({ ...draft, seedKeyword: event.target.value })}
+                    onChange={(event) => updateDraft({ seedKeyword: event.target.value })}
                     onKeyDown={(event) => {
                       if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
                         event.preventDefault()
@@ -420,8 +437,8 @@ export function TopicsPage({
                   />
                 </label>
                 <div className="topic-idea-actions">
-                  <button className="button secondary compact" disabled={savingIdea || loading || invalidFavorites || !seedKeywords.length || Boolean(inputError)} onClick={() => void saveIdea()}>
-                    <Save size={15} />先保存想法
+                  <button className="button secondary compact" disabled={savingIdea || alreadySaved || loading || invalidFavorites || invalidAccounts || !seedKeywords.length || Boolean(inputError)} onClick={() => void saveIdea()}>
+                    <Save size={15} />{alreadySaved ? '想法已保存' : savingIdea ? '保存中…' : '先保存想法'}
                   </button>
                   <small>{seedKeywords.length} / {MAX_TOPIC_SEEDS} 个主题</small>
                 </div>
@@ -431,7 +448,7 @@ export function TopicsPage({
                   localStorage.removeItem(LEGACY_TOPIC_SEED)
                   setLegacySeed(null)
                 }}>恢复到当前输入框</button></p>}
-                {invalidFavorites && <p className="inline-alert" role="alert">部分热点已删除或归档，请核对后继续。
+                {invalidFavorites && <p className="inline-alert" role="alert">部分热点已删除或归档，请核对。
                   <button className="text-button" onClick={() => updateDraft({ ...draft, favoriteIds: selectedFavorites.map(item => item.id) })}>移除失效引用</button>
                 </p>}
                 <details className="topic-favorites-picker">
@@ -470,7 +487,7 @@ export function TopicsPage({
                 </label>
                 <div className="field topic-count-field">
                   <span className="field-label">生成数量</span>
-                  <Segmented ariaLabel="数量" value={String(count)} onChange={(value) => setCount(Number(value))} options={[1, 2, 3, 4, 5].map((value) => ({ value: String(value), label: `${value} 条` }))} />
+                  <Segmented ariaLabel="数量" value={String(count)} onChange={(value) => updateDraft({ count: Number(value) })} options={[1, 2, 3, 4, 5].map((value) => ({ value: String(value), label: `${value} 条` }))} />
                 </div>
                 {(accountIds.size > 1 || seedKeywords.length > 1) && (
                   <div className="field topic-count-field">
@@ -478,7 +495,7 @@ export function TopicsPage({
                     <Segmented
                       ariaLabel="分配方式"
                       value={poolMode}
-                      onChange={(value) => setPoolMode(value)}
+                      onChange={(value) => updateDraft({ poolMode: value })}
                       options={[
                         { value: 'round-robin', label: '轮询', title: `轮换搭配账号与关键词，共 ${count} 条` },
                         { value: 'exhaustive', label: '穷举', title: '账号 × 关键词全组合，每组各出 count 条' }

@@ -16,7 +16,8 @@ import markdownLang from 'highlight.js/lib/languages/markdown'
 import type { LayoutPreviewSampleInput, LayoutStyleConfig, CreateArticleLayoutInput, LayoutPlatform, LayoutPlan, LayoutPlanInsertion, LayoutPreviewResult, LayoutStructureSnapshot } from '../../shared/contracts.js'
 import type { AppDatabase } from '../database.js'
 import { articleBlocks } from '../../shared/visual-studio.js'
-import { normalizeStyleConfig, resolveLayoutSectionOrder } from '../../shared/layout-config.js'
+import { STANDARD_LAYOUT_SAMPLE } from '../../shared/layout-component-registry.js'
+import { LAYOUT_ENGINE, normalizeStyleConfig, resolveLayoutSectionOrder } from '../../shared/layout-config.js'
 import { WECHAT_LAYOUT_SAMPLE_IMAGES, WECHAT_LAYOUT_SAMPLE_MARKDOWN } from './wechat-layout-samples.js'
 import { buildLayoutThemeCss, DEFAULT_LAYOUT_THEME_ID, listLayoutThemes } from './layout-themes.js'
 import { validateWechatLayout } from './layout-validator.js'
@@ -101,49 +102,6 @@ md.renderer.rules.image = (tokens, index, options, _env, renderer): string => {
 
 installLayoutComponents(md)
 
-const LAYOUT_SAMPLE_MARKDOWN = `# 固定版式标准样稿
-
-这是用于校准账号版式的标准样稿。调整样式时，请同时观察正文密度、标题层级、引用、图片说明和复杂内容。
-
-::: lead 先用一句话说明读者能解决什么问题，再展开背景。
-:::
-
-## 二级标题 · 章节层级
-
-正文段落用于检查阅读节奏。重点内容会以**强调文字**呈现，行内代码例如 \`const layout = 'consistent'\` 也应保持清晰。这里有一条[外部参考链接](https://example.com/reference)，公众号输出会把它转换成文末脚注。
-
-### 三级标题 · 小节层级
-
-![图片说明会显示在图片下方，用于验证图注字号与颜色](https://sample.invalid/layout-preview.png)
-
-> 这是一段引用示例。它用于检查背景、边线、留白和多行文本的阅读效果。
-
-- 无序列表第一项
-- 无序列表第二项
-  - 嵌套列表项目
-
-1. 有序列表第一项
-2. 有序列表第二项
-
-::: key 对比不同方案时，先说明判断依据，再给出建议。
-:::
-
-| 项目 | 说明 |
-| --- | --- |
-| 标题 | 文章标题与正文分开 |
-| 版式 | 新文章沿用账号当前版本 |
-
-\`\`\`text
-代码块示例：检查背景、缩进和长行换行
-\`\`\`
-
----
-
-::: ok 读者可以从一个低风险的小任务开始，把效果和人工做法对比。
-:::
-
-最后一段用于观察分割线后的收尾空间。`
-
 export class ArticleLayoutService {
   constructor(private readonly database: AppDatabase) {}
 
@@ -192,7 +150,7 @@ export class ArticleLayoutService {
   }
 
   previewSample(input: LayoutPreviewSampleInput) {
-    const markdown = input.sampleId ? WECHAT_LAYOUT_SAMPLE_MARKDOWN[input.sampleId] : LAYOUT_SAMPLE_MARKDOWN
+    const markdown = input.sampleId ? WECHAT_LAYOUT_SAMPLE_MARKDOWN[input.sampleId] : STANDARD_LAYOUT_SAMPLE
     const rendered = renderLayoutMarkdown(markdown, input.platform, input.themeId, input.customCss, input.platform === 'wechat' ? normalizeStyleConfig(input.styleConfig) : input.styleConfig)
     const sampleImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4/eErAAWaAtFiNrgxAAAAAElFTkSuQmCC'
     const fixtureImage = input.sampleId && WECHAT_LAYOUT_SAMPLE_IMAGES[input.sampleId]
@@ -218,7 +176,7 @@ export class ArticleLayoutService {
         themeId: output.themeId, ...(customCss ? { customCss } : {}), ...(styleConfig ? { styleConfig } : {}),
         ...(input.plan ? { plan: input.plan } : {}), ...(structure ? { structure } : {})
       },
-      renderEngineVersion: 'mly-layout-v7',
+      renderEngineVersion: LAYOUT_ENGINE,
       ...output
     })
     return { ...saved, violations: [...violations, ...checks] }
@@ -347,6 +305,7 @@ export function extractArticleTitle(markdown: string): { title: string; body: st
  * 后续 renderLayoutMarkdown 会再次提取标题，不受本函数影响。
  */
 function prepareLayoutMarkdown(article: { rawMarkdown: string; currentVersionId: string }, platform: LayoutPlatform, plan?: LayoutPlan): string {
+  if (platform === 'xiaohongshu' && plan) throw new Error('小红书不使用排版方案，请移除方案后重新生成')
   const annotations = plan?.annotations
   if (annotations?.items.length) {
     if (platform !== 'wechat') throw new Error('逐段标注仅支持公众号排版')

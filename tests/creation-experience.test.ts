@@ -70,6 +70,21 @@ describe('F03 排版选中态限定在当前文章内', () => {
     expect(resolveLayoutSelection(layouts, 'B', 'la1')).toBe('lb1')
     expect(resolveLayoutSelection(layouts, 'C', 'la1')).toBe('')
   })
+  it('按文章、平台、版本匹配；不自动回退到历史稿或跨平台稿', () => {
+    const rows = [
+      { id: 'other', articleId: 'B', platform: 'wechat', articleVersionId: 'v2' },
+      { id: 'old', articleId: 'A', platform: 'wechat', articleVersionId: 'v1' },
+      { id: 'web', articleId: 'A', platform: 'web', articleVersionId: 'v2' },
+      { id: 'current', articleId: 'A', platform: 'wechat', articleVersionId: 'v2' }
+    ]
+    const scope = { platform: 'wechat', articleVersionId: 'v2' }
+    expect(resolveLayoutSelection(rows, 'A', '', scope)).toBe('current')
+    expect(resolveLayoutSelection(rows, 'A', 'other', scope)).toBe('current')
+    expect(resolveLayoutSelection(rows, 'A', 'web', scope)).toBe('current')
+    expect(resolveLayoutSelection(rows, 'A', 'current', { ...scope, platform: 'xiaohongshu' })).toBe('')
+    expect(resolveLayoutSelection(rows, 'A', '', { ...scope, articleVersionId: 'v3' })).toBe('')
+    expect(resolveLayoutSelection(rows, 'A', 'old', scope)).toBe('old')
+  })
   it('A→B→A 且当前稿被删除后回落到该文章最近稿', () => {
     const remaining = layouts.filter((item) => item.id !== 'la1')
     expect(resolveLayoutSelection(remaining, 'A', 'la1')).toBe('la2')
@@ -239,6 +254,7 @@ describe('F07/F14 评审任务真实状态与版本基线', () => {
       String(request.messages.at(-1)?.content ?? '').includes('<成稿>') ? opinion : '# 应用评审后的标题\n\n已按采纳意见修改。'))
     const service = new ReviewService(database, gateway, new ArticleGenerator(database, gateway, prompts))
     const { task } = await service.start({ articleId, roleIds, fallbackProviderId: PROVIDER_ID, fallbackModel: MODEL_ID })
+    for (const opinion of task.opinions) for (const problem of opinion.problems) database.updateReviewProblem({ ...problem, adopted: true })
     database.saveArticle({
       id: articleId, materialIds: [], manualOutline: '大纲', status: 'locked',
       rawMarkdown: '# 原标题\n\n手工改成的 V2。', source: 'manual'
@@ -246,7 +262,7 @@ describe('F07/F14 评审任务真实状态与版本基线', () => {
     const staleArticle = database.getArticle(articleId)!
     expect(isReviewBaselineStale(task, staleArticle)).toBe(true)
     await expect(service.apply(task.id, PROVIDER_ID, MODEL_ID)).rejects.toThrow(/第 1 版|第 2 版/)
-    for (const opinion of task.opinions) for (const problem of opinion.problems) database.updateReviewProblem({ ...problem, adopted: true })
+    expect(() => database.setReviewTaskProblemsAdopted(task.id, false)).toThrow('历史意见只读')
     const applied = await service.apply(task.id, PROVIDER_ID, MODEL_ID, { force: true })
     expect(applied.currentVersionId).not.toBe(task.articleVersionId)
     database.close()

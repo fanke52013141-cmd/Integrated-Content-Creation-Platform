@@ -8,6 +8,11 @@ export const LEGACY_TOPIC_SEED = 'moliu:draft:topic-seed'
 export interface TopicDraft {
   seedKeyword: string
   favoriteIds: string[]
+  /** 未设置 = 沿用当前账号；空数组 = 明确选择通用创作。不可混用。 */
+  accountIds?: string[]
+  savedIdeaId?: string
+  count?: number
+  poolMode?: 'round-robin' | 'exhaustive'
 }
 
 export function topicDraftKey(accountId?: string): string {
@@ -20,7 +25,17 @@ export function readTopicDraft(storage: Pick<Storage, 'getItem'>, accountId?: st
     const value = JSON.parse(storage.getItem(topicDraftKey(accountId)) ?? 'null')
     if (typeof value?.seedKeyword === 'string' && Array.isArray(value.favoriteIds) &&
         value.favoriteIds.every((id: unknown) => typeof id === 'string')) {
-      return { seedKeyword: value.seedKeyword, favoriteIds: [...new Set<string>(value.favoriteIds)] }
+      const draft: TopicDraft = { seedKeyword: value.seedKeyword, favoriteIds: [...new Set<string>(value.favoriteIds)] }
+      if (value.accountIds !== undefined) {
+        if (!Array.isArray(value.accountIds) || !value.accountIds.every((id: unknown) => typeof id === 'string' && id.trim())) {
+          return { seedKeyword: '', favoriteIds: [] }
+        }
+        draft.accountIds = [...new Set<string>(value.accountIds)]
+      }
+      if (typeof value.savedIdeaId === 'string' && value.savedIdeaId) draft.savedIdeaId = value.savedIdeaId
+      if (Number.isInteger(value.count) && value.count >= 1 && value.count <= 5) draft.count = value.count
+      if (value.poolMode === 'round-robin' || value.poolMode === 'exhaustive') draft.poolMode = value.poolMode
+      return draft
     }
   } catch { /* 无法解析的旧缓存不参与生成 */ }
   return { seedKeyword: '', favoriteIds: [] }
@@ -28,8 +43,18 @@ export function readTopicDraft(storage: Pick<Storage, 'getItem'>, accountId?: st
 
 export function writeTopicDraft(storage: Pick<Storage, 'setItem' | 'removeItem'>, accountId: string | undefined, draft: TopicDraft): void {
   const key = topicDraftKey(accountId)
-  if (!draft.seedKeyword && !draft.favoriteIds.length) storage.removeItem(key)
+  if (!draft.seedKeyword && !draft.favoriteIds.length && !draft.accountIds && !draft.count && !draft.poolMode) storage.removeItem(key)
   else storage.setItem(key, JSON.stringify(draft))
+}
+
+/** 只去除本输入框已保存的同一想法，避免误伤其他同名选题、编辑后的正文及另一个账号。 */
+export function ideaAlreadySaved(draft: TopicDraft, accountIds: Set<string>, topics: Topic[]): boolean {
+  if (!draft.savedIdeaId) return false
+  const saved = topics.find(topic => topic.id === draft.savedIdeaId)
+  const seeds = topicSeedLines(draft.seedKeyword)
+  return Boolean(saved && seeds.length === 1 && saved.seedKeyword === seeds[0] &&
+    saved.accountIds.length === accountIds.size && saved.accountIds.every(id => accountIds.has(id)) &&
+    saved.relatedHotIds.length === draft.favoriteIds.length && saved.relatedHotIds.every(id => draft.favoriteIds.includes(id)))
 }
 
 export function topicSeedLines(text: string): string[] {

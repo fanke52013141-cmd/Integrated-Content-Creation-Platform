@@ -1,5 +1,5 @@
 import { NumberInput } from '../components/NumberInput'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Code2, Copy, FileDown, FileText, ImageDown, Moon, Save, Smartphone, Sparkles, Trash2, X } from 'lucide-react'
 import type { AccountLayoutTemplate, AccountLayoutVersion, AccountProfileSummary, CreateArticleLayoutInput, LayoutPreviewResult, LayoutStyleConfig, ArticleGenre, ArticleLayout, ArticleSummary, LayoutGenreInfo, LayoutPlan, LayoutParagraphAnnotation, LayoutPlatform, LayoutThemeInfo, ProviderSummary, SkillRoundTrace } from '../../../shared/contracts'
 import type { RouteId } from '../components/Layout'
@@ -12,41 +12,36 @@ import { SourceBadge } from '../components/SourceBadge'
 import { EmptyState } from '../components/EmptyState'
 import { useConfirm } from '../components/useConfirm'
 import { errorMessage, formatDate, markdownTitle, NEED_ARTICLE_MESSAGE } from '../lib'
-import { isRecentlyUsedTheme, orderThemesByRecency, resolveLayoutSelection } from '../../../shared/creation-state'
+import { orderThemesByRecency, resolveLayoutSelection } from '../../../shared/creation-state'
 import { useReportWork } from '../active-work'
 import { layoutIdentityLabel, publishLayoutParams } from '../../../shared/publish-layout'
 import { useWorkDraft } from '../hooks/useWorkDraft'
 import { SavedVersionGate } from '../components/SavedVersionGate'
 import { LayoutStyleFields } from '../components/layout/LayoutStyleFields'
 import { LayoutParagraphAnnotations } from '../components/layout/LayoutParagraphAnnotations'
-import { ThemeGallery } from '../components/layout/ThemeGallery'
+import { LayoutThemePicker } from '../components/layout/LayoutThemePicker'
+import { LAYOUT_RECIPES } from '../../../shared/layout-component-registry'
 import { FlowPreviewFrame } from '../components/layout/FlowPreviewFrame'
 import { SourceWarnings } from '../components/layout/SourceWarnings'
 import { WechatCompatibilityReport } from '../components/layout/WechatCompatibilityReport'
 import { layoutPreviewDocument } from '../components/layout/preview-document'
-import { DEFAULT_STYLE_CONFIG, normalizeStyleConfig, sameStyleConfig } from '../../../shared/layout-config'
+import { DEFAULT_STYLE_CONFIG, normalizeStyleConfig, sameStyleConfig, styleForReflow, styleFromPreset } from '../../../shared/layout-config'
 import { WECHAT_LAYOUT_SAMPLE_OPTIONS } from '../../../shared/wechat-layout-samples'
 import { contrastRatio, ensureDarkSafeAccent } from '../../../shared/render-measure'
-import { availableModels, decodeModelTarget, encodeModelTarget, useModelTarget } from '../lib/models'
+import type { PromptModelBinding } from '../../../shared/contracts'
+import { boundLayoutModel } from '../../../shared/model-options'
 
 const platformNames: Record<LayoutPlatform, string> = { wechat: '微信公众号', xiaohongshu: '小红书', web: '通用网页' }
 
-/** 文章类型的中文名。用于把主题的 suitedFor（英文 id）显示为可读文字 */
-const genreLabels: Record<ArticleGenre, string> = {
-  tutorial: '教程攻略',
-  analysis: '深度分析',
-  narrative: '叙事随笔',
-  professional: '专业科技',
-  listicle: '清单盘点'
-}
 const platformHints: Record<LayoutPlatform, string> = { wechat: '可直接推送草稿箱', xiaohongshu: '可复制文案或导出分页图', web: '通用网页样式' }
 /** 各平台标题字数上限（0 = 不限） */
 const titleLimits: Record<LayoutPlatform, number> = { wechat: 64, xiaohongshu: 20, web: 0 }
 
 
-export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
+export function LayoutsPage({ onNavigate, focusArticleId, initialPlatform = 'wechat', showToast }: {
   onNavigate(route: RouteId, params?: Record<string, string>): void
   focusArticleId?: string
+  initialPlatform?: LayoutPlatform
   showToast(toast: ToastState): void
 }): React.JSX.Element {
   const { confirm, ConfirmPortal } = useConfirm()
@@ -70,7 +65,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
   const [accountLayoutError, setAccountLayoutError] = useState('')
   const [settingsKey, setSettingsKey] = useState('')
   const [articleId, setArticleId] = useState('')
-  const [platform, setPlatform] = useState<LayoutPlatform>('wechat')
+  const [platform, setPlatform] = useState<LayoutPlatform>(initialPlatform)
   /** 暗色预览：模拟微信暗黑模式的底色，检查主题在暗色下的可读性（近似模拟） */
   const [darkPreview, setDarkPreview] = useState(false)
   const [themeId, setThemeId] = useState('editorial')
@@ -82,13 +77,15 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
   const [exportingImage, setExportingImage] = useState<'long' | 'pages'>()
   const [exportedPages, setExportedPages] = useState<{ layoutId: string; message: string; path: string }>()
   const [providers, setProviders] = useState<ProviderSummary[]>([])
+  const [planBinding, setPlanBinding] = useState<PromptModelBinding | null>()
+  const [bindingError, setBindingError] = useState('')
   const [plan, setPlan] = useState<LayoutPlan | null>(null)
   const [annotationDraft, setAnnotationDraft] = useState<(NonNullable<LayoutPlan['annotations']> & { articleId: string }) | null>(null)
   const [annotationEpoch, setAnnotationEpoch] = useState(0)
   const [planMeta, setPlanMeta] = useState<{ extractionMatched: boolean; warnings: string[]; paragraphCount: number; skillTrace?: SkillRoundTrace[] } | null>(null)
   const [planBusy, setPlanBusy] = useState(false)
   const [planEnabled, setPlanEnabled] = useState(true)
-  const [useLayoutSkill, setUseLayoutSkill] = useState(true)
+  const [useLayoutSkill, setUseLayoutSkill] = useState(false)
   const [livePreview, setLivePreview] = useState<LayoutPreviewResult | null>(null)
   const [livePreviewError, setLivePreviewError] = useState('')
   const [showLivePreview, setShowLivePreview] = useState(true)
@@ -97,24 +94,25 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
   const [samplePreview, setSamplePreview] = useState<LayoutPreviewResult | null>(null)
   const [samplePreviewLoading, setSamplePreviewLoading] = useState(false)
 
-  // 选中态始终限定在当前文章的排版稿集合内：切文章不会出现侧栏是 B、预览是 A
-  const effectiveSelectedId = useMemo(() => resolveLayoutSelection(layouts, articleId, selectedId), [layouts, articleId, selectedId])
-  const selected = layouts.find((item) => item.id === effectiveSelectedId)
-  // 样稿和实时预览尚未保存，不能把其下方默认选中的另一份旧稿当作交付内容。
-  const publishLayout = useMemo(() => selected?.platform === 'wechat' && !showingSamplePreview && !(showLivePreview && platform === 'wechat')
-    ? publishLayoutParams(selected) : undefined, [selected, showingSamplePreview, showLivePreview, platform])
-  const articleLayouts = useMemo(() => layouts.filter((item) => item.articleId === articleId), [layouts, articleId])
-  // 暗色安全兜底（批次 7）：暗色预览时若用户强调色在 #191919 上对比不足，计算安全变体仅用于预览并提示；正式排版稿不变
-  const darkAccent = useMemo(() => {
-    if (!darkPreview || !styleConfig.accentColor) return null
-    const safe = ensureDarkSafeAccent(styleConfig.accentColor)
-    return safe.adjusted ? { from: styleConfig.accentColor, to: safe.color, contrast: safe.contrast, original: contrastRatio(styleConfig.accentColor, '#191919') } : null
-  }, [darkPreview, styleConfig.accentColor])
   const { article, error: selectionError } = useSelectedArticle(articleId, articles)
-  const scope = `${articleId}:${article?.accountId ?? ''}:${platform}`
+  const articleLayouts = useMemo(() => layouts.filter(item => item.articleId === articleId && item.platform === platform), [layouts, articleId, platform])
+  const effectiveSelectedId = article
+    ? resolveLayoutSelection(articleLayouts, articleId, selectedId, { platform, articleVersionId: article.currentVersionId })
+    : ''
+  const selected = articleLayouts.find(item => item.id === effectiveSelectedId)
+  // 校样跟随编辑项，已保存稿只读自己的快照。新编辑的品牌色不能串色到老稿。
+  const proofTheme = showingSamplePreview ? themeId : selected?.layoutConfigSnapshot?.themeId ?? selected?.themeId
+  const proofOverride = showingSamplePreview ? styleConfig.accentColor : selected?.layoutConfigSnapshot?.styleConfig?.accentColor
+  const proofAccent = proofOverride ?? themes.find(theme => theme.id === proofTheme)?.accent
+  const darkAccent = useMemo(() => {
+    if (!darkPreview || !proofAccent) return undefined
+    const safe = ensureDarkSafeAccent(proofAccent, '#303a36', 4.6)
+    return { from: proofAccent, to: safe.color, adjusted: safe.adjusted, contrast: safe.contrast, original: contrastRatio(proofAccent, '#303a36') }
+  }, [darkPreview, proofAccent])
+  const scope = `${articleId}:${article?.currentVersionId ?? ''}:${article?.accountId ?? ''}:${platform}`
   const settingsReady = article?.id === articleId && settingsKey === scope && !accountLayoutLoading
   const articleEpoch = useRef(0)
-  const articleAnnotations = annotationDraft?.articleId === articleId ? annotationDraft : null
+  const articleAnnotations = platform === 'wechat' && annotationDraft?.articleId === articleId ? annotationDraft : null
   const annotationsStale = Boolean(articleAnnotations?.items.length && article && articleAnnotations.articleVersionId !== article.currentVersionId)
   const selectedAnnotations = selected?.layoutConfigSnapshot?.plan?.annotations
   const accountName = accounts.find((item) => item.id === article?.accountId)?.name
@@ -137,9 +135,18 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
 
   const workDraft = useWorkDraft(article?.id ?? '', article?.rawMarkdown ?? '', article?.currentVersionId ?? '')
   const needsSavedVersion = workDraft.dirty || workDraft.status !== 'saved'
+  // 版本过期可查看、套用，但不能复制、导出或通过页头/快捷键交付另一份稿件。
+  const canDeliver = Boolean(selected && selected.articleVersionId === article?.currentVersionId && !needsSavedVersion
+    && !showingSamplePreview && !(platform === 'wechat' && showLivePreview))
+  const publishLayout = useMemo(() => canDeliver && selected?.platform === 'wechat'
+    ? publishLayoutParams(selected) : undefined, [selected, canDeliver])
+  // 明确告知侧栏/快捷键不要自动挑旧稿；普通历史入口仍保留其原有默认行为。
+  const publishTarget = useMemo(() => publishLayout ?? {
+    articleId, chooseLayout: '1' as const, ...(platform === 'xiaohongshu' ? { platform } : {})
+  }, [platform, articleId, publishLayout])
   useReportWork(article ? {
     articleId: article.id,
-    publishLayout,
+    publishLayout: publishTarget,
     title: markdownTitle(article.rawMarkdown),
     accountId: article.accountId,
     versionCount: article.versionCount,
@@ -157,7 +164,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
       const locked = nextArticles.find((item) => item.status === 'locked')
       return locked?.id ?? (focusArticleId && nextArticles.some(item => item.id === focusArticleId) ? focusArticleId : nextArticles[0]?.id) ?? ''
     })
-    setSelectedId((current) => nextLayouts.some((item) => item.id === current) ? current : nextLayouts[0]?.id ?? '')
+    setSelectedId(current => nextLayouts.some(item => item.id === current) ? current : '')
   }
 
   /**
@@ -167,7 +174,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
   const selectArticle = (nextArticleId: string): void => {
     setShowingSamplePreview(false)
     setArticleId(nextArticleId)
-    setSelectedId((current) => resolveLayoutSelection(layouts, nextArticleId, current))
+    setSelectedId('')
   }
 
   useEffect(() => { void refresh().catch((error) => showToast({ type: 'error', message: errorMessage(error) })) }, [focusArticleId])
@@ -175,36 +182,61 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
   useEffect(() => {
     void window.moliu.layouts.themes().then(setThemes).catch(() => undefined)
     void window.moliu.layouts.genres().then(setGenres).catch(() => undefined)
-    void window.moliu.providers.list().then(setProviders).catch(() => undefined)
+    let active = true
+    void Promise.all([window.moliu.providers.list(), window.moliu.prompts.list()]).then(([next, prompts]) => {
+      if (!active) return
+      setProviders(next)
+      setPlanBinding(prompts.find(item => item.key === 'layout.plan')?.modelBinding ?? null)
+    }).catch(() => { if (active) setBindingError('模型配置读取失败，请重新进入排版页。') })
+    return () => { active = false }
   }, [])
 
-  const models = useMemo(() => availableModels(providers), [providers])
-  const [planModelTarget, setPlanModelTarget] = useModelTarget(models, 'moliu:stage-model:layout-plan', 'layout.plan')
+  const planModel = useMemo(() => boundLayoutModel(providers, planBinding), [providers, planBinding])
 
-  // 快速切换文章时，旧的异步响应也不能把上一版的插入点套到下一篇。
-  useEffect(() => {
-    articleEpoch.current++
+  const configurePlanModel = async (): Promise<void> => {
+    const epoch = articleEpoch.current
+    if ((plan || articleAnnotations?.items.length || !usesAccountLayout || chosenTemplate) && !(await confirm({
+      title: '前往排版方案设置？',
+      message: '返回时会重新载入账号版式，不保留当前编辑区的临时调整。已生成的排版稿不受影响。',
+      confirmLabel: '前往设置'
+    }))) return
+    if (epoch === articleEpoch.current) onNavigate('prompts', { promptKey: 'layout.plan', returnTo: 'layouts', articleId, platform })
+  }
+
+  // 在下一次绘制之前清空上一平台/稿件/正文版本的状态；异步返回和快速 A→B→A 也按轮次隔离。
+  useLayoutEffect(() => {
+    setSelectedId('')
+    setGenre('')
+    setShowingSamplePreview(false)
+    setSamplePreview(null)
+    setLivePreview(null)
+    setShowLivePreview(true)
     setPlanBusy(false)
+    setUseLayoutSkill(false)
     setPlan(null)
     setPlanMeta(null)
     setAnnotationSuggestions(undefined)
-  }, [articleId, article?.currentVersionId])
+    return () => { articleEpoch.current++ }
+  }, [scope])
   useEffect(() => { setAnnotationDraft(null) }, [articleId])
 
   const generatePlan = async (): Promise<void> => {
-    if (!articleId || planBusy) return
-    const target = decodeModelTarget(planModelTarget)
-    if (!target || !models.some(({ provider, model }) => provider.id === target.providerId && model.modelId === target.modelId)) {
-      showToast({ type: 'error', message: '请先选择可用的文本模型' })
-      return
-    }
+    if (!article || !settingsReady || needsSavedVersion || planBusy || !planModel || platform === 'xiaohongshu') return
     const epoch = articleEpoch.current
+    if (useLayoutSkill && !(await confirm({
+      title: '允许本次自动修正？',
+      message: '生成后若检查发现问题，使用同一模型再请求最多 2 轮，可能增加费用。',
+      confirmLabel: '允许并生成'
+    }))) return
+    if (epoch !== articleEpoch.current) return
     setPlanBusy(true)
     try {
       const result = await window.moliu.layouts.generatePlan({
         articleId,
-        providerId: target.providerId,
-        model: target.modelId,
+        platform,
+        expectedArticleVersionId: article.currentVersionId,
+        providerId: planModel.provider.id,
+        model: planModel.model.modelId,
         useSkill: useLayoutSkill,
         ...(themeId !== 'custom' && themeId ? { userThemeId: themeId } : {})
       })
@@ -213,10 +245,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
       setAnnotationSuggestions(result.suggestedAnnotations)
       setPlanMeta({ extractionMatched: result.extractionMatched, warnings: result.warnings, paragraphCount: result.paragraphCount, skillTrace: result.skillTrace })
       setPlanEnabled(true)
-      if (!chosenTemplate && !accountLayout && result.plan.recommendedThemeId) {
-        const recommendedThemeId = result.plan.recommendedThemeId
-        setThemeId(current => current === themeId ? recommendedThemeId : current)
-      }
       const dropped = result.warnings.length
       showToast(result.extractionMatched
         ? { type: dropped ? 'warning' : 'success', message: dropped ? `方案已生成，但 ${dropped} 处需注意：${result.warnings[0]}` : 'AI 排版方案已生成，可调整后随排版稿生效' }
@@ -225,7 +253,10 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
       if (epoch !== articleEpoch.current) return
       showToast({ type: 'error', message: `生成排版方案失败：${errorMessage(error)}` })
     } finally {
-      if (epoch === articleEpoch.current) setPlanBusy(false)
+      if (epoch === articleEpoch.current) {
+        setPlanBusy(false)
+        setUseLayoutSkill(false)
+      }
     }
   }
 
@@ -346,6 +377,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
   }
 
   const effectivePlan = useMemo(() => {
+    if (platform === 'xiaohongshu') return undefined
     const basePlan = plan && planEnabled ? plan : undefined
     const annotations = platform === 'wechat' && articleAnnotations?.items.length
       ? { articleVersionId: articleAnnotations.articleVersionId, items: articleAnnotations.items }
@@ -382,23 +414,24 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
 
   const [reflowSummary, setReflowSummary] = useState<{ layoutId: string; title: string; oldCover?: string; omitted: number }>()
   const create = async (base?: ArticleLayout): Promise<void> => {
-    if (!articleId || !settingsReady || (!base && platform === 'wechat' && annotationsStale)) return
+    if (!articleId || !settingsReady || needsSavedVersion || (!base && platform === 'wechat' && annotationsStale)) return
+    if (base && (base.articleId !== articleId || base.platform !== platform)) return
     const epoch = articleEpoch.current
     setBusy(true)
     try {
       const snapshot = base?.layoutConfigSnapshot
-      const previousPlan = snapshot?.plan
+      // 旧小红书快照可能含隐藏的公众号方案。保留旧稿原样，重新排版时不再继承。
+      const previousPlan = platform === 'xiaohongshu' ? undefined : snapshot?.plan
       const safeInsertions = previousPlan?.insertions.filter(image => image.anchor !== 'after-paragraph')
       const plan = previousPlan ? { ...previousPlan, insertions: safeInsertions ?? [], annotations: undefined } : undefined
-      const targetPlatform = base?.platform ?? platform
+      const targetPlatform = platform
       const item = await window.moliu.layouts.create(snapshot ? {
         articleId, platform: targetPlatform, expectedArticleVersionId: article?.currentVersionId,
-        themeId: snapshot.themeId, styleConfig: snapshot.styleConfig ?? DEFAULT_STYLE_CONFIG,
+        themeId: snapshot.themeId, styleConfig: styleForReflow(snapshot.styleConfig, base?.renderEngineVersion, targetPlatform),
         customCss: snapshot.customCss ?? '', ...(plan ? { plan } : {})
       } : layoutRequest)
       setLayouts(rows => [item, ...rows.filter(row => row.id !== item.id)])
       if (epoch !== articleEpoch.current) return
-      setPlatform(targetPlatform)
       setSelectedId(item.id)
       setShowingSamplePreview(false)
       setShowLivePreview(false)
@@ -439,9 +472,11 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
 
   const saveAccountDefault = async (): Promise<void> => {
     if (!article?.accountId || platform === 'xiaohongshu') return
+    const epoch = articleEpoch.current
     setBusy(true)
     try {
       const saved = await window.moliu.layouts.setAccountDefault({ accountId: article.accountId, platform, themeId, styleConfig, customCss: customCss || undefined, expectedVersionId: accountLayout?.id ?? null })
+      if (epoch !== articleEpoch.current) return
       setAccountLayout(saved)
       setAccountLayoutVersions((versions) => [saved, ...versions.filter((version) => version.id !== saved.id)])
       showToast({ type: 'success', message: `已将「${selectedThemeName}」保存为${accountName ? `「${accountName}」` : '当前账号'}的${platformNames[platform]}版式 V${saved.versionNumber}，后续文章将自动套用` })
@@ -467,15 +502,17 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
   }
 
   const importLayoutPreset = async (): Promise<void> => {
+    const epoch = articleEpoch.current
     setBusy(true)
     try {
       const bundle = await window.moliu.app.importLayoutPreset()
+      if (epoch !== articleEpoch.current) return
       if (!bundle) {
         showToast({ type: 'info', message: '已取消导入' })
         return
       }
       setThemeId(bundle.themeId)
-      setStyleConfig(normalizeStyleConfig(bundle.styleConfig))
+      setStyleConfig(styleFromPreset(bundle, platform))
       setCustomCss(bundle.customCss ?? '')
       setSamplePreview(null)
       setShowingSamplePreview(true)
@@ -498,7 +535,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
 
   /** 带格式复制：由主进程同时写入 HTML 与纯文本，粘贴到公众号编辑器才保留样式 */
   const copyRich = async (mode: 'wechat' | 'placeholders'): Promise<void> => {
-    if (!selected || busy) return
+    if (!canDeliver || !selected || selected.platform !== 'wechat' || busy) return
     setBusy(true)
     try {
       const result = await window.moliu.clipboard.prepareLayout(selected.id, mode)
@@ -517,6 +554,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
 
   /** 导出单文件 HTML（图片内嵌，离线可读）；path 为 null 表示用户在保存框取消 */
   const exportHtml = async (item: ArticleLayout): Promise<void> => {
+    if (!canDeliver || item.id !== selected?.id) return
     try {
       const result = await window.moliu.app.exportLayout({ layoutId: item.id })
       if (result.path) showToast({ type: 'success', message: `已导出单文件 HTML：${result.path}` })
@@ -528,7 +566,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
 
   /** 两种图片交付都只使用当前已保存的快照，不能从实时参数重渲染。 */
   const exportImage = async (item: ArticleLayout, mode: 'long' | 'pages'): Promise<void> => {
-    if (exportingImage || (mode === 'pages' && item.platform !== 'xiaohongshu')) return
+    if (!canDeliver || item.id !== selected?.id || exportingImage || (mode === 'pages' && item.platform !== 'xiaohongshu')) return
     setExportingImage(mode)
     try {
       const result = await window.moliu.app.exportLayoutImage({ layoutId: item.id, mode })
@@ -545,7 +583,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
 
   const remove = async (): Promise<void> => {
     if (!selected) return
-    if (!(await confirm({ title: '删除排版稿？', message: '此操作不可撤销，已推送的公众号草稿不受影响。', danger: true, confirmLabel: '删除' }))) return
+    if (!(await confirm({ title: '删除排版稿？', message: '删除后无法恢复。已关联交付记录的排版稿不能删除，请到「发布管理」查看和核对。', danger: true, confirmLabel: '删除' }))) return
     try {
       await window.moliu.layouts.remove(selected.id)
       await refresh()
@@ -578,6 +616,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
       />
     ) : (
       <div className="page-workspace layout-page-workspace">
+        <div className="layout-controls">
         <div className="layout-setup">
         <h2 className="workspace-panel-title">排版设置</h2>
         <section className="layout-composer">
@@ -585,29 +624,19 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
             <ArticlePicker searchBelow value={articleId} onChange={selectArticle} />
           </label>
           <div className="field layout-platform-field"><span className="field-label">发布平台</span>
-            <Select ariaLabel="平台" value={platform} onChange={(value) => { setShowingSamplePreview(false); setPlatform(value as LayoutPlatform) }} options={(Object.keys(platformNames) as LayoutPlatform[]).map((key) => ({ value: key, label: platformNames[key], hint: platformHints[key] }))} />
+            <Select detailed="stacked" ariaLabel="平台" value={platform} onChange={(value) => { setShowingSamplePreview(false); setPlatform(value as LayoutPlatform) }} options={(Object.keys(platformNames) as LayoutPlatform[]).map((key) => ({ value: key, label: platformNames[key], hint: platformHints[key] }))} />
             {platform !== 'wechat' && <small className="micro-copy">{platform === 'xiaohongshu' ? '复制文案、导出长图或 3:4 分页图。' : '通用网页不走公众号推送，生成后可直接「导出单文件 HTML」。'}</small>}
           </div>
-          <label className="field layout-theme-field"><span>当前主题<em>{platform === 'xiaohongshu' ? '（预设）' : ''}</em></span>
-            <Select
-              value={themeId}
-              onChange={setThemeId}
-              ariaLabel="排版主题"
-              disabled={platform === 'xiaohongshu'}
-              options={orderedThemes.map((theme) => ({
-                value: theme.id,
-                label: isRecentlyUsedTheme(recentThemeIds, theme.id) ? `${theme.name} · 最近使用` : theme.name,
-                // 提示里带上适合的文章类型与视觉性格，省得"选了个色块但不知道合不合适"
-                hint: `${theme.personality}（适合${theme.suitedFor.map((g) => genreLabels[g] ?? g).join('、')}）`
-              }))}
-            />
-          </label>
+          {platform !== 'xiaohongshu' && <label className="field layout-theme-field"><span>当前主题</span>
+            <LayoutThemePicker themes={orderedThemes} value={themeId} onChange={setThemeId} label="排版主题"
+              recent={recentThemeIds} disabled={accountLayoutLoading || busy || planBusy} />
+          </label>}
           {platform === 'wechat' && article?.accountId && article.id === articleId && <details>
             <summary>公众号合集</summary>
-            <label className="field"><span>文章所属合集</span><Select ariaLabel="文章所属合集" value={collectionId} onChange={id => void selectCollection(id)} disabled={collectionBusy || accountLayoutLoading}
+            <label className="field"><span>文章所属合集</span><Select detailed="stacked" ariaLabel="文章所属合集" value={collectionId} onChange={id => void selectCollection(id)} disabled={collectionBusy || accountLayoutLoading}
               options={[{ value: '', label: '不加入合集' }, ...collections.map(item => ({ value: item.id, label: item.name }))]} /></label>
             <label className="field"><span>合集名称</span><input value={collectionName} onChange={event => setCollectionName(event.target.value)} maxLength={80} disabled={collectionBusy} /></label>
-            <label className="field"><span>合集模板</span><Select ariaLabel="合集模板" value={collectionTemplateId} onChange={setCollectionTemplateId} disabled={collectionBusy}
+            <label className="field"><span>合集模板</span><Select detailed="stacked" ariaLabel="合集模板" value={collectionTemplateId} onChange={setCollectionTemplateId} disabled={collectionBusy}
               options={[{ value: '', label: '继承账号默认版式' }, ...accountTemplates.map(item => ({ value: item.id, label: item.name }))]} /></label>
             <div className="layout-style-actions">
               <button className="button secondary compact" disabled={collectionBusy || !collectionName.trim()} onClick={() => void saveCollection(false)}>新建合集并加入</button>
@@ -615,7 +644,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
             </div>
           </details>}
           {platform === 'wechat' && accountTemplates.length > 0 && <label className="field"><span>本篇模板</span>
-            <Select ariaLabel="本篇模板" value={chosenTemplate?.id ?? (usesAccountLayout ? 'account-default' : '')}
+            <Select detailed="stacked" ariaLabel="本篇模板" value={chosenTemplate?.id ?? (usesAccountLayout ? 'account-default' : '')}
               disabled={busy || planBusy || accountLayoutLoading} placeholder="手动调整"
               onChange={useTemplate}
               options={[
@@ -623,24 +652,13 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                 ...accountTemplates.map(template => ({ value: template.id, label: template.name }))
               ]} />
           </label>}
-          <button
-              className="button primary"
-              disabled={busy || !articleId || needsSavedVersion || !settingsReady || collectionBusy || (platform === 'wechat' && annotationsStale)}
-              onClick={() => void create()}
-              title={!articleId ? '请先选择要排版的文章' : undefined}
-            >
-              <FileText size={16} />{busy ? '正在排版…' : '生成排版稿'}
-          </button>
         </section>
 
         {platform !== 'xiaohongshu' && (
-          <>
-            <ThemeGallery themes={orderedThemes} value={themeId} onChange={setThemeId} disabled={accountLayoutLoading} />
-            <button className="button secondary compact" disabled={accountLayoutLoading || samplePreviewLoading} onClick={() => {
+            <button className="button secondary compact layout-show-sample" disabled={accountLayoutLoading || samplePreviewLoading} onClick={() => {
               if (!showingSamplePreview) setSamplePreview(null)
               setShowingSamplePreview(!showingSamplePreview)
             }}>{samplePreviewLoading ? '正在更新样稿…' : showingSamplePreview ? '返回文章预览' : '预览完整组件样稿'}</button>
-          </>
         )}
 
         {platform === 'wechat' && article && article.id === articleId && <details className="layout-advanced-options">
@@ -676,7 +694,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
           </>}
         </details>}
 
-        <details className="layout-advanced-options">
+        {platform !== 'xiaohongshu' && <details className="layout-advanced-options">
           <summary>高级排版设置</summary>
           <div className="field"><span className="field-label">文章类型</span>
             <Select
@@ -693,7 +711,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                   setStyleConfig(current => normalizeStyleConfig({ ...current, ...preset.styleConfig }))
                 }
               }}
-              ariaLabel="文章类型"
+              detailed="stacked" ariaLabel="文章类型"
               options={genres.map((item) => ({ value: item.id, label: item.label, hint: item.hint }))}
             />
             {genre && (() => {
@@ -703,20 +721,26 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               ) : null
             })()}
           </div>
-          {platform !== 'xiaohongshu' && (
             <details className="layout-plan-editor">
               <summary>AI 排版方案<span>配图落位 · 导读互动语 · 模板推荐</span></summary>
               <div className="layout-plan-toolbar">
-                <Select
-                  value={planModelTarget}
-                  onChange={setPlanModelTarget}
-                  ariaLabel="排版方案模型"
-                  options={models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))}
-                />
-                <button className="button secondary" disabled={planBusy || !articleId || needsSavedVersion} onClick={() => void generatePlan()}>
+                <div className="layout-plan-model">
+                  <span>{bindingError || (planModel ? `${planModel.model.displayName} · ${planModel.provider.displayName}`
+                    : planBinding === undefined ? '正在读取模型…' : planBinding ? '已绑定的模型不可用' : '未绑定排版模型')}</span>
+                  <button type="button" className="text-button" disabled={planBusy || busy || !settingsReady} onClick={() => void configurePlanModel()}>
+                    {planModel ? '修改绑定' : '去绑定模型'}
+                  </button>
+                </div>
+                <button className="button secondary" disabled={planBusy || busy || !planModel || !settingsReady || needsSavedVersion} onClick={() => void generatePlan()}>
                   <Sparkles size={16} />{planBusy ? '生成中…' : plan ? '重新生成方案' : '生成方案'}
                 </button>
               </div>
+              {!planModel && <p className="micro-copy">手动排版、预览和保存不需要模型。</p>}
+              <label className="check-line">
+                <input type="checkbox" disabled={planBusy || !planModel} checked={useLayoutSkill} onChange={event => setUseLayoutSkill(event.target.checked)} />
+                本次启用多轮自检与修正
+              </label>
+              <p className="micro-copy">默认只生成 1 轮。开启后如有问题最多再请求 2 轮，可能增加费用。</p>
               {plan && planMeta && (
                 <div className="layout-plan-card">
                   {!planMeta.extractionMatched && <p className="inline-alert">模型未按约定输出方案区块，以下为空方案；可直接排版（无轻编排），或换模型重试。</p>}
@@ -767,7 +791,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                   {(plan.recommendedThemeId || plan.recommendedReason) && (
                     <p className="layout-plan-theme">
                       {plan.recommendedThemeId
-                        ? <>AI 推荐「{themes.find((theme) => theme.id === plan.recommendedThemeId)?.name ?? plan.recommendedThemeId}」并已选用{plan.recommendedReason ? `：${plan.recommendedReason}` : ''}</>
+                        ? <>AI 推荐「{themes.find((theme) => theme.id === plan.recommendedThemeId)?.name ?? plan.recommendedThemeId}」{plan.recommendedReason ? `：${plan.recommendedReason}` : ''}。当前使用「{selectedThemeName}」{themeId !== plan.recommendedThemeId ? '，未自动切换。' : '。'}</>
                         : <>模板建议：{plan.recommendedReason}</>}
                     </p>
                   )}
@@ -777,7 +801,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                   <label className="field"><span>结尾互动语<em>文末段落</em></span>
                     <textarea rows={2} maxLength={300} value={plan.closing ?? ''} placeholder="留空则不加互动语" onChange={(event) => setPlan((current) => current ? { ...current, closing: event.target.value || undefined } : current)} />
                   </label>
-                  <label className="check-line"><input type="checkbox" checked={useLayoutSkill} onChange={(event) => setUseLayoutSkill(event.target.checked)} />启用排版多轮自检自修 Skill（渲染合规实测，发现告警自动修正）</label>
                   {planMeta?.skillTrace && planMeta.skillTrace.length > 0 && (
                     <details className="editorial-input-summary">
                       <summary>排版自检自修轨迹（{planMeta.skillTrace.length} 步）</summary>
@@ -787,8 +810,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                 </div>
               )}
             </details>
-          )}
-          {platform !== 'xiaohongshu' && (
             <details className="layout-style-editor">
               <summary>固定版式设计<span>正文、标题、引用、图片、品牌首尾组件</span></summary>
               <LayoutStyleFields value={styleConfig} onChange={setStyleConfig} disabled={accountLayoutLoading || busy} platform={platform} themes={themes} themeId={themeId} brandSourceHint={accountLayout ? `固定首尾文案已带入${accountName ? `「${accountName}」` : '账号'}版式 V${accountLayout.versionNumber}，可按篇修改` : undefined} />
@@ -796,15 +817,14 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                 <p className="micro-copy">{article?.accountId && accountLayout ? `当前默认：${themes.find((theme) => theme.id === accountLayout.themeId)?.name ?? accountLayout.themeId} · V${accountLayout.versionNumber}` : ''}</p>
                 <div className="layout-style-actions">
                   <button className="button ghost compact" disabled={busy || accountLayoutLoading} onClick={() => void importLayoutPreset()}>导入版式包</button>
-                  <button className="button ghost compact" disabled={busy || accountLayoutLoading} title={customCss ? '自定义 CSS 会随版式包一并导出' : undefined} onClick={() => void exportLayoutPreset()}>导出当前参数</button>
+                  <button className="button ghost compact" disabled={busy || accountLayoutLoading || themeId === 'custom'} title={themeId === 'custom' ? '请先选择内置基础主题' : customCss ? '导出时会检查并保留可移植的自定义 CSS' : undefined} onClick={() => void exportLayoutPreset()}>导出当前参数</button>
                   {article?.accountId && <button className="button ghost compact" disabled={busy || accountLayoutLoading || (accountLayout?.themeId === themeId && (accountLayout.customCss ?? '') === customCss && sameStyleConfig(accountLayout.styleConfig, styleConfig))} onClick={() => void saveAccountDefault()} title={`设为${accountName ?? '此账号'}的${platformNames[platform]}默认版式`}>
                     <Save size={14} />{accountLayout ? '将当前设置设为新版式' : `设为默认版式`}
                   </button>}
                 </div>
               </div>
             </details>
-          )}
-          {article?.accountId && accountLayoutVersions.length > 0 && platform !== 'xiaohongshu' && (
+          {article?.accountId && accountLayoutVersions.length > 0 && (
             <details className="layout-style-history">
               <summary>账号版式历史<span>{accountLayoutVersions.length} 个版本</span></summary>
               <div className="layout-style-history-list">
@@ -817,8 +837,19 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
               </div>
             </details>
           )}
-        </details>
+        </details>}
 
+        </div>
+        <div className="layout-generate">
+          <button
+              className="button primary"
+              disabled={busy || !articleId || needsSavedVersion || !settingsReady || collectionBusy || (platform === 'wechat' && annotationsStale)}
+              onClick={() => void create()}
+              title={!articleId ? '请先选择要排版的文章' : undefined}
+            >
+              <FileText size={16} />{busy ? '正在排版…' : '生成排版稿'}
+          </button>
+        </div>
         </div>
 
         <section className="layout-workbench">
@@ -829,7 +860,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                 <strong>{platformNames[item.platform]}{item.themeId && item.themeId !== 'custom' ? ` · ${themes.find((theme) => theme.id === item.themeId)?.name ?? item.themeId}` : ''}{item.layoutVersionId ? ' · 账号版式快照' : ''}</strong>
                 <SourceBadge source={item.importSource} />
                 {articleLayouts.filter(layout => layout.platform === item.platform && layout.themeId === item.themeId).length > 1 && <span className="layout-version-title">#{item.id.slice(0, 8).toUpperCase()}</span>}
-                <small>{formatDate(item.createdAt)}</small>
+                <small>{item.articleVersionId !== article?.currentVersionId ? '历史正文 · ' : ''}{formatDate(item.createdAt)}</small>
               </button>
             )) : null}
           </aside>
@@ -840,19 +871,27 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                   <div>
                     <span className="badge success">{themes.find(theme => theme.id === samplePreview.themeId)?.name ?? selectedThemeName} · 校准样稿</span>
                     <h3>{samplePreview.title}</h3>
-                    <Select ariaLabel="兼容样稿" value={sampleChoice} onChange={setSampleChoice} options={[{ value: 'standard', label: '标准组件样稿' }, ...WECHAT_LAYOUT_SAMPLE_OPTIONS]} />
+                    <Select detailed="stacked" ariaLabel="兼容样稿" value={sampleChoice} onChange={setSampleChoice} options={[{ value: 'standard', label: '标准组件样稿' }, ...WECHAT_LAYOUT_SAMPLE_OPTIONS]} />
                   </div>
                   <button className="button ghost compact" onClick={() => setShowingSamplePreview(false)}>返回文章</button>
                 </header>
+                {sampleChoice === 'standard' && <details className="layout-recipes">
+                  <summary>复用组合样例</summary>
+                  <p className="micro-copy">复制 Markdown，粘贴到文章正文后再替换示例文字。不会改动当前文章。</p>
+                  <div className="layout-style-actions">
+                    {LAYOUT_RECIPES.map(recipe => <button key={recipe.id} type="button" className="button secondary compact"
+                      onClick={() => void copy(recipe.markdown, `已复制${recipe.name}样例`)}>复制{recipe.name}</button>)}
+                  </div>
+                </details>}
                 <div className="layout-device-wrap">
-                  {darkAccent && <p className="inline-alert" role="status">强调色 {darkAccent.from} 在微信暗色模式下对比度不足（≈{darkAccent.original.toFixed(1)}:1），预览已自动换用更亮的 {darkAccent.to}（≈{darkAccent.contrast.toFixed(1)}:1）；正式排版稿保持原色，微信端按自己的算法转换。</p>}
+                  {darkAccent?.adjusted && proofOverride && <p className="inline-alert" role="status">强调色 {darkAccent.from} 在模拟暗色背景下对比度不足（≈{darkAccent.original.toFixed(1)}:1），预览已自动换用更亮的 {darkAccent.to}（≈{darkAccent.contrast.toFixed(1)}:1）；正式排版稿保持原色，微信端按自己的算法转换。</p>}
                   <p className="layout-device-hint micro-copy"><Smartphone size={13} />样稿会随当前参数自动更新；品牌首尾文字也会同步展示
-                    <button type="button" className="text-button" onClick={() => setDarkPreview(value => !value)}>
+                    <button type="button" className="text-button" title="模拟暗色阅读，正式排版稿不变，实际效果以微信为准" onClick={() => setDarkPreview(value => !value)}>
                       <Moon size={13} />{darkPreview ? '切回浅色' : '预览暗色'}
                     </button>
                   </p>
                   <div className={`layout-device${darkPreview ? ' layout-device-dark' : ''}`}>
-                    <FlowPreviewFrame className="layout-preview-frame" title="固定版式组件样稿预览" srcDoc={layoutPreviewDocument(samplePreview.html, { dark: darkPreview, accentOverride: darkAccent ? { from: darkAccent.from, to: darkAccent.to } : undefined })} />
+                    <FlowPreviewFrame className="layout-preview-frame" title="固定版式组件样稿预览" srcDoc={layoutPreviewDocument(samplePreview.html, { dark: darkPreview, accentOverride: darkAccent })} />
                   </div>
                 </div>
               </div>
@@ -895,7 +934,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                   {reflowSummary.oldCover ? `（上次版式推荐：${reflowSummary.oldCover}）` : ''}。
                   {reflowSummary.omitted > 0 && `有 ${reflowSummary.omitted} 处旧段落插图或标记需要按新正文重新定位。`}
                 </p>}
-                <div className="layout-actions">
+                {canDeliver && <div className="layout-actions">
                   <button className="button secondary compact" onClick={() => void copy(selected.plainText, '已复制纯文本正文')} title="复制不含样式的纯文本，适合小红书等纯文本编辑器"><Copy size={16} />复制纯文本</button>
                   <button className="button secondary compact" onClick={() => void copy(selected.html, 'HTML 源码已复制')} title="复制 HTML 源码，供网页或支持源码的编辑器使用"><Code2 size={16} />复制 HTML 源码</button>
                   <button className="button secondary compact" disabled={Boolean(exportingImage)} onClick={() => void exportImage(selected, 'long')} title="导出 375px 宽长图 PNG"><ImageDown size={16} />{exportingImage === 'long' ? '正在导出长图…' : '导出长图'}</button>
@@ -907,19 +946,19 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                       <button className="button ghost compact" onClick={() => void exportHtml(selected)} title="导出图片内嵌的单文件 HTML，离线可打开"><FileDown size={16} />导出 HTML 文件</button>
                     </div>
                   </details>
-                </div>
+                </div>}
                 <SourceWarnings items={selected.layoutConfigSnapshot?.structure?.warnings} />
                 {selected.platform === 'wechat' && <WechatCompatibilityReport key={selected.id} layout={selected} />}
                 {selected.platform === 'wechat' ? (
                   <div className="layout-device-wrap">
                     <p className="layout-device-hint micro-copy">
                       <Smartphone size={16} />按手机宽度（375px）预览，与实际发布使用同一套排版结果
-                      <button type="button" className="text-button" onClick={() => setDarkPreview(value => !value)}>
+                      <button type="button" className="text-button" title="模拟暗色阅读，正式排版稿不变，实际效果以微信为准" onClick={() => setDarkPreview(value => !value)}>
                         <Moon size={13} />{darkPreview ? '切回浅色' : '预览暗色'}
                       </button>
                     </p>
                     <div className={`layout-device${darkPreview ? ' layout-device-dark' : ''}`}>
-                      <FlowPreviewFrame className="layout-preview-frame" title="公众号排版预览" srcDoc={layoutPreviewDocument(selected.html, { dark: darkPreview, accentOverride: darkAccent ? { from: darkAccent.from, to: darkAccent.to } : undefined })} />
+                      <FlowPreviewFrame className="layout-preview-frame" title="公众号排版预览" srcDoc={layoutPreviewDocument(selected.html, { dark: darkPreview, accentOverride: darkAccent })} />
                     </div>
                   </div>
                 ) : selected.platform === 'xiaohongshu' ? (
@@ -938,7 +977,8 @@ export function LayoutsPage({ onNavigate, focusArticleId, showToast }: {
                 )}
               </div>
             ) : (
-              <EmptyState icon={FileText} title={articleLayouts.length ? "选择排版稿查看预览" : "生成排版稿后可在这里预览"} />
+              <EmptyState icon={FileText} title={`当前正文还没有${platformNames[platform]}排版稿`}
+                description={articleLayouts.length ? '可选择历史稿查看或沿用其版式重新排版。' : '生成后可在这里预览并导出。'} />
             )}
           </section>
         </section>

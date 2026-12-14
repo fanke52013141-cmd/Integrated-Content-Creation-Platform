@@ -9,7 +9,7 @@ import { flushAllWorkDrafts, resetWorkDraftStore } from '../lib/work-drafts'
 import { errorMessage } from '../lib'
 
 const BACKUP_SCOPE = '包括已保存的作品和已本地暂存的正文。不含选题关键词、手填框架、改稿要求等临时输入。'
-const RESTORE_WARNING = '当前数据将被替换，恢复前自动保留副本。恢复会清空选题关键词、手填框架和改稿要求等临时输入，请先复制留存。'
+const RESTORE_WARNING = '当前数据将被替换，恢复前自动保留副本。如果备份缺少当前交付记录或核对结果，恢复会停止。恢复会清空选题关键词、手填框架和改稿要求等临时输入，请先复制留存。'
 
 export interface RestoreReceipt {
   at: number

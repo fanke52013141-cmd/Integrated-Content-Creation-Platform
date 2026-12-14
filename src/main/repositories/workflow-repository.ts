@@ -195,6 +195,12 @@ export class WorkflowRepository {
     if (draft.content !== version?.raw_markdown) throw new UnsavedDraftError(articleId)
   }
 
+  assertCurrentSavedVersion(articleId: string, versionId: string): void {
+    const row = this.db.prepare('SELECT current_version_id FROM articles WHERE id=?').get(articleId)
+    if (!row || row.current_version_id !== versionId) throw new Error('正文已有新版本或原文已删除，请重新读取文章后再排版')
+    this.assertSaved(articleId)
+  }
+
   saveForm(input: PublishFormDraft): void {
     this.db.prepare('INSERT INTO publish_form_drafts(article_id,data_json) VALUES(?,?) ON CONFLICT(article_id) DO UPDATE SET data_json=excluded.data_json').run(input.articleId, JSON.stringify(input))
   }

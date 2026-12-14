@@ -177,7 +177,7 @@ describe('INT-03 删除溯源链 - 上游删除后下游保留与失效标记', 
     database.close()
   })
 
-  it('删除成稿：CASCADE 删除其版本、评审任务、配图、排版、发布记录', () => {
+  it.each([false, true])('删除成稿：无交付历史才可级联清理下游产物（已交付=%s）', (delivered) => {
     const database = new AppDatabase(':memory:')
     const { article } = buildPipeline(database)
 
@@ -201,17 +201,26 @@ describe('INT-03 删除溯源链 - 上游删除后下游保留与失效标记', 
       articleStatusSnapshot: 'draft', platform: 'wechat',
       title: '标题', html: '<p>html</p>', plainText: '纯文本'
     })
-    database.createPublication({
-      articleId: article.id, articleVersionId: article.currentVersionId,
-      layoutId: layout.id, channelId: 'wechat-official',
-      status: 'draft', title: '标题', thumbMediaId: 'thumb-1'
-    })
+    if (delivered) {
+      const record = database.createPublication({
+        articleId: article.id, articleVersionId: article.currentVersionId,
+        layoutId: layout.id, channelId: 'wechat-official',
+        status: 'draft', title: '标题', thumbMediaId: 'thumb-1'
+      })
+      expect(() => database.removeArticle(article.id)).toThrow('交付记录')
+      expect(() => database.removeArticleLayout(layout.id)).toThrow('交付记录')
+      expect(database.getArticle(article.id)).not.toBeNull()
+      expect(database.getReviewTask(reviewTask.id)).not.toBeNull()
+      expect(database.listVisualPacks(article.id)).toHaveLength(1)
+      expect(database.getArticleLayout(layout.id)).not.toBeNull()
+      expect(database.getPublication(record.id)?.status).toBe('draft')
+      database.close()
+      return
+    }
 
     // 删除成稿
     database.removeArticle(article.id)
 
-    expect(database.getArticle(article.id)).toBeNull()
-    // 版本被 CASCADE 删除
     expect(database.getArticle(article.id)).toBeNull()
     // 评审任务被 CASCADE 删除
     expect(database.getReviewTask(reviewTask.id)).toBeNull()
@@ -219,7 +228,7 @@ describe('INT-03 删除溯源链 - 上游删除后下游保留与失效标记', 
     expect(database.listVisualPacks(article.id)).toEqual([])
     // 排版被 CASCADE 删除
     expect(database.listArticleLayouts(article.id)).toEqual([])
-    // 发布记录被 CASCADE 删除
+    // 没有误创建发布记录
     expect(database.listPublications().filter((p) => p.articleId === article.id)).toEqual([])
     database.close()
   })

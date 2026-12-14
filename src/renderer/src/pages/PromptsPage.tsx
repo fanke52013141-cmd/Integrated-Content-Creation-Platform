@@ -16,7 +16,11 @@ const formatPromptDate = (value: string, includeTime = false): string => {
   return includeTime ? date.toLocaleString('zh-CN', { hour12: false }) : date.toLocaleDateString('zh-CN')
 }
 
-export function PromptsPage({ showToast }: { showToast(toast: ToastState): void }): React.JSX.Element {
+export function PromptsPage({ showToast, focusPromptKey, onReturnToLayouts }: {
+  showToast(toast: ToastState): void
+  focusPromptKey?: string
+  onReturnToLayouts?(): void
+}): React.JSX.Element {
   const { confirm, ConfirmPortal } = useConfirm()
   const [defs, setDefs] = useState<PromptDefSummary[]>([])
   const [selectedKey, setSelectedKey] = useState('')
@@ -38,7 +42,7 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
   const loadDef = async (): Promise<PromptDefSummary[]> => {
     const list = await window.moliu.prompts.list()
     setDefs(list)
-    setSelectedKey((x) => (list.some((d) => d.key === x) ? x : list[0]?.key ?? ''))
+    setSelectedKey(current => list.some(d => d.key === current) ? current : list.find(d => d.key === focusPromptKey)?.key ?? list[0]?.key ?? '')
     return list
   }
 
@@ -133,6 +137,8 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
       <PageHeader
         title={<>提示词 <SourceBadge source={selected?.importSource} /></>}
         actions={<>
+          {onReturnToLayouts && <button className="button secondary" disabled={busy || dirty} onClick={onReturnToLayouts}
+            title={dirty ? '请先保存模型绑定和提示词修改' : undefined}>返回排版</button>}
           <button className="button secondary" onClick={() => setImportOpen(true)}>导入 JSON</button>
           <button className="button secondary" disabled={busy || !defs.length} onClick={() => void (async () => {
             setBusy(true)
@@ -187,7 +193,17 @@ export function PromptsPage({ showToast }: { showToast(toast: ToastState): void 
 
               <div className="prompt-edit-workspace">
               <div className="prompt-main">
-              <label className="field"><span>绑定模型</span><Select ariaLabel="提示词默认模型" value={bindingTarget} onChange={setBindingTarget} options={[{ value: '', label: selected.key === 'account.generate' ? '使用默认文本模型' : '沿用生成页面的模型' }, ...models.map(({provider, model}) => ({value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName})), ...(bindingTarget && !models.some(({provider, model}) => encodeModelTarget(provider.id, model.modelId) === bindingTarget) ? [{value: bindingTarget, label: '绑定的模型已不可用，请重新选择'}] : [])]} /></label>
+              <label className="field"><span>绑定模型</span>
+                <Select ariaLabel="提示词默认模型" value={bindingTarget} onChange={setBindingTarget} options={[
+                  { value: '', label: selected.key === 'layout.plan' ? '不绑定，仅手动排版' : selected.key === 'account.generate' ? '使用默认文本模型' : '沿用生成页面的模型' },
+                  ...models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName })),
+                  ...(bindingTarget && !models.some(({ provider, model }) => encodeModelTarget(provider.id, model.modelId) === bindingTarget)
+                    ? [{ value: bindingTarget, label: '绑定的模型已不可用，请重新选择' }] : [])
+                ]} />
+                {selected.key === 'layout.plan' && <small className="micro-copy">{models.length
+                  ? '排版方案只使用这里绑定的模型。选择后请保存为新版本。'
+                  : '请先在「模型配置」启用文本模型；未绑定时仍可手动排版。'}</small>}
+              </label>
               <label className="field prompt-textarea">
                 <span>生成要求</span>
                 <textarea

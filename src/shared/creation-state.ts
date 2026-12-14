@@ -33,14 +33,16 @@ export function isRecentlyUsedTheme(recentThemeIds: Array<string | undefined | n
   return false
 }
 
-/** 排版稿选中态：始终限定在当前文章的排版稿集合内，避免切换文章后预览仍指向另一篇 */
-export function resolveLayoutSelection<T extends { id: string; articleId: string }>(
+/** 只自动选择当前正文版本。主动点选同平台的历史版本可查看、套版，但不能据此交付。 */
+export function resolveLayoutSelection<T extends { id: string; articleId: string; platform?: string; articleVersionId?: string }>(
   layouts: T[],
   articleId: string,
-  currentId: string
+  currentId: string,
+  scope?: { platform: string; articleVersionId: string }
 ): string {
-  const scoped = layouts.filter((item) => item.articleId === articleId)
-  return scoped.some((item) => item.id === currentId) ? currentId : scoped[0]?.id ?? ''
+  const scoped = layouts.filter((item) => item.articleId === articleId && (!scope || item.platform === scope.platform))
+  if (scoped.some((item) => item.id === currentId)) return currentId
+  return scoped.find((item) => !scope || item.articleVersionId === scope.articleVersionId)?.id ?? ''
 }
 
 /** 账号定位选择的三种状态分别处理：未初始化补默认值、用户主动清空保持为空、所选账号被删除回落到默认 */

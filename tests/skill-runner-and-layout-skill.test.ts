@@ -19,7 +19,7 @@ function setupProvider(db: AppDatabase): void {
     isRelay: false,
     capabilities: { chat: true, jsonMode: true, streaming: false, vision: false, image: false },
     models: [{ modelId: 'm1', displayName: 'm1', reasoningVariants: [], isDefault: true, enabled: true }]
-  })
+  }, Buffer.from('test-key'))
 }
 
 describe('Batch C: controlled multi-turn Skill runner & three heavy-stage Skills', () => {
@@ -104,6 +104,7 @@ describe('Batch C: controlled multi-turn Skill runner & three heavy-stage Skills
       setupProvider(db)
       const prompts = new PromptRegistry(db)
       prompts.seed()
+      db.updatePrompt('layout.plan', '排版', '', { providerId: 'p1', modelId: 'm1' })
       const article = db.saveArticle({
         materialIds: [],
         manualOutline: '',
@@ -121,7 +122,7 @@ describe('Batch C: controlled multi-turn Skill runner & three heavy-stage Skills
             : '配图插入点：无\n推荐模板：editorial ｜ 理由：稳重\n封面位：无\n导读：一句更稳的导读\n结尾互动语：欢迎留言'
           return {
             content: `<排版方案>\n${body}\n</排版方案>`,
-            extracted: body,
+            extracted: body + (call === 1 ? '\n标注：1 ｜ lead' : '\n标注：2 ｜ ok'),
             extractionMatched: true,
             providerId: request.providerId,
             model: request.model ?? 'm1',
@@ -143,6 +144,7 @@ describe('Batch C: controlled multi-turn Skill runner & three heavy-stage Skills
       expect(call).toBe(2)
       expect(result.warnings).toHaveLength(0)
       expect(result.plan.leadIn).toBe('一句更稳的导读')
+      expect(result.suggestedAnnotations?.items).toEqual([{ startLine: 4, kind: 'ok' }])
       expect(result.skillTrace?.some((step) => step.improved === true)).toBe(true)
     } finally {
       db.close()

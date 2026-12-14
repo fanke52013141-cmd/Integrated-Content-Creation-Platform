@@ -75,6 +75,22 @@ describe('排版稿图片交付（实际 Electron 截图见 smoke-layout-images�
     expect(renderLayoutPages).not.toHaveBeenCalled()
   })
 
+  it('旧正文的 HTML、长图和分页图不能交付；渲染期间发生版本变化也不能写出旧稿', async () => {
+    const input = { layoutId: save('xiaohongshu'), targetDir: root }
+    const article = db.getArticle(db.getArticleLayout(input.layoutId)!.articleId)!
+    vi.mocked(renderLayoutPages).mockImplementationOnce(async () => {
+      db.saveArticle({ ...article, source: 'manual', rawMarkdown: '# 新版本\n\n新正文。' })
+      return [{ fileName: '01.png', data: Buffer.from('old') }]
+    })
+    await expect(workspace.exportLayoutLongImage({ ...input, mode: 'pages' })).rejects.toThrow('新版本')
+    await expect(workspace.exportLayoutLongImage(input)).rejects.toThrow('新版本')
+    await expect(workspace.exportLayoutLongImage({ ...input, mode: 'pages' })).rejects.toThrow('新版本')
+    await expect(workspace.exportLayout(input)).rejects.toThrow('新版本')
+    expect(renderLayoutPages).toHaveBeenCalledTimes(1)
+    expect(renderLayoutLongImage).not.toHaveBeenCalled()
+    expect(await readdir(root)).toEqual([])
+  })
+
   it('同一快照并行导出时，完整发布包不重名，清单中的标题、正文与图片顺序可回导', async () => {
     const input = { layoutId: save('xiaohongshu'), targetDir: root, mode: 'pages' } as const
     const exports = await Promise.all([1, 2, 3].map(() => workspace.exportLayoutLongImage(input)))

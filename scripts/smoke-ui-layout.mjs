@@ -206,7 +206,7 @@ try {
   await manualFramework.waitFor({state:'hidden'})
   await page.goto('http://127.0.0.1:5176/?ui-fixtures=1#/topics')
   await page.locator('.topic-page-actions > summary').click()
-  await page.locator('.topic-page-actions').getByRole('button', {name:'导出',exact:true}).click()
+  await page.locator('.topic-page-actions').getByRole('button', {name:/^导出当前 \d+ 条$/}).click()
   await page.getByRole('menuitem', {name:'导出 JSON'}).focus()
   await page.keyboard.press('Escape')
   assert.equal(await page.getByRole('menuitem', {name:'导出 JSON'}).count(), 0, 'Escape closes the export submenu')
@@ -457,13 +457,13 @@ try {
           const actions = views.querySelector('.page-intro-secondary-actions')?.getBoundingClientRect()
           const selected = views.querySelector('[aria-selected="true"],[aria-pressed="true"]')
           return {
-            white: getComputedStyle(el).backgroundColor === 'rgb(255, 255, 255)',
+            canvas: getComputedStyle(el).backgroundColor === 'rgb(237, 241, 236)',
             tabsBelow: tabs.top >= title.bottom,
             actionsBelow: !actions || actions.top >= title.bottom,
             activeMark: selected && getComputedStyle(selected).borderBottomWidth === '2px'
           }
         })
-        assert.ok(geometry.white && geometry.tabsBelow && geometry.actionsBelow && geometry.activeMark, `${route}: shared two-row header at ${width}×${height}`)
+        assert.ok(geometry.canvas && geometry.tabsBelow && geometry.actionsBelow && geometry.activeMark, `${route}: shared two-row header at ${width}×${height}`)
       }
       if (route === 'home' && width === 960) {
         const tools = page.locator('.sidebar-tools')
@@ -579,6 +579,23 @@ try {
     assert.equal(await page.locator('.layout-version-item[aria-pressed="true"]').count(), 1, 'Selected layout version is indicated')
     await page.screenshot({animations:'disabled',path:resolve(evidence,`layout-populated-${width}.png`)})
     const more = page.locator('.layout-more-actions')
+    // Prior article editing probes deliberately leave a local unsaved draft. The
+    // delivery gate must hide all delivery tools until the article is saved or
+    // the user explicitly discards the draft. On this synthetic sample only,
+    // discard through the normal UI to continue checking the menu/focus path.
+    const savedGate = page.locator('.saved-version-gate')
+    if (await savedGate.isVisible()) {
+      assert.equal(await more.count(), 0, 'Unsaved article must not expose old delivery actions')
+      assert.equal(await page.getByRole('button', { name: /去发布/ }).count(), 0, 'Unsaved article must not expose publish action')
+      await savedGate.getByRole('button', { name: '放弃修改', exact: true }).click()
+      await page.getByRole('dialog', { name: '放弃修改' }).getByRole('button', { name: '放弃修改', exact: true }).click()
+      await savedGate.waitFor({ state: 'hidden' })
+      // Draft resolution refreshes the article context and may return to live
+      // preview. Deliberately re-select the current saved layout before testing
+      // its delivery menu; never infer that a live preview is publishable.
+      await page.locator('.layout-version-item').first().click()
+      await page.locator('iframe[title="公众号排版预览"]').waitFor()
+    }
     await more.locator('summary').focus()
     await page.keyboard.press('Enter')
     await more.getByRole('button', {name:'复制图文（带格式）'}).waitFor()

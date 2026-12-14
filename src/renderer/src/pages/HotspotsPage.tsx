@@ -193,7 +193,7 @@ export function HotspotsPage({
         confirmLabel: '使用新热点'
       }))) return
       if (epoch !== accountEpoch.current) return
-      writeTopicDraft(localStorage, currentAccountId, next)
+      writeTopicDraft(localStorage, currentAccountId, { ...previous, ...next })
       setTopicSelection(undefined)
       onNavigate('topics')
     } catch (error) {
