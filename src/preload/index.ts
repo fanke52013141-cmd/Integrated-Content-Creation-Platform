@@ -106,6 +106,11 @@ const api: MoliuApi = {
     status: () => ipcRenderer.invoke('dreamina:status'),
     login: () => ipcRenderer.invoke('dreamina:login')
   },
+  writingSkills: {
+    list: () => ipcRenderer.invoke('writing-skills:list'),
+    add: input => ipcRenderer.invoke('writing-skills:add', input),
+    remove: id => ipcRenderer.invoke('writing-skills:remove', id)
+  },
   prompts: {
     list: () => ipcRenderer.invoke('prompts:list'),
     listVersions: (key: string) => ipcRenderer.invoke('prompts:list-versions', key),

@@ -1,3 +1,4 @@
+import { WRITING_SKILLS_SETTING } from '../repositories/settings-catalog.js'
 import { frameworkIssue, writingOutline } from '../../shared/editorial-context.js'
 import { currentGenerationId } from './task-runner.js'
 import { buildMaterialContext, contextBudget, modelOutputTokens } from './material-context.js'
@@ -61,12 +62,18 @@ export class ArticleGenerator {
           samples: account.styleSamples
         })
       : ''
-    const baseText = this.prompts.render('article.generate') + accountXml + outline
+    const skills = this.database.settings.read(WRITING_SKILLS_SETTING)
+    const systemPrompt = [this.prompts.render('article.generate'), ...skills.map(skill =>
+      `<写作Skill 名称="${escapeXml(skill.name)}">
+${escapeXml(skill.content)}
+</写作Skill>`
+    )].join('\n\n')
+    const baseText = systemPrompt + accountXml + outline
     const evidence = buildMaterialContext(this.database, materials, outline, contextBudget(this.database, input.providerId, input.model, baseText))
     const requestId = this.database.workflow.createRequest('generate', {
       maxTokens: modelOutputTokens(this.database, input.providerId, input.model, 16_000), evidence, references: this.referenceSnapshot(framework, account, materials),
       input, save: { frameworkId: framework?.id, accountId: account?.id, materialIds: materials.map(item => item.id), manualOutline, status: 'draft', source: 'generate', rawMarkdown: '' },
-      messages: [{ role: 'system', content: this.prompts.render('article.generate') }, { role: 'user', content: [accountXml || '<账号定位>未选择</账号定位>', outline, evidence.text].join('\n\n') }]
+      messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: [accountXml || '<账号定位>未选择</账号定位>', outline, evidence.text].join('\n\n') }]
     } satisfies PreparedArticleRequest, '按框架写作', total, undefined, currentGenerationId('articles'))
     const work = Array.from({ length: total }, (_, index) => this.executePrepared(requestId, index + 1, total, onStream, signal))
     return { ...await collect(work), requestId }

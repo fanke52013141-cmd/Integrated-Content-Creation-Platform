@@ -834,9 +834,7 @@ function AccountEditor({
             />
           </div>
 
-          <details className="account-context-details">
-          <summary>结构预览与版本历史</summary>
-          <aside className="account-context">
+          <aside className="account-context account-context-details">
             <section className="panel xml-panel">
               <div className="section-heading">
                 <div><h3>结构预览</h3></div>
@@ -855,19 +853,17 @@ function AccountEditor({
                   <Copy size={16} />
                 </button>
               </div>
-              <details className="xml-panel-details">
-                <summary>查看结构化内容</summary>
+              <div className="xml-panel-details">
                 <pre>{serializeAccountXml(visibleFields, loadedAccount.redlines, {
                   memories: loadedAccount.memories,
                   samples: loadedAccount.styleSamples
                 })}</pre>
-              </details>
+              </div>
             </section>
 
             <section className="panel version-panel">
               <div className="section-heading">
                 <div><h3>版本历史</h3></div>
-                <span className="count-badge">{loadedAccount.versions.length}</span>
               </div>
               <div className="version-list">
                 {loadedAccount.versions.map((version) => (
@@ -886,7 +882,6 @@ function AccountEditor({
             </section>
 
           </aside>
-          </details>
         </section>
       )}
 

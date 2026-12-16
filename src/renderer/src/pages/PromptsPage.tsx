@@ -6,6 +6,7 @@ import { Select } from '../components/Select'
 import { availableModels, decodeModelTarget, encodeModelTarget } from '../lib/models'
 import type { ToastState } from '../components/Toast'
 import { ImportDialog } from '../components/ImportDialog'
+import { WritingSkills } from '../components/WritingSkills'
 import { SourceBadge } from '../components/SourceBadge'
 import { useConfirm } from '../components/useConfirm'
 import { errorMessage } from '../lib'
@@ -205,7 +206,7 @@ export function PromptsPage({ showToast, focusPromptKey, onReturnToLayouts }: {
                   : '请先在「模型配置」启用文本模型；未绑定时仍可手动排版。'}</small>}
               </label>
               <label className="field prompt-textarea">
-                <span>生成要求</span>
+                <span>{selected.key === 'article.generate' ? '写作 Agent 系统提示词' : '生成要求'}</span>
                 <textarea
                   name="promptContent"
                   autoComplete="off"
@@ -220,6 +221,7 @@ export function PromptsPage({ showToast, focusPromptKey, onReturnToLayouts }: {
                 <span>版本说明（可选）</span>
                 <input name="promptNote" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} placeholder="记录本次修改的原因或要点" />
               </label>
+              {selected.key === 'article.generate' && <WritingSkills showToast={showToast} />}
               {selected.protocol && (
                 <details className="prompt-advanced">
                   <summary>输出格式（只读）</summary>

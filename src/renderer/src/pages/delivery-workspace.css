@@ -118,12 +118,6 @@
   padding: 0.75rem 0;
 }
 
-.card-workspace-disclosure > summary,
-.card-workspace-more > summary {
-  cursor: pointer;
-  color: var(--text-secondary);
-  font-size: 0.8125rem;
-}
 
 .card-workspace-fields {
   padding: 0.75rem 1rem;

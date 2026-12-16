@@ -265,12 +265,10 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
       }}><option value="">新卡片组</option>{groups.map(item => <option key={item.id} value={item.id}>{item.title || '未命名卡片组'}</option>)}</select></label>
       <button className="button secondary" disabled={busy} onClick={() => void replace(createCardGroup)}>手动新建</button>
       <button className="button secondary" disabled={busy} aria-expanded={showImport} onClick={() => setShowImport(value => !value)}>导入素材</button>
-      <details className="card-workspace-more"><summary>更多操作</summary>
         <button className="button ghost" disabled={busy || !group.pages.length} onClick={() => void replace(() => ({
           ...group, id: crypto.randomUUID(), updatedAt: '', title: group.title ? `${group.title}（副本）`.slice(0, 120) : '', deliveries: []
         }))}>复制卡片组</button>
         <button className="button ghost" disabled={busy || !group.pages.length} onClick={() => void run(async () => { await api.exportEditable(await persist()) })}>导出可编辑数据</button>
-      </details>
       {dirty && <span role="status">有未保存修改</span>}
       {platform === 'wechat-newspic' && <span>{canPush ? `目标公众号 ${channel.appId}` : '验证公众号连接后即可推送草稿'}</span>}
     </div>
@@ -290,10 +288,9 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
       <label>或粘贴 JSON <textarea value={importText} onChange={event => setImportText(event.target.value)} disabled={busy} /></label>
       <button className="button secondary" disabled={busy || !importText.trim()} onClick={() => void replace(() => api.previewImport(importText))}>预览导入</button>
     </div>}
-    <details className="card-workspace-disclosure" open={Boolean(focusArticleId) || undefined}>
-      <summary>使用文章生成或选图</summary>
+    <section className="card-workspace-disclosure" aria-label="使用文章生成或选图">
       <div className="card-workspace-tools">
-      <div className="field card-workspace-source"><span>来源文章</span><ArticlePicker value={articleId} disabled={busy} onChange={setArticleId} compact /></div>
+      <div className="field card-workspace-source"><span>来源文章</span><ArticlePicker value={articleId} disabled={busy} onChange={setArticleId} /></div>
       <label className="field"><span>切入点</span><select value={angle} disabled={busy} onChange={event => setAngle(event.target.value as CardAngle)}>
         <option value="update">更新速读</option><option value="tutorial">工具实操</option><option value="comparison">工具对比</option><option value="custom">自定义</option>
       </select></label>
@@ -307,7 +304,7 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
         if (article) void replace(() => api.fromArticleImages(article.id, article.currentVersionId))
       }}>使用文章配图</button>
       </div>
-    </details>
+    </section>
     </div>
     <div className="card-workspace-columns">
     <div className="card-workspace-editor-column">
@@ -352,13 +349,13 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
         const saved = await persist()
         accept(await api.resolve({ id: saved.id, deliveryId, status, referenceOrUrl: value }))
       })} />
-    <details className="card-workspace-disclosure card-workspace-fields"><summary>导入或补齐发布字段</summary>
+    <section className="card-workspace-disclosure card-workspace-fields" aria-label="导入或补齐发布字段">
       <div className="card-workspace-tools">
       <label>发布字段 JSON <textarea disabled={busy} value={fieldsText} onChange={event => setFieldsText(event.target.value)} placeholder='{"title":"标题","body":"正文","topics":"话题","digest":"摘要"}' /></label>
       <button className="button secondary" disabled={busy || !fieldsText.trim()} onClick={importFields}>导入发布字段</button>
       <button className="button secondary" disabled={busy || !sourceArticle || !models.length} onClick={() => void generate(true)}>生成缺失字段</button>
       </div>
-    </details>
+    </section>
     </aside>
     </div>
     {ConfirmPortal}

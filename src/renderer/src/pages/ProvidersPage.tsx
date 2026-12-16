@@ -24,7 +24,6 @@ import type {
 } from '../../../shared/contracts'
 import type { ToastState } from '../components/Toast'
 import { useConfirm } from '../components/useConfirm'
-import { Segmented } from '../components/Segmented'
 import { FieldError, useFormErrors } from '../components/useFormErrors'
 import type { RouteId } from '../components/Layout'
 import { errorMessage, isSafeUrl } from '../lib'
@@ -414,6 +413,7 @@ export function ProvidersPage({
     try {
       const saved = await window.moliu.providers.testAndSave({
         ...form,
+        enabled: true,
         models,
         defaultModel: (textDefault ?? imageDefault ?? searchDefault)!.modelId,
         // chat/image 能力由模型类型派生，避免「勾了能力但没有对应类型模型」的矛盾配置
@@ -704,17 +704,14 @@ export function ProvidersPage({
                       />
                       <span>{model.isDefault ? (modelKindOf(model) === 'text' ? '文本默认' : modelKindOf(model) === 'image' ? '生图默认' : '搜索默认') : '设为默认'}</span>
                     </label>
-                    <div className="model-kind-picker" title="文本模型用于各生成环节；生图模型只出现在配图与智能配图的生图下拉。同一供应商可同时挂两类模型。">
-                      <Segmented
-                        ariaLabel={`第 ${index + 1} 个模型的类型`}
-                        value={modelKindOf(model)}
-                        onChange={(kind) => updateModel(index, { kind })}
-                        options={[
-                          { value: 'text', label: '文本' },
-                          { value: 'image', label: '生图' },
-                          { value: 'search', label: '搜索', title: '搜索模型用于素材库的联网搜索（豆包）' }
-                        ]}
-                      />
+                    <div className="model-kind-picker" role="group" aria-label={`第 ${index + 1} 个模型的类型`}>
+                      {(['text', 'image', 'search'] as const).map(kind => (
+                        <label key={kind}>
+                          <input type="radio" name={`model-kind-${index}`} checked={modelKindOf(model) === kind}
+                            onChange={() => updateModel(index, { kind })} />
+                          {kind === 'text' ? '文本' : kind === 'image' ? '生图' : '搜索'}
+                        </label>
+                      ))}
                     </div>
                     <label className="model-enabled">
                       <input
@@ -792,8 +789,8 @@ export function ProvidersPage({
                       />
                     </label>
                   </div>
-                  <details className="model-advanced-fields">
-                    <summary>高级模型参数</summary>
+                  <section className="model-advanced-fields" aria-labelledby={`model-advanced-${index}`}>
+                    <h5 id={`model-advanced-${index}`}>高级模型参数</h5>
                     <div className="model-advanced-grid">
                     <label className="field">
                       <span>推理档位</span>
@@ -841,44 +838,22 @@ export function ProvidersPage({
                       placeholder='{"thinking":{"type":"disabled"}}'
                     />
                   </label>
-                  </details>
+                  </section>
                 </article>
               ))}
             </div>
           </section>
 
-          <div className="capability-row">
-            <label className="switch-row">
-              <input
-                type="checkbox"
-                name="jsonMode"
-                autoComplete="off"
-                checked={form.capabilities.jsonMode}
-                onChange={(event) => setForm({
-                  ...form,
-                  capabilities: { ...form.capabilities, jsonMode: event.target.checked }
-                })}
-              />
-              <span><strong>结构化输出</strong></span>
-            </label>
-            <div
-              className="capability-badges"
-              title="文本/生图能力由模型类型自动决定：存在对应类型的启用模型即开放对应能力，保存时自动更新"
-            >
-              <span className={`status-pill ${form.models.some((model) => model.enabled && modelKindOf(model) === 'text') ? 'success' : 'muted'}`}>文本对话</span>
-              <span className={`status-pill ${form.models.some((model) => model.enabled && modelKindOf(model) === 'image') ? 'success' : 'muted'}`}>图片生成</span>
-              <span className={`status-pill ${form.models.some((model) => model.enabled && modelKindOf(model) === 'search') ? 'success' : 'muted'}`}>联网搜索</span>
-            </div>
-            <label className="switch-row">
-              <input
-                type="checkbox"
-                name="providerEnabled"
-                autoComplete="off"
-                checked={form.enabled}
-                onChange={(event) => setForm({ ...form, enabled: event.target.checked })}
-              />
-              <span><strong>启用供应商</strong></span>
-            </label>
+          <div className="capability-row" role="group" aria-label="结构化输出"
+            title="模型接口支持 JSON 模式时，向接口请求 JSON 格式。">
+            <strong>结构化输出</strong>
+            {[true, false].map(jsonMode => (
+              <label className="model-enabled" key={String(jsonMode)}>
+                <input type="radio" name="jsonMode" checked={form.capabilities.jsonMode === jsonMode}
+                  onChange={() => setForm(current => ({ ...current, capabilities: { ...current.capabilities, jsonMode } }))} />
+                {jsonMode ? '启用 JSON 模式' : '使用普通输出'}
+              </label>
+            ))}
           </div>
 
           <div className="editor-footer">

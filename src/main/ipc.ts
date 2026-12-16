@@ -1,3 +1,4 @@
+import { WRITING_SKILLS_SETTING, writingSkillInput } from './repositories/settings-catalog.js'
 import { registerVisualStudioIpc } from './ipc-visual-studio.js'
 import { addManualReviewProblem } from './services/manual-review-problem.js'
 import { buildMaterialContext, contextBudget } from './services/material-context.js'
@@ -435,6 +436,22 @@ export function registerIpc(container: AppContainer): void {
   )
 
   // ===== 提示词管理 =====
+  handle('writing-skills:list', () => database.settings.read(WRITING_SKILLS_SETTING))
+  handle('writing-skills:add', (_event, raw: unknown) => {
+    const skill = writingSkillInput.parse(raw)
+    const current = database.settings.read(WRITING_SKILLS_SETTING)
+    if (current.length >= 12) throw new Error('最多添加 12 个写作 Skill')
+    const updated = [...current, { ...skill, id: randomUUID() }]
+    database.settings.write(WRITING_SKILLS_SETTING, updated)
+    return updated
+  })
+  handle('writing-skills:remove', (_event, raw: unknown) => {
+    const id = z.uuid().parse(raw)
+    const updated = database.settings.read(WRITING_SKILLS_SETTING).filter(skill => skill.id !== id)
+    database.settings.write(WRITING_SKILLS_SETTING, updated)
+    return updated
+  })
+
   handle('prompts:list', () => database.listPromptDefs().map((item) => ({ ...item, protocol: getBuiltinPromptProtocol(item.key) })))
   handle('prompts:list-versions', (_event, key: string) => {
     const trimmed = typeof key === 'string' ? key.trim() : ''

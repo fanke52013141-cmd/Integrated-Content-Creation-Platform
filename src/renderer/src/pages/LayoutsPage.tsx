@@ -621,7 +621,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, initialPlatform = 'wec
         <h2 className="workspace-panel-title">排版设置</h2>
         <section className="layout-composer">
           <label className="field"><span>选择文章</span>
-            <ArticlePicker searchBelow value={articleId} onChange={selectArticle} />
+            <ArticlePicker value={articleId} onChange={selectArticle} />
           </label>
           <div className="field layout-platform-field"><span className="field-label">发布平台</span>
             <Select detailed="stacked" ariaLabel="平台" value={platform} onChange={(value) => { setShowingSamplePreview(false); setPlatform(value as LayoutPlatform) }} options={(Object.keys(platformNames) as LayoutPlatform[]).map((key) => ({ value: key, label: platformNames[key], hint: platformHints[key] }))} />

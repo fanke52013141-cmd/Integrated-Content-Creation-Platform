@@ -346,6 +346,11 @@ function createMockBridge(): MoliuApi {
       status: () => Promise.resolve({ installed: true, cliPath: 'C:\Users\demo\bin\dreamina.exe', loggedIn: true, totalCredit: 66, vipLevel: 'VIP' }),
       login: () => Promise.resolve({ authUrl: 'https://jimeng.jianying.com/auth/device', deviceCode: 'demo-device', userCode: 'ABCD-EFGH' })
     },
+    writingSkills: {
+      list: async () => [],
+      add: async () => { throw new Error('请在桌面应用中添加写作 Skill') },
+      remove: async () => { throw new Error('请在桌面应用中删除写作 Skill') }
+    },
     prompts: {
       list: () => Promise.resolve(DEMO_PROMPT_DEFS),
       listVersions: (key: string): Promise<PromptVersionInfo[]> => {

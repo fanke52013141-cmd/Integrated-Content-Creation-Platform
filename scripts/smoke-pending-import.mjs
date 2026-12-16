@@ -33,18 +33,24 @@ try {
   for (const item of cases) {
     const dialog = await open(page, item, false)
     await dialog.getByRole('button', { name: '关闭本页补件', exact: true }).waitFor()
-    const layout = await dialog.evaluate(el => {
+    await dialog.getByRole('button', { name: '文章', exact: true }).click()
+    const searchBox = page.getByRole('textbox', { name: '文章：筛选选项' })
+    const searchStyle = await searchBox.evaluate(el => {
+      const { borderColor, borderRadius } = getComputedStyle(el)
+      return { borderColor, borderRadius }
+    })
+    await page.keyboard.press('Escape')
+    const layout = await dialog.evaluate((el, search) => {
       const footer = el.querySelector('footer')
       const buttons = [...footer.querySelectorAll('button')].map(button => button.getBoundingClientRect())
-      const search = getComputedStyle(el.querySelector('.article-picker > input'))
       const name = getComputedStyle(el.querySelector('label.field input'))
       return {
         aligned: getComputedStyle(footer).justifyContent === 'flex-end' && buttons.length === 3 &&
           buttons.every((rect, index) => !index || rect.left - buttons[index - 1].right >= 8),
-        consistent: ['backgroundColor', 'borderColor', 'borderRadius', 'paddingInlineStart']
+        consistent: ['borderColor', 'borderRadius']
           .every(key => search[key] === name[key]) && search.borderRadius === '8px'
       }
-    })
+    }, searchStyle)
     assert.ok(layout.aligned && layout.consistent, item.stage + ': 补件搜索框和底部操作栏样式')
     const field = dialog.getByRole('textbox', { name: item.field, exact: true })
     await field.click()
@@ -94,8 +100,8 @@ try {
         const article = await window.moliu.articles.save({ status: 'draft', source: 'manual', materialIds: [], manualOutline: '', rawMarkdown: '# 独立交付\n\n交付正文。' })
         return window.moliu.layouts.create({ articleId: article.id, platform: 'wechat' })
       })
-      await dialog.getByRole('textbox', { name: '搜索可选文章' }).fill(item.title)
       await dialog.getByRole('button', { name: '文章', exact: true }).click()
+      await page.getByRole('textbox', { name: '文章：筛选选项' }).fill('独立交付')
       await page.getByRole('option', { name: /独立交付/ }).click()
       await dialog.getByLabel('已有排版稿').selectOption(layout.id)
       await dialog.getByRole('button', { name: '暂存材料' }).click()
@@ -156,8 +162,8 @@ try {
   })
   await page.locator('.sidebar').getByRole('button', { name: '文章排版', exact: true }).click()
   const layoutPicker = page.locator('.layouts-page .article-picker')
-  await layoutPicker.getByRole('textbox', { name: '搜索可选文章' }).fill('更新后的历史版式样稿')
   await layoutPicker.getByRole('button', { name: '文章', exact: true }).click()
+  await page.getByRole('textbox', { name: '文章：筛选选项' }).fill('更新后的历史版式样稿')
   await page.getByRole('option', { name: /更新后的历史版式样稿/ }).click()
   await page.getByRole('button', { name: '沿用此版式重新排版' }).click()
   await page.getByText(/历史版式样稿 → 更新后的历史版式样稿/).waitFor()
@@ -178,11 +184,9 @@ try {
   assert.equal(isOutsideRecent, true)
   await page.locator('.sidebar').getByRole('button', { name: '发布管理', exact: true }).click()
   await page.getByRole('button', { name: '小红书', exact: true }).click()
-  const source = page.locator('details').filter({ has: page.locator('summary', { hasText: '使用文章生成或选图' }) })
-  if (await source.getAttribute('open') === null) await source.locator(':scope > summary').click()
-  await source.getByText('搜索更多文章', { exact: true }).click()
-  await source.getByRole('textbox', { name: '搜索可选文章' }).fill('更新后的历史版式样稿')
+  const source = page.getByRole('region', { name: '使用文章生成或选图' })
   await source.getByRole('button', { name: '文章', exact: true }).click()
+  await page.getByRole('textbox', { name: '文章：筛选选项' }).fill('更新后的历史版式样稿')
   await page.getByRole('option', { name: /更新后的历史版式样稿/ }).click()
   await source.getByRole('button', { name: '使用文章配图' }).waitFor()
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent === '使用文章配图' && !button.disabled))

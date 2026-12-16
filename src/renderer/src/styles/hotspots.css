@@ -300,7 +300,6 @@
 .hotspots-page .favorite-toolbar, .hotspots-page .favorite-row, .hotspots-page .filter-assessment-row { border: 1px solid var(--border); background: var(--surface-solid); border-radius: var(--workspace-card-radius); }
 .hotspots-page .favorite-title, .hotspots-page .filter-hot-title { font-family: var(--font-brand); }
 
-.hotspot-snapshot-note { flex: 0 0 auto; padding-block: var(--space-sm) 0; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 
 .hotspot-saved-footer > small { flex: 1 0 100%; }
 .hot-topic-picker { width: min(620px, calc(100vw - 48px)); }

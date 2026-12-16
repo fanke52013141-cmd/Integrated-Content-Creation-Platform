@@ -1412,6 +1412,11 @@ export interface MoliuApi {
     /** headless 登录：返回授权链接/设备码，之后轮询 status 直到 loggedIn */
     login(): Promise<DreaminaLoginInfo>
   }
+  writingSkills: {
+    list(): Promise<WritingSkill[]>
+    add(input: { name: string; content: string }): Promise<WritingSkill[]>
+    remove(id: string): Promise<WritingSkill[]>
+  }
   prompts: {
     list(): Promise<PromptDefSummary[]>
     listVersions(key: string): Promise<PromptVersionInfo[]>
@@ -1659,3 +1664,5 @@ export const DEFAULT_TOPIC_SCHEMA_FIELD_NAMES = [
   '拟标题方向',
   '备注'
 ] as const
+
+export interface WritingSkill { id: string; name: string; content: string }

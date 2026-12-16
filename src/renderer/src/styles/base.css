@@ -1037,22 +1037,14 @@ input[type="checkbox"], input[type="radio"] {
   min-height: 36px;
 }
 
-/* 文章选择器：搜索框与下拉原本直接贴在一起（实测间距 0），补 12px 呼吸 */
 .article-picker {
   display: grid;
-  gap: 12px;
 }
-
-.article-picker > input {
-  min-height: 36px;
-}
-.article-picker:has(.article-picker-search) { gap: 4px; }
-.article-picker-search > summary { width: fit-content; cursor: pointer; color: var(--text-secondary); font-size: 12px; }
-.article-picker-search > input { width: 100%; min-height: 36px; margin-top: 8px; }
-.article-picker-search .article-picker-pagination { margin-top: 8px; }
 
 .article-picker-pagination {
   display: flex;
+  flex-shrink: 0;
+  padding: 4px 8px;
   align-items: center;
   gap: 8px;
 }

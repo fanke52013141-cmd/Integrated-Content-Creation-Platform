@@ -311,7 +311,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
         <section className="review-composer">
           <h2>评审配置</h2>
           <label className="field"><span>文章</span>
-            <ArticlePicker compact value={articleId} onChange={setArticleId} />
+            <ArticlePicker value={articleId} onChange={setArticleId} />
           </label>
           <label className="field"><span>模型<em>角色未指定时使用</em></span>
             <Select value={modelTarget} onChange={setModelTarget} ariaLabel="模型" options={models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))} />

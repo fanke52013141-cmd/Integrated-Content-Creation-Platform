@@ -372,10 +372,10 @@ export function TopicsPage({
         tabs={
           <div className="topic-tabs workspace-tabs" role="group" aria-label="选题视图">
             <button aria-pressed={view === 'drafts'} onClick={() => setView('drafts')}>
-              选题草稿 <small>{topics.filter((topic) => !topic.isInLibrary).length}</small>
+              选题草稿
             </button>
             <button aria-pressed={view === 'library'} onClick={() => setView('library')}>
-              我的选题库 <small>{topics.filter((topic) => topic.isInLibrary).length}</small>
+              我的选题库
             </button>
           </div>
         }

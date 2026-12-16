@@ -52,7 +52,6 @@ export function PublishingPage({ onNavigate, focusArticleId, focusLayoutId, focu
   const [secret, setSecret] = useState('')
   const [enabled, setEnabled] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [channelOpen, setChannelOpen] = useState(true)
   const [formReloadKey, setFormReloadKey] = useState(0)
   const [importOpen, setImportOpen] = useState(false)
   const [urls, setUrls] = useState<Record<string, string>>({})
@@ -162,7 +161,6 @@ export function PublishingPage({ onNavigate, focusArticleId, focusLayoutId, focu
     setLoadError('')
     setChannel(nextChannel); setArticles(result.items); setLayouts(nextLayouts); setPublications(nextPublications)
     setAppId(nextChannel.appId); setEnabled(nextChannel.enabled)
-    if (nextChannel.lastTestStatus === 'success') setChannelOpen(false)
   }
   const load = (): void => { void refresh().catch(reason => setLoadError(errorMessage(reason))) }
   useEffect(load, [])
@@ -256,7 +254,6 @@ export function PublishingPage({ onNavigate, focusArticleId, focusLayoutId, focu
     showToast({ type: 'success', message: '封面已上传到当前公众号' })
   })
   const focusPublishStep = (id: string): void => {
-    if (id === 'publish-channel') setChannelOpen(true)
     window.requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
 
@@ -344,15 +341,13 @@ export function PublishingPage({ onNavigate, focusArticleId, focusLayoutId, focu
         {renderIssues.length > 0 && <ul className="delivery-issues" role="status">{renderIssues.map(issue => <li key={`${issue.rule}:${issue.message}`}>{issue.message}{issue.hint && <span className="micro-copy">（{issue.hint}）</span>}</li>)}</ul>}
       <footer className="publish-section-foot"><span className="micro-copy">{checkMessage}</span><span style={{ flex: 1 }} />
         <button className="button secondary large" disabled={!selectedLayout || renderChecking || busy} onClick={() => void runRenderCheck()} title="在真实浏览器环境测量横向溢出与行高叠字（推送前主进程也会自动执行）"><ScanSearch size={16} />{renderChecking ? '渲染检测中…' : '渲染检测'}</button>
-        <details className="delivery-more-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary className="button secondary compact">更多操作</summary><div>
           <button className="button ghost compact" disabled={busy || !publishTitle} onClick={() => void copyFields()}>复制发布字段</button>
           <button className="button ghost compact" disabled={busy || !currentLayout} onClick={() => void copyBody('wechat')}>复制图文（带格式）</button>
           <button className="button ghost compact" disabled={busy || !currentLayout} onClick={() => void copyBody('placeholders')}>复制正文，手动插图</button>
           {selectedCover && <a className="button ghost compact" href={selectedCover.url} download={selectedCover.fileName}>下载封面</a>}
           {article && !selectedCover && <button className="button ghost compact" onClick={() => onNavigate('visuals', { articleId: article.id })}>为这篇文章准备封面</button>}
           <button className="button ghost compact" disabled={busy || !loaded || !selectedCover || !channelReady} onClick={() => void uploadCover()}><UploadCloud size={16} />上传封面</button>
-          <button className="button ghost compact" disabled={busy || !loaded || reviewDigest || draft.dirty || draft.status !== 'saved' || Boolean(formError) || !onPreviewNewsPic || (!selectedCover && !article?.rawMarkdown.includes('moliu-asset://'))} onClick={event => { const menu = event.currentTarget.closest('details'); if (menu) menu.open = false; void previewNewsPic() }} title="只使用所选封面和已插入正文的图片；进入小绿书工作台确认后再推送"><Images size={16} />预览小绿书</button>
-        </div></details>
+          <button className="button ghost compact" disabled={busy || !loaded || reviewDigest || draft.dirty || draft.status !== 'saved' || Boolean(formError) || !onPreviewNewsPic || (!selectedCover && !article?.rawMarkdown.includes('moliu-asset://'))} onClick={() => void previewNewsPic()} title="只使用所选封面和已插入正文的图片；进入小绿书工作台确认后再推送"><Images size={16} />预览小绿书</button>
         <button className="button primary large" disabled={busy || !currentLayout || !loaded || !channelReady || Boolean(pendingDraft) || reviewDigest || !check?.ready || checking || draft.dirty || draft.status !== 'saved' || Boolean(formError)} onClick={() => void push()}>{busy ? <LoaderCircle size={16} className="spin" /> : <CloudUpload size={16} />}{busy ? '正在推送…' : '推送草稿箱'}</button>
       </footer>
     </section>
@@ -370,20 +365,17 @@ export function PublishingPage({ onNavigate, focusArticleId, focusLayoutId, focu
     </section>
     </div>
     <section id="publish-channel" className="publish-channel">
-      <header className="publish-section-head"><div><h3><KeyRound size={16} />公众号连接</h3><p>{channelReady ? `当前目标：${channel?.appId}` : '连接验证成功后才能推送；也可以在排版页导出文件。'}</p></div>
-        <span className={`status-pill ${channelReady ? 'success' : 'muted'}`}>{channelReady ? '验证通过' : channel?.lastTestStatus === 'failure' ? '验证失败' : channel?.hasAppSecret ? '待验证' : '未配置'}</span>
-        <button className="text-button" onClick={() => setChannelOpen(value => !value)}>{channelOpen ? '收起配置' : '修改连接'}</button></header>
-      {channelOpen && <>
+      <header className="publish-section-head"><div><h3><KeyRound size={16} />公众号连接</h3>{channelReady && <p>当前目标：{channel?.appId}</p>}</div>
+        <span className={`status-pill ${channelReady ? 'success' : channel?.hasAppSecret ? 'muted' : 'danger'}`}>{channelReady ? '验证通过' : channel?.lastTestStatus === 'failure' ? '验证失败' : channel?.hasAppSecret ? '待验证' : '未配置'}</span>
+      </header>
         <div className="publish-fields">
           <label className="field"><span>AppID</span><input name="appId" disabled={busy} autoComplete="off" placeholder="wx…" value={appId} onChange={event => setAppId(event.target.value)} /></label>
           <label className="field"><span>AppSecret {channel?.hasAppSecret && <em>同一公众号留空保留密钥</em>}</span><input type="password" name="appSecret" disabled={busy} autoComplete="new-password" value={secret} onChange={event => setSecret(event.target.value)} /></label>
           <label className="publish-enabled"><input type="checkbox" disabled={busy} checked={enabled} onChange={event => setEnabled(event.target.checked)} />启用连接</label>
         </div>
-        <details className="publish-channel-help"><summary>如何获取连接凭证</summary><p className="micro-copy">在公众号后台「设置与开发 → 基本配置」获取凭证，并将当前公网 IP 加入白名单。</p></details>
         <footer className="publish-section-foot"><span style={{ flex: 1 }} />
           <button className="button secondary" disabled={busy} onClick={() => void test()}><TestTube2 size={16} />测试当前配置</button>
           <button className="button secondary" disabled={busy || !appId.trim()} title={!appId.trim() ? '填写 AppID 后可保存' : undefined} onClick={() => void save()}><Save size={16} />{enabled ? '验证并保存' : '保存并停用'}</button></footer>
-      </>}
     </section>
     </div>
     </div>

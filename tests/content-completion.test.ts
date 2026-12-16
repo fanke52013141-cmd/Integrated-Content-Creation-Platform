@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { WRITING_SKILLS_SETTING } from '../src/main/repositories/settings-catalog.js'
 import { describe, expect, it } from 'vitest'
 import { AppDatabase } from '../src/main/database.js'
 import type { ModelGateway } from '../src/main/gateway/model-gateway.js'
@@ -48,6 +50,27 @@ describe('ArticleGenerator completion handling', () => {
       expect(generator.listRequests()[0].results[1]).toMatchObject({
         status: 'failed', completion: 'invalid', content: '抱歉，这一篇没有按要求输出。'
       })
+    } finally { db.close() }
+  })
+
+  it('applies saved writing skills to new requests and honors removal', async () => {
+    const { db } = setup('stop')
+    const systemMessages: string[] = []
+    try {
+      const reply = async (request: UnifiedRequest): Promise<UnifiedResponse> => {
+        systemMessages.push(String(request.messages.find(message => message.role === 'system')?.content))
+        return {
+          content: '# 标题\n\n这是一段正文。', providerId: request.providerId, model: 'm1',
+          latencyMs: 1, finishReason: 'stop', extractionMatched: false, jsonModeSimulated: false
+        }
+      }
+      const generator = new ArticleGenerator(db, { chat: reply, chatStream: reply } as unknown as ModelGateway, makePromptRegistryStub())
+      db.settings.write(WRITING_SKILLS_SETTING, [{ id: randomUUID(), name: '开篇', content: '以具体场景开篇' }])
+      await generator.generate(input)
+      db.settings.write(WRITING_SKILLS_SETTING, [])
+      await generator.generate(input)
+      expect(systemMessages[0]).toContain('以具体场景开篇')
+      expect(systemMessages[1]).not.toContain('以具体场景开篇')
     } finally { db.close() }
   })
 

@@ -69,7 +69,7 @@ try {
     await editor.getByLabel('显示名称').fill(item.name)
     await editor.getByLabel('接口地址').fill(item.url)
     await editor.getByLabel(/访问密钥/).fill(`wizard-${item.kind}-key`)
-    await editor.getByRole('group', { name: '第 1 个模型的类型' }).getByRole('button', { name: item.label, exact: true }).click()
+    await editor.getByRole('group', { name: '第 1 个模型的类型' }).getByRole('radio', { name: item.label, exact: true }).click()
     await editor.getByLabel('显示别名').fill(item.model)
     await editor.getByLabel('模型标识').fill(item.model)
     await editor.getByRole('button', { name: '测试并加密保存' }).click()

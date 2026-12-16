@@ -75,3 +75,13 @@ export function modelRouteSetting(stage: string): SettingDefinition<ModelRouteSe
   if (!STAGE_PATTERN.test(stage)) throw new Error(`无效的环节标识：${stage}`)
   return { key: `model-route:${stage}`, schema: modelRouteSchema.nullable(), fallback: null }
 }
+export const writingSkillInput = z.object({
+  name: z.string().trim().min(1).max(100),
+  content: z.string().trim().min(1).max(16_000)
+})
+
+export const WRITING_SKILLS_SETTING: SettingDefinition<import('../../shared/contracts.js').WritingSkill[]> = {
+  key: 'writing-skills',
+  schema: z.array(writingSkillInput.extend({ id: z.uuid() })).max(12),
+  fallback: []
+}

@@ -282,7 +282,7 @@ export function MaterialsPage({
 
       <section className="material-tabs workspace-tabs">
         <button className={view === 'search' ? 'active' : ''} onClick={() => setView('search')}>搜索素材</button>
-        <button className={view === 'collection' ? 'active' : ''} onClick={() => setView('collection')}>我的素材 <small>{materials.length}</small></button>
+        <button className={view === 'collection' ? 'active' : ''} onClick={() => setView('collection')}>我的素材</button>
       </section>
 
       {view === 'search' ? (

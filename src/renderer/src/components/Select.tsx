@@ -23,6 +23,7 @@ interface SelectProps {
   emptyText?: string
   /** 覆盖"多少个选项起启用搜索框"，一般不传 */
   searchable?: boolean
+  remoteSearch?: { query: string; onChange(query: string): void; placeholder: string; selectedOption?: SelectOption; footer?: React.ReactNode }
   autoFocus?: boolean
   /** 标题与来源都需可见时展开较宽的选项面板，仍限制在视口内。 */
   detailed?: boolean | 'stacked'
@@ -57,6 +58,7 @@ export function Select({
   ariaLabel,
   emptyText = '暂无选项',
   searchable,
+  remoteSearch,
   autoFocus = false,
   detailed = false
 }: SelectProps): React.JSX.Element {
@@ -66,12 +68,13 @@ export function Select({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
-  const allowSearch = searchable ?? options.length > SEARCH_THRESHOLD
+  const allowSearch = Boolean(remoteSearch) || (searchable ?? options.length > SEARCH_THRESHOLD)
   const visible = useMemo(() => {
+    if (remoteSearch) return options
     const keyword = query.trim().toLowerCase()
     if (!allowSearch || !keyword) return options
     return options.filter((option) => `${option.label} ${option.hint ?? ''} ${option.keywords ?? ''}`.toLowerCase().includes(keyword))
-  }, [allowSearch, options, query])
+  }, [allowSearch, options, query, remoteSearch])
   const [activeIndex, setActiveIndex] = useState(() =>
     Math.max(0, options.findIndex((option) => option.value === value))
   )
@@ -83,7 +86,7 @@ export function Select({
   })
   const listId = useId()
 
-  const selected = options.find((option) => option.value === value)
+  const selected = options.find((option) => option.value === value) ?? remoteSearch?.selectedOption
 
   // 打开时定位 popover，并监听 resize/scroll
   const positionPopover = useCallback(() => {
@@ -172,7 +175,8 @@ export function Select({
 
   const openMenu = (): void => {
     // 在 portal 挂载前清空上一次筛选，否则可见索引 0 对应的并不是当前选中项。
-    setQuery('')
+    if (remoteSearch) remoteSearch.onChange('')
+    else setQuery('')
     setActiveIndex(Math.max(0, options.findIndex(option => option.value === value)))
     setOpen(true)
   }
@@ -186,7 +190,9 @@ export function Select({
 
   const onListKeydown = (event: React.KeyboardEvent): void => {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+    if (event.target instanceof HTMLButtonElement) return
     if (event.key === 'Tab') {
+      if (remoteSearch && !event.shiftKey && popoverRef.current?.querySelector('button:not(:disabled)')) return
       // The list lives in a portal outside the dialog. Return focus to the
       // trigger before the browser / dialog advances to the next control.
       setOpen(false)
@@ -197,7 +203,7 @@ export function Select({
     const typing = event.target instanceof HTMLInputElement && event.target.value.length > 0
     if (event.key === 'ArrowDown') {
       event.preventDefault()
-      setActiveIndex((current) => Math.min(visible.length - 1, current + 1))
+      setActiveIndex((current) => Math.max(0, Math.min(visible.length - 1, current + 1)))
       return
     }
     if (event.key === 'ArrowUp') {
@@ -218,7 +224,7 @@ export function Select({
     }
     if (event.key === 'Enter') {
       event.preventDefault()
-      const option = visible[activeIndex]
+      const option = visible[Math.min(activeIndex, visible.length - 1)]
       if (option) selectOption(option)
     }
   }
@@ -252,8 +258,10 @@ export function Select({
       </button>
 
       {open && createPortal(
-        <div ref={popoverRef} className={detailed === 'stacked' ? 'select-popover select-detailed select-stacked' : detailed ? 'select-popover select-detailed' : 'select-popover'} style={popoverStyle} onKeyDown={onListKeydown}>
-          {!options.length ? (
+        <div ref={popoverRef} className={detailed === 'stacked' ? 'select-popover select-detailed select-stacked' : detailed ? 'select-popover select-detailed' : 'select-popover'} style={popoverStyle} onKeyDown={onListKeydown} onBlur={remoteSearch ? event => {
+          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false)
+        } : undefined}>
+          {!options.length && !remoteSearch ? (
             <div className="select-empty">{emptyText}</div>
           ) : (
             <>
@@ -263,10 +271,10 @@ export function Select({
                   className="select-search"
                   name="selectSearch"
                   autoComplete="off"
-                  value={query}
-                  placeholder="输入关键词筛选…"
+                  value={remoteSearch?.query ?? query}
+                  placeholder={remoteSearch?.placeholder ?? '输入关键词筛选…'}
                   aria-label={ariaLabel ? `${ariaLabel}：筛选选项` : '筛选选项'}
-                  onChange={(event) => { setQuery(event.target.value); setActiveIndex(0) }}
+                  onChange={(event) => { if (remoteSearch) remoteSearch.onChange(event.target.value); else setQuery(event.target.value); setActiveIndex(0) }}
                 />
               )}
               {visible.length ? (
@@ -304,8 +312,9 @@ export function Select({
                   })}
                 </ul>
               ) : (
-                <div className="select-empty">没有匹配的选项</div>
+                <div className="select-empty">{remoteSearch ? emptyText : '没有匹配的选项'}</div>
               )}
+              {remoteSearch?.footer}
             </>
           )}
         </div>,
