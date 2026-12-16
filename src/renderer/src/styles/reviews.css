@@ -53,7 +53,9 @@
 .review-task-head .badge.success { background: var(--surface-selected); color: var(--text-on-dark); }
 .review-opinion { padding-top: 16px; gap: 8px; border-top-style: solid; }
 .review-opinion h3 { font-size: 16px; color: var(--text-primary); }
-.review-overall { padding: 8px; font-size: 14px; line-height: 1.7; }
+.review-overall { padding: 8px; font-size: 14px; line-height: 1.7; white-space: pre-line; }
+.review-budget-hint { color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+.review-task-head .review-task-failures { color: var(--warning); overflow-wrap: anywhere; }
 .review-problem { align-items: center; padding: 16px; gap: 14px; }
 .review-problem.adopted { border-color: var(--primary); }
 .review-problem > input[type="checkbox"] { width: 16px; height: 16px; min-width: 16px; min-height: 16px; margin-top: 0; }

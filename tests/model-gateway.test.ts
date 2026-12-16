@@ -6,6 +6,8 @@ import type { AppDatabase } from '../src/main/database.js'
 import type { KeyStore } from '../src/main/security/key-store.js'
 import type { ProviderSummary } from '../src/shared/contracts.js'
 
+const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=='
+
 // 构造一个启用了 chat 能力的供应商，默认模型 moliu-test-model。
 function makeProvider(overrides: Partial<Omit<ProviderSummary, 'verification'>> = {}): ProviderSummary {
   return {
@@ -68,6 +70,33 @@ describe('ModelGateway.chat - 正常路径 (GW-01/GW-04)', () => {
     })))
     await expect(gateway.chat({ providerId: 'provider-1', messages: [{ role: 'user', content: 'hi' }] }))
       .rejects.toMatchObject({ kind: 'ParseError', message: expect.stringContaining('未输出正文') })
+  })
+
+  it('strict one-shot chat does not treat reasoning as a structured answer and preserves an explicit cutoff', async () => {
+    const { gateway } = makeGateway(makeProvider())
+    const fetchMock = vi.fn(async () => jsonResponse({
+      choices: [{
+        message: { content: '', reasoning_content: '{"results":[{"index":1,"fit":"高","reason":"仅是草稿"}]}' },
+        finish_reason: 'length'
+      }]
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await gateway.chat({ providerId: 'provider-1', jsonMode: true, messages: [{ role: 'user', content: 'test' }] },
+      { singleAttempt: true, assistantContentOnly: true })
+    expect(result.content).toBe('')
+    expect(result.finishReason).toBe('length')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('strict one-shot chat rejects empty assistant content with no explicit finish issue without inventing a refusal', async () => {
+    const { gateway } = makeGateway(makeProvider())
+    const fetchMock = vi.fn(async () => jsonResponse({
+      choices: [{ message: { content: null, reasoning_content: '{"results":[]}' }, finish_reason: 'stop' }]
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(gateway.chat({ providerId: 'provider-1', messages: [{ role: 'user', content: 'test' }] },
+      { singleAttempt: true, assistantContentOnly: true })).rejects.toMatchObject({ kind: 'ParseError' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('does not issue a second request after a reasoning-only stream exhausts its budget', async () => {
@@ -477,7 +506,7 @@ describe('ModelGateway.generateImage - 比例制请求', () => {
     let body: Record<string, unknown> | undefined
     vi.stubGlobal('fetch', vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       body = JSON.parse(String(init?.body)) as Record<string, unknown>
-      return jsonResponse({ data: [{ b64_json: 'AAAA' }], model: 'gpt-image-2-vip' })
+      return jsonResponse({ data: [{ b64_json: PNG_BASE64 }], model: 'gpt-image-2-vip' })
     }))
 
     const result = await gateway.generateImage({
@@ -489,7 +518,7 @@ describe('ModelGateway.generateImage - 比例制请求', () => {
       model: 'gpt-image-2-vip', prompt: '中文提示词', size: '21:9', quality: 'low', resolution: '1k', n: 1
     })
     expect(String(body!.size)).not.toMatch(/x/i)
-    expect(result.base64).toBe('AAAA')
+    expect(result.base64).toBe(PNG_BASE64)
   })
 
   it('像素尺寸会换算成最简比例', async () => {
@@ -497,7 +526,7 @@ describe('ModelGateway.generateImage - 比例制请求', () => {
     let body: Record<string, unknown> | undefined
     vi.stubGlobal('fetch', vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       body = JSON.parse(String(init?.body)) as Record<string, unknown>
-      return jsonResponse({ data: [{ b64_json: 'AAAA' }] })
+      return jsonResponse({ data: [{ b64_json: PNG_BASE64 }] })
     }))
 
     await gateway.generateImage({
@@ -512,7 +541,7 @@ describe('ModelGateway.generateImage - 比例制请求', () => {
     let body: Record<string, unknown> | undefined
     vi.stubGlobal('fetch', vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       body = JSON.parse(String(init?.body)) as Record<string, unknown>
-      return jsonResponse({ data: [{ b64_json: 'AAAA' }] })
+      return jsonResponse({ data: [{ b64_json: PNG_BASE64 }] })
     }))
 
     await gateway.generateImage({
@@ -549,7 +578,7 @@ describe('ModelGateway.generateImage - 比例制请求', () => {
     const { gateway } = makeGateway(imageProvider())
     const fetchMock = vi.fn(async (url: string | URL | Request) => {
       const target = String(url)
-      if (target.includes('example.com')) return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { status: 200 })
+      if (target.includes('example.com')) return new Response(Uint8Array.from(Buffer.from(PNG_BASE64, 'base64')), { status: 200 })
       if (target.endsWith('/images/generations')) return jsonResponse({ id: 'tsk_1', status: 'pending' })
       return jsonResponse({
         id: 'tsk_1',
@@ -650,7 +679,7 @@ describe('透明背景与参考图编辑', () => {
     let body: Record<string, unknown> | undefined
     vi.stubGlobal('fetch', vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       body = JSON.parse(String(init?.body)) as Record<string, unknown>
-      return jsonResponse({ data: [{ b64_json: 'AAAA' }] })
+      return jsonResponse({ data: [{ b64_json: PNG_BASE64 }] })
     }))
 
     await gateway.generateImage({
@@ -673,7 +702,7 @@ describe('透明背景与参考图编辑', () => {
         return jsonResponse({ id: 'tsk_edit', status: 'pending' })
       }
       if (target.includes('example.com/out.png')) {
-        return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { status: 200 })
+        return new Response(Uint8Array.from(Buffer.from(PNG_BASE64, 'base64')), { status: 200 })
       }
       return jsonResponse({
         id: 'tsk_edit', status: 'completed',

@@ -1,4 +1,5 @@
 import { PromptRegistry } from '../gateway/prompt-registry.js'
+import { isConfirmedImageFailure } from '../gateway/types.js'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -73,7 +74,7 @@ export class VisualStudioService {
       const reference=await this.importReference(Uint8Array.from(Buffer.from(result.base64,'base64')).buffer)
       this.store.saveSample({...task,status:'completed',reference});return reference
     } catch(error) {
-      this.store.saveSample({...task,status:'unknown',error:error instanceof Error?error.message:String(error)})
+      this.store.saveSample({...task,status:isConfirmedImageFailure(error)?'failed':'unknown',error:error instanceof Error?error.message:String(error)})
       throw error
     } finally {this.liveSamples.delete(task.id)}
   }
@@ -88,7 +89,7 @@ export class VisualStudioService {
           const result=await this.gateway.resumeImageTask({providerId:task.providerId,model:task.model,taskId:task.remoteTaskId,signal})
           const reference=await this.importReference(Uint8Array.from(Buffer.from(result.base64,'base64')).buffer)
           this.store.saveSample({...task,status:'completed',reference,error:undefined})
-        } catch(error) {this.store.saveSample({...task,status:'unknown',error:error instanceof Error?error.message:String(error)})}
+        } catch(error) {this.store.saveSample({...task,status:isConfirmedImageFailure(error)?'failed':'unknown',error:error instanceof Error?error.message:String(error)})}
       }
     } finally {this.checkingSamples=false}
   }

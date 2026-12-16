@@ -35,6 +35,7 @@ import type {
   HotSource,
   HotSourcePreference,
   HotSourceResult,
+  HotspotFilterGap,
   HotspotFit,
   ProviderSummary
 } from '../../../shared/contracts'
@@ -49,10 +50,36 @@ import { availableModels as textModels, useModelTarget } from '../lib/models'
 import {
   MAX_TOPIC_FAVORITES, readTopicDraft, replacesTopicDraft, topicFromFavorites, writeTopicDraft
 } from '../../../shared/topic-composer'
+import { HOTSPOT_FILTER_BATCH_SIZE, HOTSPOT_FILTER_MAX_ITEMS, hotspotIdentity as hotItemKey, mergeHotspotFilterRetry } from '../../../shared/hotspot-screening'
 import { ModalBase } from '../components/ModalBase'
 import { Select } from '../components/Select'
 
 const REFRESH_CONCURRENCY = 6
+const NO_IGNORED_ITEMS: ReadonlySet<string> = new Set()
+type HotspotScope = 'wall' | 'favorites'
+type FilterTarget = { providerId: string; modelId: string }
+interface ScreeningRun {
+  result: FilterHotspotsResult
+  scope: HotspotScope
+  target: FilterTarget
+  ignored: ReadonlySet<string>
+}
+interface ScreeningState {
+  current?: ScreeningRun
+  previous?: ScreeningRun
+  showingPrevious: boolean
+}
+const gapLabel: Record<HotspotFilterGap['issue'], string> = {
+  missing: '未返回这条判断',
+  invalid: '评分或理由不符合要求',
+  duplicate: '该序号返回了多条判断',
+  ambiguous: '返回了多组互相无法确认的结果',
+  format: '未取得符合格式的结果',
+  truncated: '模型输出到达长度上限',
+  blocked: '供应商明确标记为拒绝或过滤',
+  request: '本组请求未取得可用响应',
+  'not-run': '前一组请求中断，本组未提交'
+}
 
 export function HotspotsPage({
   accounts,
@@ -110,19 +137,24 @@ export function HotspotsPage({
   const [filterModelTarget, setFilterModelTarget] = useModelTarget(availableModels, undefined, 'hotspot.filter')
   const [filterDialogOpen, setFilterDialogOpen] = useState(false)
   const [filterError, setFilterError] = useState('')
-  const [filterScope, setFilterScope] = useState<'wall' | 'favorites'>('wall')
+  const [filterScope, setFilterScope] = useState<HotspotScope>('wall')
   const [filterAccountId, setFilterAccountId] = useState(initialAccount?.id ?? '')
   const [filterSourceIds, setFilterSourceIds] = useState<Set<string>>(new Set())
   const [excludedFilterItems, setExcludedFilterItems] = useState<Set<string>>(new Set())
   const [filterTopN, setFilterTopN] = useState(20)
-  const [filterResult, setFilterResult] = useState<FilterHotspotsResult>()
+  const [screening, setScreening] = useState<ScreeningState>({ showingPrevious: false })
+  const [retryNotice, setRetryNotice] = useState('')
+  const [bulkAdopting, setBulkAdopting] = useState(false)
   const [fitFilter, setFitFilter] = useState<'all' | 'high' | 'high-medium'>('all')
-  const [ignoredAssessmentKeys, setIgnoredAssessmentKeys] = useState<Set<string>>(new Set())
+  const activeScreening = screening.showingPrevious ? screening.previous : screening.current
+  const filterResult = activeScreening?.result
+  const ignoredAssessmentKeys = activeScreening?.ignored ?? NO_IGNORED_ITEMS
 
   useLayoutEffect(() => {
     accountEpoch.current += 1
     setFilterAccountId(initialAccount?.id ?? '')
-    setFilterResult(undefined)
+    setScreening({ showingPrevious: false })
+    setRetryNotice('')
     setFilterError('')
     setFilterDialogOpen(false)
     setTopicSelection(undefined)
@@ -331,7 +363,7 @@ export function HotspotsPage({
     }
   }
 
-  async function addFavorite(item: HotItem, quiet = false): Promise<boolean> {
+  async function addFavorite(item: HotItem, quiet = false, accountId = currentAccountId): Promise<boolean> {
     const key = hotItemKey(item)
     if (favoriteKeys.has(key)) {
       if (!quiet) showToast({ type: 'success', message: '该热点已经在收藏夹中' })
@@ -341,7 +373,7 @@ export function HotspotsPage({
     try {
       const result = await window.moliu.hotspots.addFavorite({
         hotItem: item,
-        accountId: currentAccountId,
+        accountId,
         tags: ['待选题']
       })
       if (bootError && result.created) setOfflineAdditions((ids) => [result.favorite.id, ...ids])
@@ -467,7 +499,8 @@ export function HotspotsPage({
     await persistSourcePreferences(sourceManagerOrder, sourceManagerHidden, true)
   }
 
-  function openFilterDialog(scope: 'wall' | 'favorites' = 'wall'): void {
+  function openFilterDialog(scope: HotspotScope = 'wall'): void {
+    if (filtering) return
     if (!lockedAccounts.length) {
       showToast({ type: 'error', message: '请先创建并锁定一个账号定位' })
       return
@@ -482,7 +515,7 @@ export function HotspotsPage({
     setFilterDialogOpen(true)
   }
 
-  function changeFilterScope(scope: 'wall' | 'favorites'): void {
+  function changeFilterScope(scope: HotspotScope): void {
     setFilterScope(scope)
     setExcludedFilterItems(new Set())
     setFilterSourceIds(new Set(scope === 'favorites'
@@ -490,65 +523,108 @@ export function HotspotsPage({
       : visibleSources.filter(source => results[source.id]?.status === 'ready').slice(0, 3).map(source => source.id)))
   }
 
+  function showFilterResult(result: FilterHotspotsResult): void {
+    const done = result.assessments.length, pending = result.unassessed.length
+    showToast({
+      type: pending ? 'warning' : 'success',
+      message: pending ? `已评估 ${done} 条，${pending} 条未评估，可只补评这些条目或手动收藏。` : `已完成 ${done} 条热点筛选`
+    })
+  }
+
   async function runFilter(): Promise<void> {
+    if (filtering) return
     const target = decodeModelTarget(filterModelTarget)
     if (!filterAccountId || !target) {
       showToast({ type: 'error', message: '请选择已锁定账号和生成模型' })
       return
     }
-    if (!filterCandidates.length) {
-      showToast({ type: 'error', message: '请至少勾选一条热点' })
-      return
-    }
-    if (filterCandidates.length > 200) {
-      showToast({ type: 'error', message: '单次最多筛选 200\u00A0条，请减少平台或前 N 名' })
-      return
-    }
+    if (!filterCandidates.length || filterCandidates.length > HOTSPOT_FILTER_MAX_ITEMS) return
 
     setFilterError('')
+    setRetryNotice('')
     const epoch = accountEpoch.current
     try {
       const result = await stream.run(() => window.moliu.hotspots.filter({
-        accountId: filterAccountId,
-        providerId: target.providerId,
-        model: target.modelId,
-        items: filterCandidates
+        accountId: filterAccountId, providerId: target.providerId, model: target.modelId, items: filterCandidates
       }))
       if (epoch !== accountEpoch.current) return
-      setFilterResult(result)
-      setIgnoredAssessmentKeys(new Set())
+      setScreening(state => ({
+        current: { result, scope: filterScope, target, ignored: new Set() },
+        previous: state.current?.result.assessments.length ? state.current : state.previous,
+        showingPrevious: false
+      }))
       setFitFilter('all')
       setView('filter')
       setFilterDialogOpen(false)
-      showToast({
-        type: 'success',
-        message: `已完成 ${result.assessments.length}\u00A0条热点筛选 · ${result.latencyMs}ms`
-      })
+      showFilterResult(result)
     } catch (error) {
       if (epoch !== accountEpoch.current) return
-      // 对话框内直接显示错误：只靠 toast 的话 8 秒就消失，用户不知道为何失败
-      setFilterError(isCancelError(error) ? '已取消筛选' : errorMessage(error))
-      showToast(isCancelError(error) ? { type: 'info', message: '已取消筛选' } : { type: 'error', message: errorMessage(error) })
+      // 保留上次结果；错误同时在当前对话框内显示，避免 toast 消失后无处定位。
+      const message = isCancelError(error) ? '已取消筛选' : errorMessage(error)
+      setFilterError(message)
+      showToast({ type: isCancelError(error) ? 'info' : 'error', message })
     }
   }
 
-  async function adoptAllHigh(): Promise<void> {
-    if (!filterResult) return
-    let created = 0
-    for (const assessment of filterResult.assessments) {
-      if (assessment.fit !== 'high' || ignoredAssessmentKeys.has(hotItemKey(assessment.hotItem))) {
-        continue
-      }
-      if (await addFavorite(assessment.hotItem, true)) created += 1
+  const retryModelReady = Boolean(activeScreening && availableModels.some(({ provider, model }) =>
+    provider.id === activeScreening.target.providerId && model.modelId === activeScreening.target.modelId))
+  async function retryUnassessed(): Promise<void> {
+    const previous = screening.current
+    if (!previous?.result.unassessed.length || !retryModelReady || screening.showingPrevious || filtering) return
+    const items = previous.result.unassessed.map(item => item.hotItem)
+    const epoch = accountEpoch.current
+    if (!await confirm({
+      title: `补评 ${items.length} 条未评估热点？`,
+      message: `沿用原账号定位和模型，计划发起 ${Math.ceil(items.length / HOTSPOT_FILTER_BATCH_SIZE)} 组请求，可能产生费用。已评估结果与已收藏热点不会改动。`,
+      confirmLabel: '开始补评'
+    }) || epoch !== accountEpoch.current) return
+    setRetryNotice('')
+    try {
+      const result = await stream.run(() => window.moliu.hotspots.filter({
+        accountId: previous.result.accountId,
+        expectedAccountVersionId: previous.result.accountVersionId,
+        providerId: previous.target.providerId,
+        model: previous.target.modelId,
+        items
+      }))
+      if (epoch !== accountEpoch.current) return
+      const merged = mergeHotspotFilterRetry(previous.result, result)
+      setScreening(state => state.current === previous ? { ...state, current: { ...previous, result: merged } } : state)
+      showFilterResult(merged)
+    } catch (error) {
+      if (epoch !== accountEpoch.current) return
+      const message = isCancelError(error) ? '已取消补评，原有结果仍然保留。' : errorMessage(error)
+      setRetryNotice(message)
+      showToast({ type: isCancelError(error) ? 'info' : 'error', message })
     }
-    showToast({
-      type: 'success',
-      message: created ? `已采纳并锁定 ${created}\u00A0条高契合热点` : '高契合热点均已采纳'
-    })
+  }
+
+  const highToAdopt = filterResult?.assessments.filter(assessment => assessment.fit === 'high'
+    && !ignoredAssessmentKeys.has(hotItemKey(assessment.hotItem))
+    && !favoriteKeys.has(hotItemKey(assessment.hotItem))) ?? []
+  async function adoptAllHigh(): Promise<void> {
+    if (!filterResult || !highToAdopt.length || bulkAdopting) return
+    setBulkAdopting(true)
+    try {
+      let created = 0
+      for (const assessment of highToAdopt) {
+        if (await addFavorite(assessment.hotItem, true, filterResult.accountId)) created += 1
+      }
+      showToast({
+        type: created === highToAdopt.length ? 'success' : 'warning',
+        message: `已新增 ${created} 条收藏${created < highToAdopt.length ? '，其余请在收藏夹核对或逐条重试' : ''}`
+      })
+    } finally {
+      setBulkAdopting(false)
+    }
   }
 
   function ignoreAssessment(item: HotItem): void {
-    setIgnoredAssessmentKeys((current) => new Set([...current, hotItemKey(item)]))
+    setScreening(state => {
+      const key = state.showingPrevious ? 'previous' : 'current'
+      const active = state[key]
+      return active ? { ...state, [key]: { ...active, ignored: new Set([...active.ignored, hotItemKey(item)]) } } : state
+    })
   }
 
   const manualEntryDialogs = <>
@@ -743,19 +819,64 @@ export function HotspotsPage({
                   <span className="eyebrow">AI SCREENING DRAFT</span>
                   <h3>筛选结果 · 待人工采纳</h3>
                   <p>
-                    {filterResult.assessments.length} 条 · {filterResult.model} · {filterResult.latencyMs}ms
+                    已评估 {filterResult.assessments.length} 条 · 未评估 {filterResult.unassessed.length} 条
+                    {' · '}{accounts.find(account => account.id === filterResult.accountId)?.name ?? '原筛选账号'}
+                    {' · '}{filterResult.model}
                   </p>
                 </div>
                 <div className="filter-result-actions">
-                  <button className="button secondary" onClick={() => openFilterDialog(filterScope)}>
+                  {screening.previous && <button className="button secondary" disabled={filtering || bulkAdopting} onClick={() => {
+                    setScreening(state => ({ ...state, showingPrevious: !state.showingPrevious }))
+                    setFitFilter('all')
+                    setRetryNotice('')
+                  }}>{screening.showingPrevious ? '返回本次结果' : '查看上一组可用结果'}</button>}
+                  <button className="button secondary" disabled={filtering || bulkAdopting} onClick={() => openFilterDialog(activeScreening?.scope)}>
                     <RotateCcw size={16} />重新筛选
                   </button>
-                  <button className="button primary" onClick={() => void adoptAllHigh()}>
+                  <button className="button primary" disabled={filtering || bulkAdopting || !highToAdopt.length} onClick={() => void adoptAllHigh()}>
                     <Check size={16} />采纳全部高契合
                   </button>
                 </div>
               </div>
-              <div className="fit-filter-bar">
+              {retryNotice && <p className="inline-alert" role="alert">{retryNotice}</p>}
+              {filterResult.unassessed.length > 0 && (
+                <section className="hotspot-unassessed" aria-labelledby="hotspot-unassessed-title">
+                  <header>
+                    <div>
+                      <h4 id="hotspot-unassessed-title">未评估 · {filterResult.unassessed.length} 条</h4>
+                      <p>未评估不等于低契合。可核对来源后手动收藏，不必等待 AI。</p>
+                    </div>
+                    {!screening.showingPrevious && (!filtering
+                      ? <button className="button secondary" disabled={!retryModelReady || bulkAdopting} onClick={() => void retryUnassessed()}>
+                          <RotateCcw size={16} />只补评未评估热点
+                        </button>
+                      : <button className="button danger" onClick={stream.cancel}>取消补评</button>)}
+                  </header>
+                  {filtering && !filterDialogOpen && <p role="status">正在逐组补评，已评估的条目不会再次提交。</p>}
+                  {!screening.showingPrevious && !retryModelReady && <p className="micro-copy">原筛选模型不可用；可手动收藏，或重新选择模型。</p>}
+                  <ul>
+                    {filterResult.unassessed.map(({ hotItem, issue }) => {
+                      const key = hotItemKey(hotItem)
+                      const adopted = favoriteKeys.has(key)
+                      return <li key={key}>
+                        <div>
+                          <button type="button" className="filter-hot-title" disabled={!hotItem.url} onClick={() => void openSource(hotItem.url)}>
+                            <span>[{hotItem.sourceTitle}] {hotItem.title}</span>{hotItem.url && <ArrowUpRight size={16} />}
+                          </button>
+                          <small>{gapLabel[issue]}</small>
+                          {hotItem.desc && <p>{hotItem.desc}</p>}
+                        </div>
+                        <button type="button" className="button secondary compact" disabled={adopted || savingFavoriteKeys.has(key) || bulkAdopting}
+                          onClick={() => void addFavorite(hotItem, false, filterResult.accountId)}>
+                          {adopted ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
+                          {adopted ? '已收藏' : '手动收藏'}
+                        </button>
+                      </li>
+                    })}
+                  </ul>
+                </section>
+              )}
+              {filterResult.assessments.length > 0 && <div className="fit-filter-bar">
                 <span className="fit-filter-label">契合度</span>
                 <div className="fit-segment" role="group" aria-label="契合度筛选">
                   {([
@@ -773,7 +894,7 @@ export function HotspotsPage({
                   ))}
                 </div>
                 <span className="fit-filter-count">{visibleAssessments.length} 条可见</span>
-              </div>
+              </div>}
               <div className="filter-assessment-list">
                 {visibleAssessments.map((assessment) => {
                   const key = hotItemKey(assessment.hotItem)
@@ -800,14 +921,15 @@ export function HotspotsPage({
                       <div className="filter-row-actions">
                         <button
                           className="button ghost compact"
+                          disabled={filtering || bulkAdopting}
                           onClick={() => ignoreAssessment(assessment.hotItem)}
                         >
                           <EyeOff size={16} />忽略
                         </button>
                         <button
                           className={`button compact ${adopted ? 'secondary' : 'primary'}`}
-                          disabled={adopted}
-                          onClick={() => void addFavorite(assessment.hotItem)}
+                          disabled={adopted || savingFavoriteKeys.has(key) || bulkAdopting}
+                          onClick={() => void addFavorite(assessment.hotItem, false, filterResult.accountId)}
                         >
                           {adopted ? <BookmarkCheck size={16} /> : <Check size={16} />}
                           {adopted ? '已采纳' : '采纳'}
@@ -1056,6 +1178,7 @@ export function HotspotsPage({
 
             <fieldset className="filter-item-picker" disabled={filtering}>
               <legend>选择热点</legend>
+              <p className="micro-copy">筛选发送所选热点的标题、来源和已有摘要等字段，不读取链接正文。输出缺项时，可只补评未评估的条目，或手动收藏。</p>
               {selectableFilterItems.map(item => {
                 const key = hotItemKey(item)
                 return <label key={key}>
@@ -1075,7 +1198,12 @@ export function HotspotsPage({
             </fieldset>
 
             <footer>
-              {filterCandidates.length > 200 ? <span role="status">单次最多筛选 200 条</span> : <span />}
+              <span className="hotspot-filter-count" role="status">
+                {filterCandidates.length > HOTSPOT_FILTER_MAX_ITEMS ? `单次最多筛选 ${HOTSPOT_FILTER_MAX_ITEMS} 条`
+                  : filterCandidates.length > 0
+                    ? `已选 ${filterCandidates.length} 条，计划 ${Math.ceil(filterCandidates.length / HOTSPOT_FILTER_BATCH_SIZE)} 组请求${filtering ? '，正在筛选…' : ''}`
+                    : '请先选择热点'}
+              </span>
               {filtering ? (
                 <button className="button danger" onClick={stream.cancel}>
                   取消筛选
@@ -1087,7 +1215,7 @@ export function HotspotsPage({
               )}
               <button
                 className="button primary"
-                disabled={filtering || !filterCandidates.length || filterCandidates.length > 200}
+                disabled={filtering || !filterCandidates.length || filterCandidates.length > HOTSPOT_FILTER_MAX_ITEMS}
                 onClick={() => void runFilter()}
               >
                 {filtering ? <LoaderCircle size={16} className="spin" /> : <Funnel aria-hidden="true" size={16} />}
@@ -1112,10 +1240,6 @@ function formatDateTime(value: string): string {
     hour: '2-digit',
     minute: '2-digit'
   })
-}
-
-function hotItemKey(item: HotItem): string {
-  return `${item.source}:${item.id}`
 }
 
 function fitLabel(fit: HotspotFit): string {

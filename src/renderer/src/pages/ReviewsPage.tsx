@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   Check, CircleCheckBig, FileText, FileUp, MoreHorizontal, Plus, RotateCcw, UsersRound, Sparkles, X
 } from 'lucide-react'
-import type { ArticleSummary, ProviderSummary, ReviewFailure, ReviewRole, ReviewTask, ReviewTaskStatus } from '../../../shared/contracts'
+import type { ArticleSummary, ProviderSummary, ReviewRole, ReviewTask, ReviewTaskStatus } from '../../../shared/contracts'
 import type { RouteId } from '../components/Layout'
 import type { ToastState } from '../components/Toast'
 import { ImportDialog } from '../components/ImportDialog'
@@ -54,6 +54,9 @@ function reviewStatusOf(task: ReviewTask, live: boolean): { label: string; badge
   }
   // 机器体检/手动添加的意见没有 roleId，不计入角色覆盖统计
   const effectiveOpinions = task.opinions.filter((opinion) => opinion.roleId && task.roleIds.includes(opinion.roleId)).length
+  if (task.status === 'partial' && task.failures.some(f => f.recovery)) {
+    return { label: '部分完成 · 有分段待补审', badge: 'warning' }
+  }
   const failedUnits = Math.max(task.failures.length, task.roleIds.length - effectiveOpinions)
   if (task.roleIds.length > 0 && failedUnits >= task.roleIds.length) return { label: statusLabels.failed, badge: 'danger' }
   if (failedUnits > 0) return { label: `部分完成 · ${failedUnits} 个角色失败`, badge: 'warning' }
@@ -72,7 +75,6 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
   const [selectedRoles, setSelectedRoles] = useState<Set<string>>(new Set())
     // 评审页面级模型独立记忆：不再跟随其它环节的「最后使用」；角色仍可单独绑定
   const [modelTarget, setModelTarget] = useModelTarget(availableModels(providers), 'moliu:stage-model:review')
-  const [lastFailed, setLastFailed] = useState<ReviewFailure[]>([])
   const [roleDialogOpen, setRoleDialogOpen] = useState(false)
   const [manualTarget, setManualTarget] = useState<{ articleId: string; articleVersionId: string; taskId?: string }>()
   const [importOpen, setImportOpen] = useState(false)
@@ -123,7 +125,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
     void Promise.all([refreshTasks(), refreshRunning()]).catch((error) => showToast({ type: 'error', message: errorMessage(error) }))
   }, [articleId, stream.active])
 
-  const runReview = async (roleIds: string[], article = articleId): Promise<void> => {
+  const runReview = async (roleIds: string[], article = articleId, retryTaskId?: string): Promise<void> => {
     const target = availableModelTarget(modelTarget)
     if (!article || !roleIds.length) return
     // 缺模型时不再静默返回：按钮点了没反应比报错更困惑
@@ -131,21 +133,21 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
       showToast({ type: 'warning', message: MISSING_MODEL_MESSAGE })
       return
     }
-    setLastFailed([])
     try {
       const result = await stream.run(() => window.moliu.reviews.start({
         articleId: article,
         roleIds,
+        retryTaskId,
         fallbackProviderId: target.providerId,
         fallbackModel: target.modelId
       }))
       await Promise.all([refreshTasks(article), refreshRunning()])
-      setLastFailed(result.failed)
-      const failedCount = result.failed.length
-      if (failedCount >= roleIds.length) {
-        showToast({ type: 'error', message: `评审失败：${failedCount} 个角色均未给出意见，请检查模型连接后重试` })
-      } else if (failedCount) {
-        showToast({ type: 'warning', message: `${roleIds.length - failedCount} 个角色已给出意见，${failedCount} 个失败` })
+      if (stream.isCancelled()) {
+        showToast({ type: 'info', message: '已取消本次评审，已完成的部分仍可查看' })
+      } else if (result.task.status === 'failed') {
+        showToast({ type: 'error', message: result.failed[0]?.message || '评审未完成，请查看失败原因' })
+      } else if (result.task.status === 'partial') {
+        showToast({ type: 'warning', message: '部分意见已保留，未完成的内容可在原任务补审' })
       } else {
         showToast({ type: 'success', message: '评审完成' })
       }
@@ -161,7 +163,8 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
     await runReview([...selectedRoles])
   }
 
-  const retryFailed = async (failures: ReviewFailure[], article = articleId): Promise<void> => {
+  const retryFailed = async (task: ReviewTask): Promise<void> => {
+    const failures = task.failures
     const deleted = failures.filter((item) => item.roleId && !roles.some((role) => role.id === item.roleId))
     if (deleted.length) {
       showToast({ type: 'error', message: `失败角色「${deleted.map((item) => item.roleName || '已删除角色').join('、')}」已被删除，无法只重跑失败项，请重新勾选角色后完整评审` })
@@ -174,7 +177,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
     }
     setRetrying(true)
     try {
-      await runReview(roleIds, article)
+      await runReview(roleIds, task.articleId, task.id)
     } finally {
       setRetrying(false)
     }
@@ -188,7 +191,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
     }
     const stale = isReviewBaselineStale(task, selectedArticle)
     if (!(await confirm({
-      title: stale ? '评审基线已过期' : '生成评审备选稿？',
+      title: stale ? '评审基线已过期' : task.status === 'partial' ? '仅根据已完成部分改稿？' : '生成评审备选稿？',
       message: stale
         ? `这次评审针对的是第 ${task.articleVersionNumber} 版，当前正文已改到第 ${selectedArticle?.versionCount ?? '?'} 版。旧意见的位置可能已不适用，确认后将按当前正文生成新候选，原有版本仍保留在历史里。`
         : '将按采纳的问题生成独立备选稿。请到文章页比较并采纳，原文章暂不改变。',
@@ -325,17 +328,14 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
               </label>
             )) : <button className="text-button" onClick={() => setRoleDialogOpen(true)}>+ 创建第一个评审角色</button>}
           </div>
+          <small className="review-budget-hint">长稿超出模型限制时，每个角色最多补审两段，可能产生额外用量。</small>
         </section>
 
         <section className="review-output" aria-labelledby="review-output-title">
         <header className={articleTasks.length ? 'visually-hidden' : undefined}><h2 id="review-output-title">评审结果</h2></header>
         {stream.active && <StreamingPreview progress={stream.progress} content={stream.content} label="正在评审…" />}
 
-        {lastFailed.length > 0 && !stream.active && (
-          <p className="inline-alert">评审失败角色：{lastFailed.map((item) => `${item.roleName || '未知角色'}（${item.message.slice(0, 60)}）`).join('；')}<button className="text-button" disabled={retrying} onClick={() => void retryFailed(lastFailed)}>{retrying ? '重跑中…' : `只重跑失败的 ${lastFailed.length} 个角色`}</button></p>
-        )}
-
-        {selectedArticle?.status === 'locked' && articleTasks.some((task) => task.status === 'completed' && canAppendProblem(task)) && (
+        {selectedArticle?.status === 'locked' && articleTasks.find((task) => task.roleIds.length && !isReviewBaselineStale(task, selectedArticle))?.status === 'completed' && (
           <NextStepBar text="评审完成，可继续配图" actionLabel="去配图" onAction={() => onNavigate('visuals', { articleId: selectedArticle.id })} />
         )}
 
@@ -350,6 +350,8 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
             const status = reviewStatusOf(task, reviewRunning)
             const editable = canAppendProblem(task) && !needsSavedVersion
             const historical = isReviewBaselineStale(task, selectedArticle) && task.status !== 'applied'
+            const completedRoles = new Set(task.opinions.filter(op => op.roleId && task.roleIds.includes(op.roleId) && !task.failures.some(failure => failure.roleId === op.roleId)).map(op => op.roleId)).size
+            const canRetry = ['failed', 'partial'].includes(task.status) && !historical && task.failures.some(failure => failure.roleId)
             return <article className="review-task" data-review-task-id={task.id} key={task.id}>
               <header className="review-task-head">
                 <div>
@@ -360,16 +362,16 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
                     <span className="badge warning">基线已过期 · 第 {task.articleVersionNumber} 版只读</span>
                   )}
                   <small>{formatDate(task.createdAt)} · 基于第 {task.articleVersionNumber} 版
-                    {task.roleIds.length > 0 && ` · ${task.opinions.filter(opinion => opinion.roleId && task.roleIds.includes(opinion.roleId)).length}/${task.roleIds.length} 个角色有效`}
+                    {task.roleIds.length > 0 && ` · ${completedRoles}/${task.roleIds.length} 个角色已完成`}
                     {' · '}采纳 {allAdoptedCount(task)} 条问题{highSeverityCount(task) > 0 ? ` · 高严重度 ${highSeverityCount(task)} 条` : ''}
                   </small>
                   {task.failures.length > 0 && (
-                    <small className="review-task-failures">失败：{task.failures.map((item) => `${item.roleName || '未知角色'} ${item.message.slice(0, 40)}`).join('；')}</small>
+                    <small className="review-task-failures">未完成：{task.failures.map((item) => `${item.roleName || '未知角色'} · ${item.message}`).join('；')}</small>
                   )}
                 </div>
-                {task.failures.length > 0 && task.status !== 'applied' && (
-                  <button className="button secondary compact" disabled={stream.active || retrying} onClick={() => void retryFailed(task.failures, task.articleId)}>
-                    <RotateCcw size={16} />{retrying ? '重跑中…' : `只重跑失败的 ${task.failures.length} 个角色`}
+                {canRetry && (
+                  <button className="button secondary compact" disabled={stream.active || reviewRunning || retrying || needsSavedVersion} onClick={() => void retryFailed(task)}>
+                    <RotateCcw size={16} />{retrying ? '补审中…' : task.failures.some(f => f.recovery) ? '仅补审未完成部分' : `只重跑失败的 ${task.failures.length} 个角色`}
                   </button>
                 )}
                 {editable && (

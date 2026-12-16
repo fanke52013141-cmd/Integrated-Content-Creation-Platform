@@ -289,11 +289,18 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
       }
       setLastFailed(result.failed)
       if (stream.isCancelled()) { showToast({ type: 'info', message: `已取消，保留 ${result.articles.length} 篇已完成结果` }); return }
-      // 体检轨迹在折叠的生成历史里，第一触点的 toast 要带上，用户不用翻记录就能看到改了什么
-      const polishTrace = result.requestId
-        ? (await window.moliu.articles.listRequests()).find(item => item.id === result.requestId)?.results.find(item => item.message.includes('文风体检自动修正'))?.message ?? ''
-        : ''
-      showToast({ type: !result.articles.length ? 'error' : result.failed.length ? 'warning' : 'success', message: result.failed.length ? `已生成 ${result.articles.length} 篇，${result.failed.length} 篇失败` : polishTrace ? `已生成 ${result.articles.length} 篇成稿 · ${polishTrace}` : `已生成 ${result.articles.length} 篇成稿` })
+      // 草稿生成不等于核查事实：优先显示需要人工核对的提示。
+      const results = result.requestId
+        ? (await window.moliu.articles.listRequests()).find(item => item.id === result.requestId)?.results ?? []
+        : []
+      const needsCheck = results.some(item => item.message.includes('待核实亲历或实测'))
+      const polishTrace = results.find(item => item.message.includes('文风体检自动修正'))?.message ?? ''
+      showToast({ type: !result.articles.length ? 'error' : result.failed.length || needsCheck ? 'warning' : 'success',
+        message: [
+          `已生成 ${result.articles.length} 篇草稿`,
+          result.failed.length ? `${result.failed.length} 篇失败` : '',
+          needsCheck ? '草稿含待核实亲历或实测，请补依据或标为示例' : polishTrace
+        ].filter(Boolean).join(' · ') })
     } catch (error) {
       showToast(isCancelError(error) ? { type: 'info', message: '已取消本次写作' } : { type: 'error', message: errorMessage(error) })
     }

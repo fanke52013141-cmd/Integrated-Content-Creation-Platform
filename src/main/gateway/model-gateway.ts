@@ -4,6 +4,10 @@ import type { ImageQuality, ImageResolution } from '../../shared/contracts.js'
 import { dreaminaGenerateImage, dreaminaPollResult, dreaminaStatus, downloadReferenceImage } from './dreamina-cli.js'
 import { doubaoSearchErrorMessage, resolveSearchEndpoint } from '../services/material-search-service.js'
 import { extractTaggedBlock } from './extract-block.js'
+import {
+  hasImageSignature, imageCost, imageItems, imageTaskId, imageTaskStatus, isCompleteImageStatus,
+  isFailedImageStatus, isImageTaskId, parseImageResponse, safeImageProviderMessage, type ImageResponse
+} from './image-result.js'
 import { ProviderLimiter, type LimiterCategory } from './provider-limiter.js'
 import { CircuitBreaker } from './circuit-breaker.js'
 import { UsageGuard } from './usage-guard.js'
@@ -11,6 +15,7 @@ import { currentTaskContext } from '../services/task-runner.js'
 import { CIRCUIT_BREAKER_SETTING, PROVIDER_CONCURRENCY_SETTING, USAGE_LIMIT_SETTING } from '../repositories/settings-catalog.js'
 import {
   GatewayError,
+  ImageGatewayError,
   isCancelledError,
   type GatewayErrorKind,
   type UnifiedRequest,
@@ -44,21 +49,12 @@ interface OpenAiStreamChunk {
   }
 }
 
-interface OpenAiImageResponse {
+interface ImageResult {
+  base64: string
   model?: string
-  data?: Array<{ b64_json?: string; url?: string }>
-  error?: { message?: string }
-  /** 异步任务制供应商（如 gpt-image-2 中转）：提交后返回任务 id，需要轮询取结果 */
-  id?: string
-  task_id?: string
-  status?: string
-  progress?: number
-  result?: {
-    data?: Array<{ url?: string; b64_json?: string }>
-    url?: string
-  }
-  /** 任务完成后的实际计费（ToAPIs 等会在轮询结果里回传） */
-  billing?: { status?: string; credits?: string; cost_usd?: string | number }
+  taskId?: string
+  costUsd?: number
+  remoteUrl?: string
 }
 
 /** 非流式对话单次尝试超时（兼容推理型模型思考耗时） */
@@ -72,6 +68,8 @@ const IMAGE_SUBMIT_TIMEOUT_MS = 60_000
 const SYNC_IMAGE_TIMEOUT_MS = 320_000
 /** 生图任务轮询总预算：异步任务制供应商可能跑几分钟，不能沿用提交超时 */
 const IMAGE_TASK_TIMEOUT_MS = 10 * 60_000
+const IMAGE_FETCH_TIMEOUT_MS = 30_000
+const IMAGE_POLL_INTERVAL_MS = 3_000
 /** 流式请求空闲超时：超过该时长没有收到任何新数据即判定中断 */
 const STREAM_IDLE_TIMEOUT_MS = 60_000
 /** 流式请求总时长上限（长文生成兜底，避免无限挂起） */
@@ -96,6 +94,8 @@ export interface ChatOptions {
 interface NonStreamingChatOptions extends ChatOptions {
   /** 对明确约定请求次数的操作，网络错误、限流及 JSON 降级均不隐式重发。 */
   singleAttempt?: boolean
+  /** 严格的结构化判断不能把供应商的推理草稿当作已交付的答案。 */
+  assistantContentOnly?: boolean
   /** 在实际获得供应商队列名额后再核对来源版本和绑定。 */
   beforeSend?(): void
 }
@@ -201,9 +201,8 @@ export class ModelGateway {
   }
 
   /**
-   * 生图供应商连通性探测：向生图端点提交一个空提示词请求。
-   * 鉴权失败返回 401/403；鉴权通过但参数缺失返回 4xx 参数错误——
-   * 两种响应都能区分「密钥/端点可用」与「配置错误」，且不会真的消耗生图额度。
+   * 只探测生图接口是否响应；不是成图验收。空提示词被明确校验拒绝是正常结果。
+   * 部分供应商可能仍接受空提示词，所以保持单次提交、不重定向、不自动续查。
    */
   private async testImageDraft(
     input: { baseUrl: string; onLog?: (entry: { success: boolean; latencyMs: number; model: string; errorKind?: string; errorMessage?: string }) => void },
@@ -218,34 +217,40 @@ export class ModelGateway {
         : { model, prompt: ' ', n: 1, response_format: 'url' }
       const response = await fetch(endpoint, {
         method: 'POST',
+        redirect: 'manual',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(probeBody),
-        signal: AbortSignal.timeout(30_000)
+        signal: AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS)
       })
-      const text = await response.text()
-      let body: OpenAiImageResponse & { message?: string }
-      try {
-        body = JSON.parse(text) as OpenAiImageResponse & { message?: string }
-      } catch {
-        throw new GatewayError('ParseError', `生图端点返回了无法解析的响应（HTTP ${response.status}）`, response.status)
+      if (response.status === 401 || response.status === 403) {
+        throw new GatewayError('AuthError', `生图端点鉴权失败（HTTP ${response.status}），请检查访问密钥`, response.status)
       }
-      const errorMessage = body.error?.message ?? body.message
+      const text = await response.text()
       const latencyMs = Math.round(performance.now() - startedAt)
       const ok = (message: string): { latencyMs: number; model: string; message: string } => {
         input.onLog?.({ success: true, latencyMs, model })
         return { latencyMs, model, message }
       }
-      if (response.ok && (body.data?.length || body.id || body.task_id || body.status)) {
-        return ok(`连接成功 · 生图端点可用（模型 ${model}）`)
+      if (response.ok) {
+        let body: ImageResponse
+        try {
+          body = parseImageResponse(text)
+        } catch {
+          throw new GatewayError('ParseError', `生图端点返回了无法解析的响应（HTTP ${response.status}）`, response.status)
+        }
+        const status = imageTaskStatus(body)
+        if (isFailedImageStatus(status)) throw failedImageResponse(body, apiKey)
+        if (imageItems(body).length || imageTaskId(body)) {
+          return ok(`连接成功 · 生图端点可达（模型 ${model}，未验证图片可下载）`)
+        }
+        throw new GatewayError('ParseError', '生图端点未返回图片或有效任务标识', response.status)
       }
-      if (response.status === 401 || response.status === 403) {
-        throw new GatewayError('AuthError', `生图端点鉴权失败（HTTP ${response.status}），请检查访问密钥`, response.status)
+      const detail = safeImageProviderMessage(extractErrorMessage(text), apiKey)
+      const promptRequired = /(?:prompt|提示词).{0,40}(?:不能为空|不可为空|必填|为空|缺失|required|empty|blank|missing)|(?:缺少|必填|required|empty|blank|missing).{0,40}(?:prompt|提示词)/i
+      if ((response.status === 400 || response.status === 422) && detail && promptRequired.test(detail)) {
+        return ok(`连接成功 · 生图端点可达（空提示词被拒绝，未验证实图）`)
       }
-      // 鉴权通过但空提示词被参数校验拦截：说明端点与密钥都可用
-      if (errorMessage && /prompt|参数|必填|不能为空|required/i.test(errorMessage)) {
-        return ok(`连接成功 · 生图端点可达，鉴权通过（服务端校验：${errorMessage.slice(0, 80)}）`)
-      }
-      throw new GatewayError('ProviderError', errorMessage?.slice(0, 300) ?? `生图端点请求失败（HTTP ${response.status}）`, response.status)
+      throw new GatewayError('ProviderError', detail ?? `生图端点请求失败（HTTP ${response.status}）`, response.status)
     } catch (error) {
       const latencyMs = Math.round(performance.now() - startedAt)
       const normalized = normalizeError(error, endpoint)
@@ -370,13 +375,18 @@ export class ModelGateway {
 
       const latencyMs = Math.round(performance.now() - startedAt)
       const finalMessage = result.choices?.[0]?.message
-      const finalReason = result.choices?.[0]?.finish_reason?.toLowerCase()
-      // 推理内容不是正文。预算耗尽时不能把未完成的思考当作有效回复。
-      if ((finalReason === 'length' || finalReason === 'max_tokens') && !finalMessage?.content?.trim()) {
-        throw new GatewayError('ParseError', '模型达到输出上限但未输出正文：请在「模型配置」调大该模型的输出上限，或改用输出上限更高的模型')
+      const finalReason = result.choices?.[0]?.finish_reason?.trim().toLowerCase()
+      const reportedIncomplete = ['length', 'max_tokens', 'content_filter', 'refusal'].includes(finalReason ?? '')
+      const assistantContent = typeof finalMessage?.content === 'string' ? finalMessage.content.trim() : ''
+      // 严格模式将明确的终止标记交还给调用方，但从不采用 reasoning_content。
+      if (!options?.assistantContentOnly && (finalReason === 'length' || finalReason === 'max_tokens') && !assistantContent) {
+        const error = new GatewayError('ParseError', '模型达到输出上限但未输出正文：请在「模型配置」调大该模型的输出上限，或改用输出上限更高的模型')
+        error.outputTruncated = true
+        error.retryable = false
+        throw error
       }
-      const content = extractReplyText(result.choices?.[0]?.message)
-      if (!content) {
+      const content = options?.assistantContentOnly ? assistantContent : extractReplyText(finalMessage)
+      if (!content && !(options?.assistantContentOnly && reportedIncomplete)) {
         // 推理型模型（GLM-5.3 等）会把输出预算耗在 reasoning 上：finish_reason=length 且正文为空
         const finishReason = result.choices?.[0]?.finish_reason
         throw new GatewayError('ParseError', finishReason === 'length'
@@ -633,84 +643,37 @@ export class ModelGateway {
       /api\.999555999\.com/i.test(provider.baseUrl) ||
       modelConfig?.params?.imageMode === 'pixel-sync'
 
+    let taskId: string | undefined
     try {
-      let payload: OpenAiImageResponse
-      if (isPixelSyncEndpoint) {
-        const pixelSize = resolveSyncPixelImageSize(input.ratio, input.size)
-        payload = await this.requestSyncImageWithRetry(endpoint, apiKey, {
-          model: input.model,
-          prompt: input.prompt,
-          n: 1,
-          size: pixelSize
-        }, input.signal)
-      } else {
-        // response_format 用 url 而非 b64_json：部分异步中转（gpt-image-2 等）不支持 b64 请求，
-        // 而 url 响应两条路径都能处理（下方统一下载转 base64）。
-        // gpt-image 系列是比例制：像素尺寸一律换算成比例；其它供应商保留原样，避免破坏其像素约定。
-        const isGptImageSeries = /^gpt-image-/i.test(input.model)
-        const requestedSize = normalizeImageRatio(input.ratio)
-          ?? (isGptImageSeries ? normalizeImageRatio(input.size) : input.size?.trim() || undefined)
-        // 提交只发一次：非幂等接口重试会新建任务、重复扣费
-        payload = await this.requestJsonOnce<OpenAiImageResponse>(endpoint, apiKey, {
-          model: input.model,
-          prompt: input.prompt,
-          n: 1,
-          response_format: 'url',
+      const isGptImageSeries = /^gpt-image-/i.test(input.model)
+      const requestedSize = normalizeImageRatio(input.ratio)
+        ?? (isGptImageSeries ? normalizeImageRatio(input.size) : input.size?.trim() || undefined)
+      // 只有已确认供应商支持时才显式请其返回 Base64。异步中转保持原有 url 默认，像素端点保持原有无格式参数。
+      const configuredFormat = modelConfig?.params?.imageResponseFormat
+      const responseFormat = configuredFormat === 'b64_json' || configuredFormat === 'url' ? configuredFormat
+        : isPixelSyncEndpoint ? undefined : 'url'
+      const payload = await this.submitImageOnce(endpoint, apiKey, {
+        model: input.model, prompt: input.prompt, n: 1,
+        ...(responseFormat ? { response_format: responseFormat } : {}),
+        ...(isPixelSyncEndpoint ? { size: resolveSyncPixelImageSize(input.ratio, input.size) } : {
           ...(requestedSize ? { size: requestedSize } : {}),
           ...(isGptImageSeries && input.quality ? { quality: input.quality } : {}),
           ...(isGptImageSeries && input.resolution ? { resolution: input.resolution } : {}),
           ...(isGptImageSeries && input.background ? { background: input.background } : {})
-        }, input.signal, IMAGE_SUBMIT_TIMEOUT_MS)
-      }
-
-      if (!payload.data?.length && (payload.id || payload.task_id) && payload.status) {
-        const taskId = payload.id ?? payload.task_id ?? ''
-        input.onTaskCreated?.(taskId)
-        const task = await this.pollImageTask(endpoint, apiKey, taskId, input.signal, input.onProgress)
-        const latencyMs = Math.round(performance.now() - startedAt)
-        this.database.recordModelCall({
-          providerId: provider.id,
-          model: input.model,
-          latencyMs,
-          success: true,
-          costUsd: task.costUsd,
-          taskId: task.taskId
         })
-        return {
-          base64: task.base64,
-          model: payload.model ?? input.model,
-          providerId: provider.id,
-          latencyMs,
-          taskId: task.taskId,
-          costUsd: task.costUsd,
-          remoteUrl: task.remoteUrl
-        }
-      }
-
-      const item = payload.data?.[0]
-      let base64 = item?.b64_json
-      if (!base64 && item?.url) {
-        // 部分供应商只返回临时 URL，这里下载转 base64
-        const imageResponse = await fetch(item.url, { signal: input.signal })
-        if (!imageResponse.ok) throw new GatewayError('NetworkError', `下载生成图片失败（HTTP ${imageResponse.status}）`)
-        const buffer = Buffer.from(await imageResponse.arrayBuffer())
-        base64 = buffer.toString('base64')
-      }
-      if (!base64) throw new GatewayError('ParseError', '图片接口未返回图像数据，请检查模型是否支持生图')
-
+      }, isPixelSyncEndpoint ? SYNC_IMAGE_TIMEOUT_MS : IMAGE_SUBMIT_TIMEOUT_MS, input.signal)
+      const result = await this.resolveImageSubmission(payload, endpoint, apiKey, input.signal, input.onProgress, id => {
+        taskId = id
+        input.onTaskCreated?.(id)
+      })
       const latencyMs = Math.round(performance.now() - startedAt)
-      this.database.recordModelCall({ providerId: provider.id, model: input.model, latencyMs, success: true })
-      return { base64, model: payload.model ?? input.model, providerId: provider.id, latencyMs }
+      this.database.recordModelCall({ providerId: provider.id, model: input.model, latencyMs, success: true, costUsd: result.costUsd, taskId })
+      return { ...result, model: result.model ?? input.model, providerId: provider.id, latencyMs }
     } catch (error) {
-      const latencyMs = Math.round(performance.now() - startedAt)
       const normalized = normalizeError(error, endpoint, input.signal)
       this.database.recordModelCall({
-        providerId: provider.id,
-        model: input.model,
-        latencyMs,
-        success: false,
-        errorKind: normalized.kind,
-        errorMessage: normalized.message
+        providerId: provider.id, model: input.model, latencyMs: Math.round(performance.now() - startedAt),
+        success: false, errorKind: normalized.kind, errorMessage: normalized.message, taskId
       })
       throw normalized
     }
@@ -846,6 +809,7 @@ export class ModelGateway {
     const editEndpoint = buildApiBase(provider.baseUrl, '/images/edits')
     const pollEndpoint = buildImageEndpoint(provider.baseUrl)
 
+    let taskId: string | undefined
     try {
       const form = new FormData()
       form.set('model', input.model)
@@ -856,77 +820,19 @@ export class ModelGateway {
       if (input.background) form.set('background', input.background)
       form.set('n', '1')
 
-      const { signal: combined, cleanup } = combineSignals(input.signal, IMAGE_SUBMIT_TIMEOUT_MS)
-      let text: string
-      let ok: boolean
-      let status: number
-      try {
-        const response = await fetch(editEndpoint, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${apiKey}` },
-          body: form,
-          signal: combined
-        })
-        ok = response.ok
-        status = response.status
-        text = await response.text()
-      } finally {
-        cleanup()
-      }
-      if (!ok) throw fromHttpError(status, extractErrorMessage(text), editEndpoint)
-
-      let payload: OpenAiImageResponse
-      try {
-        payload = JSON.parse(text) as OpenAiImageResponse
-      } catch {
-        throw new GatewayError('ParseError', `改图接口返回了无法解析的响应（HTTP ${status}）`, status)
-      }
-
-      if (!payload.data?.length && (payload.id || payload.task_id) && payload.status) {
-        const taskId = payload.id ?? payload.task_id ?? ''
-        input.onTaskCreated?.(taskId)
-        const task = await this.pollImageTask(pollEndpoint, apiKey, taskId, input.signal, input.onProgress)
-        const latencyMs = Math.round(performance.now() - startedAt)
-        this.database.recordModelCall({
-          providerId: provider.id,
-          model: input.model,
-          latencyMs,
-          success: true,
-          costUsd: task.costUsd,
-          taskId: task.taskId
-        })
-        return {
-          base64: task.base64,
-          model: payload.model ?? input.model,
-          providerId: provider.id,
-          latencyMs,
-          taskId: task.taskId,
-          costUsd: task.costUsd,
-          remoteUrl: task.remoteUrl
-        }
-      }
-
-      const item = payload.data?.[0]
-      let base64 = item?.b64_json
-      if (!base64 && item?.url) {
-        const imageResponse = await fetch(item.url, { signal: input.signal })
-        if (!imageResponse.ok) throw new GatewayError('NetworkError', `下载编辑结果失败（HTTP ${imageResponse.status}）`)
-        base64 = Buffer.from(await imageResponse.arrayBuffer()).toString('base64')
-      }
-      if (!base64) throw new GatewayError('ParseError', '改图接口未返回图像数据')
+      const payload = await this.submitImageOnce(editEndpoint, apiKey, form, IMAGE_SUBMIT_TIMEOUT_MS, input.signal)
+      const result = await this.resolveImageSubmission(payload, pollEndpoint, apiKey, input.signal, input.onProgress, id => {
+        taskId = id
+        input.onTaskCreated?.(id)
+      })
       const latencyMs = Math.round(performance.now() - startedAt)
-      this.database.recordModelCall({ providerId: provider.id, model: input.model, latencyMs, success: true })
-      return { base64, model: payload.model ?? input.model, providerId: provider.id, latencyMs }
+      this.database.recordModelCall({ providerId: provider.id, model: input.model, latencyMs, success: true, costUsd: result.costUsd, taskId })
+      return { ...result, model: result.model ?? input.model, providerId: provider.id, latencyMs }
     } catch (error) {
-      const latencyMs = Math.round(performance.now() - startedAt)
       const normalized = normalizeError(error, editEndpoint, input.signal)
       this.database.recordModelCall({
-        providerId: provider.id,
-        model: input.model,
-        latencyMs,
-        success: false,
-        errorKind: normalized.kind,
-        errorMessage: normalized.message
+        providerId: provider.id, model: input.model, latencyMs: Math.round(performance.now() - startedAt),
+        success: false, errorKind: normalized.kind, errorMessage: normalized.message, taskId
       })
       throw normalized
     }
@@ -1006,65 +912,187 @@ export class ModelGateway {
     }
   }
 
-  /**
-   * 轮询异步生图任务：提交接口只回任务 id 的供应商（gpt-image-2 中转等），
-   * 按 GET {提交端点}/{taskId} 查询直到 completed / failed，总时长受 IMAGE_TASK_TIMEOUT_MS 约束。
-   * 轮询预算独立于提交超时：生图可能跑几分钟，不能和 60 秒的提交超时共用。
-   */
+  /** 所有会计费的 HTTP 图片提交都只发一次，也不随 307/308 重放 POST。 */
+  private async submitImageOnce(
+    endpoint: string,
+    apiKey: string,
+    body: Record<string, unknown> | FormData,
+    timeoutMs: number,
+    signal?: AbortSignal
+  ): Promise<ImageResponse> {
+    const { signal: combined, cleanup } = combineSignals(signal, timeoutMs)
+    const multipart = body instanceof FormData
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { Authorization: `Bearer ${apiKey}`, ...(!multipart ? { 'Content-Type': 'application/json' } : {}) },
+        body: multipart ? body : JSON.stringify(body),
+        signal: combined
+      })
+      if (response.status >= 300 && response.status < 400) {
+        throw new ImageGatewayError('ProviderError', `生图接口返回重定向（HTTP ${response.status}），请核对供应商记录和接口地址；未自动重提`, 'unknown', response.status)
+      }
+      const text = await response.text()
+      if (!response.ok) {
+        const detail = safeImageProviderMessage(extractErrorMessage(text), apiKey)
+        throw fromHttpError(response.status, detail, endpoint, response.headers.get('retry-after'))
+      }
+      try {
+        return parseImageResponse(text)
+      } catch {
+        throw new ImageGatewayError('ParseError', `生图接口返回无法解析的响应（HTTP ${response.status}）；请核对供应商记录，勿重复提交`, 'unknown', response.status)
+      }
+    } catch (error) {
+      if (error instanceof ImageGatewayError) throw error
+      const normalized = toGatewayError(error, endpoint, signal)
+      // 只有供应商有明确拒绝响应时才把它作为可人工重试的普通失败，断连与超时都可能已受理。
+      if ([400, 401, 403, 404, 405, 413, 415, 422].includes(normalized.status ?? 0) ||
+          (normalized.status === 429 && normalized.retryable === false)) throw normalized
+      const reason = normalized.status === 429 ? '供应商响应限流（HTTP 429）'
+        : normalized.status && normalized.status >= 500 ? `供应商服务异常（HTTP ${normalized.status}）`
+        : normalized.kind === 'TimeoutError' ? '供应商响应超时'
+        : safeImageProviderMessage(normalized.message, apiKey) ?? '未收到确定结果'
+      throw new ImageGatewayError(normalized.kind, `未能确认生图提交结果：${reason}。请先查看供应商任务或账单，未自动重提`, 'unknown', normalized.status)
+    } finally {
+      cleanup()
+    }
+  }
+
+  private async resolveImageSubmission(
+    payload: ImageResponse,
+    endpoint: string,
+    apiKey: string,
+    signal?: AbortSignal,
+    onProgress?: (progress: number) => void,
+    onTaskCreated?: (taskId: string) => void
+  ): Promise<ImageResult> {
+    const taskId = imageTaskId(payload)
+    if (taskId) onTaskCreated?.(taskId)
+    const status = imageTaskStatus(payload)
+    if (isFailedImageStatus(status)) throw failedImageResponse(payload, apiKey)
+    if (status === 'expired') throw expiredImageResponse()
+    if ((!taskId || !status || isCompleteImageStatus(status)) && imageItems(payload).length) {
+      try {
+        const result = await this.readImageResult(payload, signal)
+        return { ...result, taskId, remoteUrl: taskId ? result.remoteUrl : undefined }
+      } catch (error) {
+        if (isCancelledError(error) || !taskId) throw error
+        // 已拿到任务 ID 时优先续查原任务，供应商可能重签下载地址或补回 Base64。
+      }
+    }
+    if (taskId) {
+      const result = await this.pollImageTask(endpoint, apiKey, taskId, signal, onProgress)
+      return { ...result, model: result.model ?? payload.model, costUsd: result.costUsd ?? imageCost(payload) }
+    }
+    const detail = safeImageProviderMessage(payload.error?.message ?? payload.message, apiKey)
+    throw new ImageGatewayError('ParseError', `供应商未返回可用图片或可续查的任务标识${detail ? `：${detail}` : ''}。请核对原任务，勿重复提交`, 'unknown')
+  }
+
+  private async readImageResult(data: ImageResponse, signal?: AbortSignal, timeoutMs = IMAGE_FETCH_TIMEOUT_MS): Promise<ImageResult> {
+    const items = imageItems(data)
+    for (const item of items) {
+      if (typeof item.b64_json !== 'string' || !item.b64_json.trim()) continue
+      const bytes = Buffer.from(item.b64_json, 'base64')
+      if (hasImageSignature(bytes)) return { base64: bytes.toString('base64'), model: data.model, costUsd: imageCost(data) }
+    }
+    const url = items.find(item => typeof item.url === 'string' && item.url.trim())?.url?.trim()
+    if (!url) {
+      throw new ImageGatewayError('ParseError', '供应商未返回可用的 PNG / JPG / WebP 图片数据。未自动重提，请核对原任务', 'unknown')
+    }
+    let parsed: URL
+    try {
+      parsed = new URL(url)
+    } catch {
+      throw new ImageGatewayError('ParseError', '供应商返回的图片地址无效。未自动重提，请核对原任务', 'unknown')
+    }
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) {
+      throw new ImageGatewayError('ParseError', '供应商返回的图片地址格式不受支持。未自动重提，请核对原任务', 'unknown')
+    }
+    const { signal: combined, cleanup } = combineSignals(signal, timeoutMs)
+    try {
+      // URL 是供应商的成品地址，可能在 CDN。永不把供应商 API Key 带给这个地址。
+      const response = await fetch(url, { signal: combined })
+      if (!response.ok) {
+        const hint = response.status === 401 || response.status === 403
+          ? '图片地址拒绝访问或已失效' : '图片地址下载失败'
+        throw new ImageGatewayError('NetworkError', `供应商已返回图片地址，但${hint}（HTTP ${response.status}）。未保存图片，请核对原任务，勿重复提交`, 'unknown', response.status)
+      }
+      const bytes = Buffer.from(await response.arrayBuffer())
+      if (!hasImageSignature(bytes)) {
+        throw new ImageGatewayError('ParseError', '供应商返回的图片地址未下载到可识别的图片（PNG / JPG / WebP）。请核对原任务，勿重复提交', 'unknown')
+      }
+      return { base64: bytes.toString('base64'), remoteUrl: url, model: data.model, costUsd: imageCost(data) }
+    } catch (error) {
+      if (signal?.aborted) throw new GatewayError('CancelledError', '已取消下载；供应商仍可能已有图片')
+      if (error instanceof ImageGatewayError) throw error
+      const kind = toGatewayError(error, '', signal).kind
+      throw new ImageGatewayError(kind, '供应商已返回图片地址，但下载中断或超时。未保存图片，请核对原任务，勿重复提交', 'unknown')
+    } finally {
+      cleanup()
+    }
+  }
+
+  /** 只用 GET 查询原任务，完成后允许有限次拿新地址；永不自动重提生图。 */
   private async pollImageTask(
     endpoint: string,
     apiKey: string,
     taskId: string,
     signal?: AbortSignal,
     onProgress?: (progress: number) => void
-  ): Promise<{ base64: string; taskId: string; costUsd?: number; remoteUrl?: string }> {
+  ): Promise<ImageResult & { taskId: string }> {
+    if (!isImageTaskId(taskId)) throw new GatewayError('ProviderConfigError', '供应商任务标识无效，无法安全续查')
     const deadline = Date.now() + IMAGE_TASK_TIMEOUT_MS
-    let lastStatus = ''
+    let resultChecks = 0
     while (Date.now() < deadline) {
-      if (signal?.aborted) throw new GatewayError('CancelledError', '图片生成已取消')
-      const response = await fetch(`${endpoint}/${taskId}`, {
-        headers: { Authorization: `Bearer ${apiKey}` },
-        signal
-      })
-      const text = await response.text()
-      let task: OpenAiImageResponse
+      if (signal?.aborted) throw new GatewayError('CancelledError', '已取消续查；不会取消供应商任务')
+      const lookupBudget = Math.min(IMAGE_FETCH_TIMEOUT_MS, deadline - Date.now())
+      const { signal: combined, cleanup } = combineSignals(signal, lookupBudget)
+      let task: ImageResponse
       try {
-        task = JSON.parse(text) as OpenAiImageResponse
-      } catch {
-        throw new GatewayError('ParseError', `生图任务查询返回无法解析的响应（HTTP ${response.status}）`, response.status)
-      }
-      if (!response.ok) throw fromHttpError(response.status, extractErrorMessage(text) ?? task.error?.message, endpoint)
-      if (typeof task.progress === 'number') onProgress?.(task.progress)
-      if (task.status !== lastStatus) {
-        lastStatus = task.status ?? ''
-        console.log(`[image-task] ${taskId} status=${lastStatus} progress=${task.progress ?? ''}`)
-      }
-      if (task.status === 'failed') {
-        throw new GatewayError('ProviderError', `生图任务失败：${task.error?.message ?? '供应商未给出原因'}`)
-      }
-      if (task.status === 'completed') {
-        const url = task.result?.data?.find((item) => item.url)?.url
-          ?? task.result?.url
-          ?? task.data?.find((item) => item.url)?.url
-        if (!url) throw new GatewayError('ParseError', '生图任务完成但未返回图片地址')
-        const imageResponse = await fetch(url, { signal })
-        if (!imageResponse.ok) throw new GatewayError('NetworkError', `下载生成图片失败（HTTP ${imageResponse.status}）`)
-        const buffer = Buffer.from(await imageResponse.arrayBuffer())
-        const rawCost = task.billing?.cost_usd
-        const costUsd = typeof rawCost === 'number' ? rawCost : Number.parseFloat(String(rawCost ?? ''))
-        return {
-          base64: buffer.toString('base64'),
-          taskId,
-          remoteUrl: url,
-          costUsd: Number.isFinite(costUsd) ? costUsd : undefined
+        const response = await fetch(`${endpoint}/${encodeURIComponent(taskId)}`, {
+          headers: { Authorization: `Bearer ${apiKey}` },
+          redirect: 'manual',
+          signal: combined
+        })
+        const text = await response.text()
+        if (!response.ok) {
+          const detail = safeImageProviderMessage(extractErrorMessage(text), apiKey)
+          throw fromHttpError(response.status, detail, undefined, response.headers.get('retry-after'))
         }
+        try {
+          task = parseImageResponse(text)
+        } catch {
+          throw new GatewayError('ParseError', `供应商任务查询返回异常格式（HTTP ${response.status}）`, response.status)
+        }
+      } catch (error) {
+        const normalized = toGatewayError(error, '', signal)
+        if (normalized.kind === 'CancelledError') throw normalized
+        const detail = safeImageProviderMessage(normalized.message, apiKey)
+        throw new ImageGatewayError(normalized.kind, `原生图任务查询未能确认结果：${detail ?? '供应商查询失败'}。可稍后续查原任务，不会重新生图`, 'unknown', normalized.status)
+      } finally {
+        cleanup()
       }
-      await wait(3_000)
+      if (typeof task.progress === 'number' && Number.isFinite(task.progress)) onProgress?.(task.progress)
+      const status = imageTaskStatus(task)
+      if (isFailedImageStatus(status)) throw failedImageResponse(task, apiKey)
+      if (status === 'expired') throw expiredImageResponse()
+      if (isCompleteImageStatus(status) || !status && imageItems(task).length > 0) {
+        try {
+          const result = await this.readImageResult(task, signal, Math.max(1, Math.min(IMAGE_FETCH_TIMEOUT_MS, deadline - Date.now())))
+          return { ...result, taskId }
+        } catch (error) {
+          if (isCancelledError(error)) throw error
+          // 有些平台先更新完成状态、后提供产物，或第一次返回过期签名，只多查一次同一任务。
+          resultChecks += 1
+          if (resultChecks >= 2 || Date.now() + IMAGE_POLL_INTERVAL_MS >= deadline) throw error
+        }
+      } else if (!status) {
+        throw new ImageGatewayError('ParseError', '供应商未返回任务状态或图片，可稍后续查原任务，不会重新生图', 'unknown')
+      }
+      await sleepWithSignal(Math.min(IMAGE_POLL_INTERVAL_MS, Math.max(0, deadline - Date.now())), signal)
     }
-    throw new GatewayError(
-      'TimeoutError',
-      `生图任务超过 ${IMAGE_TASK_TIMEOUT_MS / 60_000} 分钟仍未完成（任务 ${taskId} 可能仍在生成，可稍后到供应商后台查看）`
-    )
+    throw new ImageGatewayError('TimeoutError', '生图任务超过 10 分钟仍未取回图片。可到供应商后台查看或续查原任务，不会重新生图', 'unknown')
   }
 
   private async requestJsonWithRetry<T>(
@@ -1085,39 +1113,6 @@ export class ModelGateway {
         await sleepWithSignal(delay, signal)
       }
     }
-  }
-
-  /**
-   * 同步像素制生图端点调用（如 api.999555999.com/v1）：
-   * 耗时 60–120s、偶发断连，采用 320s 超时 + 断连/429/5xx 自动重试最多 2 次。
-   */
-  private async requestSyncImageWithRetry(
-    endpoint: string,
-    apiKey: string,
-    body: { model: string; prompt: string; n: number; size: string },
-    signal?: AbortSignal
-  ): Promise<OpenAiImageResponse> {
-    const maxRetries = 2
-    let lastError: unknown
-    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-      if (signal?.aborted) throw new GatewayError('CancelledError', '生图已取消')
-      try {
-        return await this.requestJsonOnce<OpenAiImageResponse>(endpoint, apiKey, body, signal, SYNC_IMAGE_TIMEOUT_MS)
-      } catch (error) {
-        lastError = error
-        if (isCancelledError(error)) throw error
-        const normalized = normalizeError(error, endpoint, signal)
-        const retryable = normalized.kind === 'NetworkError'
-          || normalized.kind === 'TimeoutError'
-          || normalized.kind === 'RateLimitError'
-          || (normalized.status !== undefined && normalized.status >= 500)
-        if (!retryable || attempt >= maxRetries || normalized.retryable === false) throw normalized
-        // 供应商给了 Retry-After 就按它等；超过 60 秒不再自动重试（生图昂贵，仍保持最多 2 次）
-        if (normalized.retryAfterMs !== undefined && normalized.retryAfterMs > MAX_RETRY_WAIT_MS) throw normalized
-        await sleepWithSignal(normalized.retryAfterMs ?? 3_000 * (attempt + 1), signal)
-      }
-    }
-    throw lastError
   }
 
   private async requestJsonOnce<T>(
@@ -1269,6 +1264,7 @@ export class ModelGateway {
       if (!content && ['length', 'max_tokens'].includes(finishReason?.toLowerCase() ?? '')) {
         // 同一预算回退非流式只会再次耗时和消耗额度，明确交给用户调整设置。
         const error = new GatewayError('ParseError', '模型在输出上限内未输出正文（被长度截断）：请调大模型输出上限或精简输入后重试')
+        error.outputTruncated = true
         error.retryable = false
         throw error
       }
@@ -1364,6 +1360,15 @@ function toStreamError(
 
 function buildChatEndpoint(baseUrl: string): string {
   return `${buildApiBase(baseUrl, '/chat/completions')}`
+}
+
+function failedImageResponse(payload: ImageResponse, apiKey: string): ImageGatewayError {
+  const detail = safeImageProviderMessage(payload.error?.message ?? payload.message, apiKey)
+  return new ImageGatewayError('ProviderError', `生图任务失败：${detail ?? '供应商确认任务失败或已取消'}`, 'failed')
+}
+
+function expiredImageResponse(): ImageGatewayError {
+  return new ImageGatewayError('ProviderError', '供应商的原任务记录已过期，无法确认是否已生成。请核对供应商任务或账单，未自动重提', 'unknown')
 }
 
 function buildImageEndpoint(baseUrl: string): string {
@@ -1464,10 +1469,6 @@ function shouldRetry(error: GatewayError): boolean {
   if (error.retryable === false) return false
   const retryable: GatewayErrorKind[] = ['RateLimitError', 'TimeoutError', 'NetworkError']
   return retryable.includes(error.kind)
-}
-
-function wait(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds))
 }
 
 /** 单次重试等待上限：供应商要求等得更久时不再自动重试，直接把需要等待的时长告诉用户 */

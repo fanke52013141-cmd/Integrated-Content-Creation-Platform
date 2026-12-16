@@ -16,6 +16,8 @@ export class GatewayError extends Error {
   retryAfterMs?: number
   /** 明确不可自动重试（例如额度已耗尽的 429）；未设置时按错误类型判断 */
   retryable?: boolean
+  /** 供应商明确返回 length / max_tokens，不是普通解析错误。 */
+  outputTruncated?: boolean
   constructor(
     public readonly kind: GatewayErrorKind,
     message: string,
@@ -24,6 +26,19 @@ export class GatewayError extends Error {
     super(message)
     this.name = 'GatewayError'
   }
+}
+
+/** 生图 POST 通常计费且不幂等；HTTP/本地错误与供应商确认任务失败必须区分。 */
+export class ImageGatewayError extends GatewayError {
+  constructor(kind: GatewayErrorKind, message: string, readonly outcome: 'unknown' | 'failed', status?: number) {
+    super(kind, message, status)
+  }
+}
+
+export function isConfirmedImageFailure(error: unknown): boolean {
+  if (error instanceof ImageGatewayError) return error.outcome === 'failed'
+  // 兼容旧版即梦 CLI 适配器已有的、仅在明确失败状态产生的报文。
+  return error instanceof GatewayError && error.kind === 'ProviderError' && /^(?:即梦)?生图任务失败：/.test(error.message)
 }
 
 export function isCancelledError(error: unknown): error is GatewayError {

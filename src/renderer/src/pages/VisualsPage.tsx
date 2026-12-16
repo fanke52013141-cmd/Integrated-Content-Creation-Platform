@@ -65,7 +65,7 @@ export function VisualsPage({ providers, onNavigate, focusArticleId, showToast }
       />
       {selectionError && <p className="inline-alert" role="alert">{selectionError}</p>}
       <SavedVersionGate article={selected} onSaved={refresh} onNavigate={onNavigate} />
-      <VisualStudio article={selected ?? null} articleId={articleId} importedPlanId={importedPlanId} onArticleChange={setArticleId} providers={providers} onApplied={refresh} />
+      <VisualStudio article={selected ?? null} articleId={articleId} importedPlanId={importedPlanId} onArticleChange={setArticleId} providers={providers} onApplied={refresh} onOpenLayout={id => onNavigate('layouts', { articleId: id })} />
       <ImportDialog
         open={importOpen}
         kind="visual-plan"

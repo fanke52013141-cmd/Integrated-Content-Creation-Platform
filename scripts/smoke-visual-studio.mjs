@@ -171,6 +171,9 @@ try{
   await preview.waitFor({state:'hidden'})
   const result=await page.evaluate(async ({id, skipPublish})=>({article:await window.moliu.articles.get(id),form:skipPublish ? null : await window.moliu.publishing.getForm(id)}),{id:ids.articleId,skipPublish:process.env.MOLIU_SKIP_PUBLISH_CHECK==='1'})
   assert.equal((result.article.rawMarkdown.match(/moliu-asset/g)??[]).length,2)
+  await page.getByRole('button',{name:'去排版新版本',exact:true}).waitFor()
+  await page.getByText(`配图已写入正文 V${result.article.versionCount}。旧排版不自动更新。`,{exact:true}).waitFor()
+  assert.equal(await page.getByText('文章已有新版本，应用前请在预览中确认插图位置', { exact:false }).count(),0)
   if (process.env.MOLIU_SKIP_PUBLISH_CHECK !== '1') {
     assert.ok(result.form?.coverAssetId)
     assert.equal(result.form.publishTitle, '发布标题与文章标题不同')
@@ -182,6 +185,7 @@ try{
   await page.getByText('已撤销本次配图，文章保留历史版本',{exact:true}).waitFor()
   const undone=await page.evaluate(id=>window.moliu.articles.get(id),ids.articleId)
   assert.equal(undone.rawMarkdown,ids.markdown)
+  assert.equal(await page.getByRole('button',{name:'去排版新版本',exact:true}).count(),0)
   // Unsaved edits survive switching away from the workbench.
   await page.getByRole('button',{name:'1 内容方案',exact:true}).click()
   await page.locator('.studio-picture').first().getByLabel('图注（留空则隐藏）').fill('未保存的图注')

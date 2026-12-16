@@ -2109,7 +2109,10 @@ export class AppDatabase {
 
   resumeGenerationTask(id: string): void { this.db.prepare("UPDATE generation_tasks SET status='running',finished_at=NULL,detail='' WHERE id=?").run(id) }
 
-  recheckImageTask(id: string): void { this.db.prepare("UPDATE image_tasks SET status='pending',error_message=NULL WHERE id=? AND status='failed'").run(id) }
+  recheckImageTask(id: string): void {
+    this.db.prepare(`UPDATE image_tasks SET status='pending',error_message=NULL WHERE id=?
+      AND (status='failed' OR (status='completed' AND NOT EXISTS (SELECT 1 FROM visual_assets WHERE id=image_tasks.asset_id)))`).run(id)
+  }
 
   getImageTask(id: string): { status: string; assetId?: string; error?: string } | null {
     const row = this.db.prepare('SELECT status,asset_id,error_message FROM image_tasks WHERE id=?').get(id)
@@ -2122,8 +2125,13 @@ export class AppDatabase {
   }
 
   completeImageTask(id: string, assetId: string, costUsd?: number): void {
-    this.db.prepare("UPDATE image_tasks SET status='completed', progress=100, asset_id=?, cost_usd=?, updated_at=? WHERE id=?")
+    this.db.prepare("UPDATE image_tasks SET status='completed', progress=100, asset_id=?, cost_usd=?, error_message=NULL, updated_at=? WHERE id=?")
       .run(assetId, costUsd ?? null, new Date().toISOString(), id)
+  }
+
+  noteImageTaskIssue(id: string, message: string): void {
+    this.db.prepare("UPDATE image_tasks SET error_message=?, updated_at=? WHERE id=? AND status IN ('pending','running')")
+      .run(message.slice(0, 2_000), new Date().toISOString(), id)
   }
 
   failImageTask(id: string, message: string): void {
@@ -2131,12 +2139,13 @@ export class AppDatabase {
       .run(message.slice(0, 2_000), new Date().toISOString(), id)
   }
 
-  /** 未完成的生图任务；超过 24 小时的视为失联，交给调用方清理 */
-  listPendingImageTasks(limit = 20): PendingImageTask[] {
+  /** 未完成的生图任务；按任务号手动续查时不受自动恢复批次顺序影响。 */
+  listPendingImageTasks(limit = 20, taskId?: string): PendingImageTask[] {
     const rows = this.db.prepare(`
       SELECT * FROM image_tasks WHERE status IN ('pending','running')
+      ${taskId === undefined ? '' : 'AND id=?'}
       ORDER BY created_at ASC LIMIT ?
-    `).all(limit) as unknown as Array<{
+    `).all(...(taskId === undefined ? [] : [taskId]), limit) as unknown as Array<{
       id: string; provider_id: string; model: string; pack_id: string; kind: 'cover'|'inline'|'release';
       slot: number; prompt: string; ratio: string | null; quality: string | null; resolution: string | null;
       progress: number; created_at: string
@@ -2272,7 +2281,57 @@ export class AppDatabase {
   removeReviewRole(id:string):void { this.db.prepare('DELETE FROM review_roles WHERE id=?').run(id) }
   getReviewRole(id:string):ReviewRole|null { const row=this.db.prepare('SELECT * FROM review_roles WHERE id=?').get(id) as unknown as ReviewRoleRow|undefined; return row?mapReviewRole(row):null }
   createReviewTask(input:{articleId:string, articleVersionId:string, articleVersionNumber:number, roleIds:string[]}):ReviewTask { const id=crypto.randomUUID(),now=new Date().toISOString(); this.db.prepare('INSERT INTO review_tasks(id,article_id,article_version_id,article_version_number,role_ids_json,failures_json,status,created_at,updated_at) VALUES(?,?,?,?,?,?,\'running\',?,?)').run(id,input.articleId,input.articleVersionId,input.articleVersionNumber,JSON.stringify(input.roleIds),'[]',now,now); return this.getReviewTask(id)! }
-  addReviewOpinion(input:{taskId:string;role?:ReviewRole;roleName?:string;providerId?:string;model?:string;dimensions:string[];overallSuggestion:string;rawXml:string;extractionMatched:boolean;problems:Omit<ReviewProblem,'id'>[]}):ReviewOpinion { const id=crypto.randomUUID(),now=new Date().toISOString(); this.transaction(()=>{this.db.prepare('INSERT INTO review_opinions(id,task_id,role_id,role_name,provider_id,model,dimensions_json,overall_suggestion,raw_xml,extraction_matched,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,input.taskId,input.role?.id??null,input.role?.name??input.roleName??'人工',input.providerId??null,input.model??null,JSON.stringify(input.dimensions),input.overallSuggestion,input.rawXml,input.extractionMatched?1:0,now); for(const p of input.problems)this.db.prepare('INSERT INTO review_problems(id,opinion_id,position,severity,issue,suggestion,adopted,is_manual,created_at,evidence_json) VALUES(?,?,?,?,?,?,?,?,?,?)').run(crypto.randomUUID(),id,p.position,p.severity,p.issue,p.suggestion,p.adopted?1:0,p.isManual?1:0,now,JSON.stringify({ reviewKind:p.reviewKind,anchor:p.anchor,evidence:p.evidence }))}); return this.getReviewOpinion(id)! }
+  private appendReviewProblems(opinionId: string, problems: Omit<ReviewProblem, 'id'>[], now: string): void {
+    const insert = this.db.prepare('INSERT INTO review_problems(id,opinion_id,position,severity,issue,suggestion,adopted,is_manual,created_at,evidence_json) VALUES(?,?,?,?,?,?,?,?,?,?)')
+    for (const p of problems) insert.run(crypto.randomUUID(), opinionId, p.position, p.severity, p.issue, p.suggestion, p.adopted ? 1 : 0, p.isManual ? 1 : 0, now,
+      JSON.stringify({ reviewKind: p.reviewKind, anchor: p.anchor, evidence: p.evidence }))
+  }
+  addReviewOpinion(input: {
+    taskId: string; role?: ReviewRole; roleName?: string; providerId?: string; model?: string; dimensions: string[];
+    overallSuggestion: string; rawXml: string; extractionMatched: boolean; problems: Omit<ReviewProblem, 'id'>[]
+  }): ReviewOpinion {
+    const id = crypto.randomUUID(), now = new Date().toISOString()
+    this.transaction(() => {
+      this.db.prepare('INSERT INTO review_opinions(id,task_id,role_id,role_name,provider_id,model,dimensions_json,overall_suggestion,raw_xml,extraction_matched,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+        .run(id, input.taskId, input.role?.id ?? null, input.role?.name ?? input.roleName ?? '人工', input.providerId ?? null, input.model ?? null,
+          JSON.stringify(input.dimensions), input.overallSuggestion, input.rawXml, input.extractionMatched ? 1 : 0, now)
+      this.appendReviewProblems(id, input.problems, now)
+    })
+    return this.getReviewOpinion(id)!
+  }
+  /** 在原任务追加缺失内容，不重建已有问题 ID（保留采纳、核对和人工追加记录）。 */
+  commitReviewRetry(
+    baseline: ReviewTask, additions: Parameters<AppDatabase['addReviewOpinion']>[0][],
+    status: 'completed' | 'partial' | 'failed', failures: ReviewFailure[]
+  ): void {
+    this.transaction(() => {
+      this.workflow.assertSaved(baseline.articleId)
+      const current = this.getReviewTask(baseline.id)
+      if (!current || !['partial', 'failed'].includes(current.status) || current.updatedAt !== baseline.updatedAt ||
+        JSON.stringify(current.failures) !== JSON.stringify(baseline.failures) ||
+        this.getArticle(current.articleId)?.currentVersionId !== baseline.articleVersionId) {
+        throw new Error('原稿版本或评审状态已变化，未合并本次补审结果，请刷新后重新评审')
+      }
+      const now = new Date().toISOString()
+      for (const addition of additions) {
+        const roleId = addition.role?.id
+        const failure = current.failures.find(f => f.roleId === roleId)
+        if (!roleId || !failure || addition.taskId !== current.id) throw new Error('补审范围与未完成角色不一致')
+        const previous = current.opinions.find(op => op.roleId === roleId)
+        if (!previous) {
+          this.addReviewOpinion(addition)
+        } else {
+          if (!failure.recovery) throw new Error('不能重复添加已评审角色')
+          this.db.prepare('UPDATE review_opinions SET overall_suggestion=?,raw_xml=?,extraction_matched=? WHERE id=?')
+            .run([previous.overallSuggestion, addition.overallSuggestion].filter(Boolean).join('\n'),
+              previous.rawXml + '\n' + addition.rawXml, previous.extractionMatched && addition.extractionMatched ? 1 : 0, previous.id)
+          this.appendReviewProblems(previous.id, addition.problems, now)
+        }
+      }
+      this.db.prepare('UPDATE review_tasks SET status=?,failures_json=?,updated_at=? WHERE id=?')
+        .run(status, JSON.stringify(failures), now, current.id)
+    })
+  }
   listReviewTasks(articleId?:string):ReviewTask[] { const rows=this.db.prepare(`SELECT * FROM review_tasks ${articleId?'WHERE article_id=?':''} ORDER BY created_at DESC`).all(...(articleId?[articleId]:[])) as unknown as ReviewTaskRow[]; return rows.map(row=>({...this.mapReviewTask(row),importSource:this.getArtifactImportSource('review-task',row.id)})) }
   getReviewTask(id:string):ReviewTask|null { const row=this.db.prepare('SELECT * FROM review_tasks WHERE id=?').get(id) as unknown as ReviewTaskRow|undefined; return row?{...this.mapReviewTask(row),importSource:this.getArtifactImportSource('review-task',row.id)}:null }
   /** 评审收尾：按角色成功/失败数量落真实状态与失败原因，全失败绝不能记成 completed */

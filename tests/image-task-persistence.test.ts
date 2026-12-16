@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -71,6 +71,8 @@ describe('候选图超期清理（PRD §7：30 天自动清理，可开关）', 
     const dir = mkdtempSync(join(tmpdir(), 'moliu-prune-'))
     const service = new VisualAssetService(db, {} as never, dir)
     try {
+      const created = new Date('2026-01-01T00:00:00Z')
+      vi.setSystemTime(created)
       const article = db.saveArticle({ materialIds: [], manualOutline: '', status: 'draft', source: 'manual', rawMarkdown: '# 文' })
       const pack = db.saveVisualPack({ kind: 'manual', articleId: article.id, articleVersionId: article.currentVersionId, articleStatusSnapshot: 'draft',
         cover: { visual: '', prompt: '', overlayText: '' }, inlineImages: [], releaseImages: [], rawXml: '' })
@@ -79,13 +81,14 @@ describe('候选图超期清理（PRD §7：30 天自动清理，可开关）', 
       for (const name of ['stale-a.png', 'referenced.png']) writeFileSync(join(dir, name), 'png')
       // 文章正文引用 referenced.png
       db.saveArticle({ materialIds: [], manualOutline: '', status: 'draft', source: 'manual', rawMarkdown: '# 文\n\n![r](moliu-asset://assets/referenced.png)' })
-      // days=0：全部视为超期
-      const result = await service.pruneStaleCandidates(0)
+      // 固定到 31 天后，避免毫秒同一时刻导致未达到 cutoff。
+      vi.setSystemTime(new Date(created.getTime() + 31 * 86_400_000))
+      const result = await service.pruneStaleCandidates(30)
       expect(result.removed).toBe(1)
       expect(existsSync(join(dir, 'stale-a.png'))).toBe(false)
       expect(existsSync(join(dir, 'referenced.png'))).toBe(true)
       expect(db.listVisualAssets().map(a => a.fileName)).toEqual(['referenced.png'])
-    } finally { db.close() }
+    } finally { vi.useRealTimers(); db.close(); rmSync(dir, { recursive: true, force: true }) }
   })
 
   it('被方案选中的候选（selectedAssetId）不清理', async () => {

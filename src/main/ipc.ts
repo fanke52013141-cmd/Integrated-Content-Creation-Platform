@@ -745,6 +745,7 @@ export function registerIpc(container: AppContainer): void {
   handle('hotspots:filter', (event, raw: FilterHotspotsInput) => {
     const input = z.object({
       accountId: z.string().uuid(),
+      expectedAccountVersionId: z.string().uuid().optional(),
       providerId: providerIdSchema,
       model: z.string().trim().min(1).max(160),
       items: z.array(hotItemSchema).min(1).max(200)
@@ -1072,7 +1073,7 @@ export function registerIpc(container: AppContainer): void {
   handle('reviews:roles:import',()=>reviewService.importRoles())
   handle('reviews:tasks:list',(_e,articleId?:string)=>database.listReviewTasks(articleId))
   handle('reviews:manual-task',(_e,articleId:string)=>{const id=z.string().uuid().parse(articleId);const article=database.getArticle(id);if(!article)throw new Error('文章不存在');return database.createReviewTask({articleId:article.id,articleVersionId:article.currentVersionId,articleVersionNumber:article.versionCount,roleIds:[]})})
-  handle('reviews:start',(event,raw:StartReviewInput)=>{const input=z.object({articleId:z.string().uuid(),roleIds:z.array(z.string().uuid()).min(1).max(10),fallbackProviderId:providerIdSchema,fallbackModel:z.string().min(1).max(160)}).parse(raw);return runGeneration(event,'reviews',(signal)=>reviewService.start(input,(streamEvent)=>sendToStream(event,'reviews:stream',streamEvent),signal))})
+  handle('reviews:start',(event,raw:StartReviewInput)=>{const input=z.object({articleId:z.string().uuid(),retryTaskId:z.string().uuid().optional(),roleIds:z.array(z.string().uuid()).min(1).max(10),fallbackProviderId:providerIdSchema,fallbackModel:z.string().min(1).max(160)}).parse(raw);return runGeneration(event,'reviews',(signal)=>reviewService.start(input,(streamEvent)=>sendToStream(event,'reviews:stream',streamEvent),signal))})
   handle('reviews:problems:update',(_e,raw:UpdateReviewProblemInput)=>database.updateReviewProblem(z.object({id:z.string().uuid(),position:z.string().min(1),severity:z.enum(['high','medium','low']),issue:z.string().min(1),suggestion:z.string().min(1),adopted:z.boolean()}).parse(raw)))
   handle('reviews:problems:set-adopted',(_e,raw:{taskId:string;adopted:boolean})=>{const x=z.object({taskId:z.string().uuid(),adopted:z.boolean()}).parse(raw);database.setReviewTaskProblemsAdopted(x.taskId,x.adopted)})
   handle('reviews:problems:add', (_e, raw: AddManualReviewProblemInput) => addManualReviewProblem(database, raw))
