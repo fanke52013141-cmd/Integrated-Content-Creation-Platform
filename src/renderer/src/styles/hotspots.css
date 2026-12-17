@@ -306,3 +306,30 @@
 .hot-topic-picker .filter-item-picker { max-height: 48vh; overflow-y: auto; }
 .hot-topic-picker .filter-item-picker label:has(input:disabled) { opacity: .55; cursor: not-allowed; }
 .hot-topic-picker :is(header, footer) { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+.hotspot-unassessed {
+  margin-block: 0 18px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--workspace-card-radius);
+  background: var(--surface-solid);
+}
+.hotspot-unassessed > header, .hotspot-unassessed li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.hotspot-unassessed h4 { margin: 0 0 4px; }
+.hotspot-unassessed p, .hotspot-unassessed small { margin: 0; color: var(--text-tertiary); font-size: 12px; overflow-wrap: anywhere; }
+.hotspot-unassessed ul { margin: 12px 0 0; padding: 0; list-style: none; }
+.hotspot-unassessed:has(+ .fit-filter-bar) ul { max-height: 32dvh; overflow-y: auto; }
+.hotspot-unassessed .filter-hot-title { overflow-wrap: anywhere; }
+.hotspot-unassessed small { display: inline-block; padding-inline: 8px; color: var(--secondary); }
+.hotspots-page .filter-result-actions { flex-wrap: wrap; }
+.hotspots-page .filter-results-toolbar p { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.hotspot-unassessed li { border-top: 1px solid var(--border); padding: 10px 0; }
+.hotspot-unassessed li > div { flex: 1 1 210px; min-width: 0; }
+.hotspot-unassessed li p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.hotspot-filter-count { margin-inline-end: auto; }

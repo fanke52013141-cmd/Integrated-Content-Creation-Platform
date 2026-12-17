@@ -70,6 +70,33 @@ describe('ModelGateway.chat - 正常路径 (GW-01/GW-04)', () => {
       .rejects.toMatchObject({ kind: 'ParseError', message: expect.stringContaining('未输出正文') })
   })
 
+  it('strict one-shot chat does not treat reasoning as a structured answer and preserves an explicit cutoff', async () => {
+    const { gateway } = makeGateway(makeProvider())
+    const fetchMock = vi.fn(async () => jsonResponse({
+      choices: [{
+        message: { content: '', reasoning_content: '{"results":[{"index":1,"fit":"高","reason":"仅是草稿"}]}' },
+        finish_reason: 'length'
+      }]
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await gateway.chat({ providerId: 'provider-1', jsonMode: true, messages: [{ role: 'user', content: 'test' }] },
+      { singleAttempt: true, assistantContentOnly: true })
+    expect(result.content).toBe('')
+    expect(result.finishReason).toBe('length')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('strict one-shot chat rejects empty assistant content with no explicit finish issue without inventing a refusal', async () => {
+    const { gateway } = makeGateway(makeProvider())
+    const fetchMock = vi.fn(async () => jsonResponse({
+      choices: [{ message: { content: null, reasoning_content: '{"results":[]}' }, finish_reason: 'stop' }]
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(gateway.chat({ providerId: 'provider-1', messages: [{ role: 'user', content: 'test' }] },
+      { singleAttempt: true, assistantContentOnly: true })).rejects.toMatchObject({ kind: 'ParseError' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('does not issue a second request after a reasoning-only stream exhausts its budget', async () => {
     const provider = makeProvider({ capabilities: { chat: true, jsonMode: false, streaming: true, vision: false, image: false } })
     const { gateway } = makeGateway(provider)

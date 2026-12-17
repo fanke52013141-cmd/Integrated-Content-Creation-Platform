@@ -595,6 +595,8 @@ export type HotspotFit = 'high' | 'medium' | 'low'
 
 export interface FilterHotspotsInput {
   accountId: string
+  /** 补评继续使用原结果的账号定位版本；不允许静默改用新版。 */
+  expectedAccountVersionId?: string
   providerId: string
   model: string
   items: HotItem[]
@@ -607,6 +609,12 @@ export interface HotspotFilterAssessment {
   angle: string
 }
 
+/** 未评估不等于低契合，只能交给人工或明确补评。 */
+export interface HotspotFilterGap {
+  hotItem: HotItem
+  issue: 'missing' | 'invalid' | 'duplicate' | 'ambiguous' | 'format' | 'truncated' | 'blocked' | 'request' | 'not-run'
+}
+
 export interface FilterHotspotsResult {
   accountId: string
   accountVersionId: string
@@ -614,6 +622,7 @@ export interface FilterHotspotsResult {
   model: string
   latencyMs: number
   assessments: HotspotFilterAssessment[]
+  unassessed: HotspotFilterGap[]
 }
 
 export type TopicStatus = 'draft' | 'locked'
@@ -860,11 +869,22 @@ export interface ReviewRole { id: string; name: string; systemPrompt: string; pr
 export interface ReviewProblem { id: string; position: string; severity: ReviewSeverity; issue: string; suggestion: string; adopted: boolean; isManual: boolean; reviewKind?: 'fact' | 'style'; anchor?: string; evidence?: { status: 'source-matched' | 'unverified'; fragmentId?: string; title?: string; sourceUrl?: string; excerpt?: string } }
 export interface ReviewOpinion { id: string; taskId: string; roleId?: string; roleName: string; providerId?: string; model?: string; dimensions: string[]; problems: ReviewProblem[]; overallSuggestion: string; rawXml: string; extractionMatched: boolean; createdAt: string }
 export type ReviewTaskStatus = 'running' | 'completed' | 'partial' | 'failed' | 'applied'
-export interface ReviewFailure { roleId: string; roleName: string; message: string }
+export interface ReviewFailure {
+  roleId: string
+  roleName: string
+  message: string
+  /** 已确认成功的部分保留，只重跑失败角色剩余的正文段。 */
+  recovery?: { missing: Array<1 | 2>; signature: string }
+}
 export interface ReviewTask { id: string; articleId: string; candidateIds?: string[]; articleVersionId: string; articleVersionNumber: number; roleIds: string[]; status: ReviewTaskStatus; failures: ReviewFailure[]; importSource?: ContentImportSource; createdAt: string; updatedAt: string; opinions: ReviewOpinion[] }
 export interface SaveReviewRoleInput { id?: string; name: string; systemPrompt: string; providerId?: string; model?: string; extractionTag: string; extractionOccurrence: 'first' | 'last'; dimensions: string[]; sortOrder: number }
-export interface StartReviewInput { articleId: string; roleIds: string[]; fallbackProviderId: string; fallbackModel: string }
-export interface StartReviewResult { task: ReviewTask; failed: ReviewFailure[] }
+export interface StartReviewInput { articleId: string; retryTaskId?: string; roleIds: string[]; fallbackProviderId: string; fallbackModel: string }
+export interface StartReviewResult {
+  task: ReviewTask
+  failed: ReviewFailure[]
+  /** 原任务会保留历史意见；本次补审的生成台账只统计新取得结果的角色。 */
+  producedRoleIds?: string[]
+}
 export interface UpdateReviewProblemInput { id: string; position: string; severity: ReviewSeverity; issue: string; suggestion: string; adopted: boolean }
 export type ManualReviewTarget =
   | { articleId: string; articleVersionId: string; taskId?: string }

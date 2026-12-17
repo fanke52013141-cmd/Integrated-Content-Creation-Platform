@@ -26,6 +26,36 @@ import { GatewayError } from '../gateway/types.js'
 import { contentCompletion, completionMessage } from './content-completion.js'
 import { polishMarkdown } from './article-polisher.js'
 
+// 在运行期拼入事实约束，避免已自定义的提示词、历史重试快照或写作 Skill 绕过这个要求。
+const EVIDENCE_RULES = [
+  '事实边界（优先于其他写作要求）：账号定位、样文和大纲是风格与计划，不证明实际做过测试或采访。',
+  '只有素材明确记录已执行的过程和结果，才可以把它写成已发生的实验、走访、采访或亲测。来源是别人时明确归属，不得冒称作者亲历。',
+  '没有这类证据时，把方案写成待验证步骤或用「假设／示例」明示是虚构情境；不要写「我跑了一遍」「本文是实测」或编造结果。',
+  '改稿可以保留原稿明确归属的陈述，不得把假设、他人经验、拟议计划升级为作者已经做过的事。'
+].join('\n')
+
+export const UNSUPPORTED_EXPERIENCE_NOTICE =
+  '待核实亲历或实测：草稿中有疑似亲测、走访或采访的表述，本次没有可用素材片段。请补充依据，或改为明确的假设／示例。'
+
+function withEvidenceRules(prompt: string): string {
+  return prompt.startsWith(EVIDENCE_RULES) ? prompt : EVIDENCE_RULES + '\n\n' + prompt
+}
+
+/** 只做窄范围提醒，不是事实判定，也不把有素材等同于已核验。 */
+export function hasExperienceClaim(markdown: string): boolean {
+  const body = markdown
+    .replace(/^ {0,3}(`{3}|~{3})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, '')
+    .replace(/^[ \t]*>.*$/gm, '')
+    .replace(/`[^`\n]*`|“[^”\n]*”|「[^」\n]*」|"[^"\n]*"/gu, '')
+  return body.split(/[。！？!?；;\n]+/u).some(sentence => {
+    const text = sentence.trim().replace(/^(?:[-*#]+\s*)+/u, '')
+    if (/^(?:假设|示例|例如，?假设|反例|如果|不要|并未|不是|未做|本文不|引自|引用)/u.test(text)) return false
+    if (/(?:这|本文|下文)(?:里)?(?:是|来自|源自)(?:一次|单篇|一项|我的|我们的一次)?(?:实测|亲测|实地走访)/u.test(text)) return true
+    const claim = text.match(/我(?:们)?([^我]{0,36}?)(?:亲测|实测|实地走访|跑(?:了|完).{0,8}?(?:遍|轮|次)|采访了|测试了|做了.{0,8}?测试)/u)
+    return !!claim && !/(?:没|未|不曾|并非|计划|准备|打算|下次|可以|将要|将会|想要|建议|假设|如果)/u.test(claim[1])
+  })
+}
+
 interface PreparedArticleRequest {
   reviewTaskId?: string
   maxTokens?: number
@@ -64,7 +94,7 @@ export class ArticleGenerator {
         })
       : ''
     const skills = this.database.settings.read(WRITING_SKILLS_SETTING)
-    const systemPrompt = [this.prompts.render('article.generate'), ...skills.map(skill =>
+    const systemPrompt = [withEvidenceRules(this.prompts.render('article.generate')), ...skills.map(skill =>
       `<写作Skill 名称="${escapeXml(skill.name)}">
 ${escapeXml(skill.content)}
 </写作Skill>`
@@ -102,12 +132,13 @@ ${escapeXml(skill.content)}
           samples: account.styleSamples
         })
       : ''
-    contextBudget(this.database, input.providerId, input.model, this.prompts.render('article.revise') + (input.baseMarkdown?.trim() || article.rawMarkdown) + instruction + outline + accountXml + evidence.text)
+    const systemPrompt = withEvidenceRules(this.prompts.render('article.revise'))
+    contextBudget(this.database, input.providerId, input.model, systemPrompt + (input.baseMarkdown?.trim() || article.rawMarkdown) + instruction + outline + accountXml + evidence.text)
     const requestId = this.database.workflow.createRequest('revise', {
       reviewTaskId,
       maxTokens: modelOutputTokens(this.database, input.providerId, input.model, 16_000), evidence, references: this.referenceSnapshot(framework, account, this.resolveMaterials(article.materialIds)),
       input, article, save: { frameworkId: article.frameworkId, accountId: article.accountId, materialIds: article.materialIds, manualOutline: article.manualOutline, status: 'draft', source: 'revise', instruction, rawMarkdown: '' },
-      messages: [{ role: 'system', content: this.prompts.render('article.revise') }, { role: 'user', content: [accountXml || '<账号定位>未选择</账号定位>', `<原稿>\n${escapeXml(input.baseMarkdown?.trim() || article.rawMarkdown)}\n</原稿>`, `<修改指令>\n${escapeXml(instruction)}\n</修改指令>`, outline || '<框架>未要求对齐</框架>', evidence.text].join('\n\n') }]
+      messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: [accountXml || '<账号定位>未选择</账号定位>', `<原稿>\n${escapeXml(input.baseMarkdown?.trim() || article.rawMarkdown)}\n</原稿>`, `<修改指令>\n${escapeXml(instruction)}\n</修改指令>`, outline || '<框架>未要求对齐</框架>', evidence.text].join('\n\n') }]
     } satisfies PreparedArticleRequest, article.rawMarkdown.match(/^#\s+(.+)$/m)?.[1] ?? '改稿', total, article.id, currentGenerationId('articles'))
     const work = Array.from({ length: total }, (_, index) => this.executePrepared(requestId, index + 1, total, onStream, signal))
     return { ...await collect(work), requestId }
@@ -139,7 +170,7 @@ ${escapeXml(skill.content)}
       .join('\n')
     const beforeContext = base.slice(Math.max(0, start - 600), start).trim()
     const afterContext = base.slice(end, Math.min(base.length, end + 400)).trim()
-    const systemPrompt = this.prompts.render('article.revise-selection')
+    const systemPrompt = withEvidenceRules(this.prompts.render('article.revise-selection'))
     const userContent = [
       accountXml,
       headings ? `<文章目录>\n${escapeXml(headings)}\n</文章目录>` : '',
@@ -247,7 +278,8 @@ ${escapeXml(skill.content)}
       const response = await callModelWithFallback(this.gateway, {
         providerId: prepared.input.providerId, model: prepared.input.model, maxTokens: prepared.maxTokens ?? 16_000,
         temperature: prepared.article ? 0.45 : 0.7, jsonMode: false, signal,
-        messages: [...prepared.messages, { role: 'user', content: `<${prepared.article ? '改稿' : '写作'}任务>第 ${index} 个独立${prepared.article ? '改稿' : '成稿'}候选。</${prepared.article ? '改稿' : '写作'}任务>` }]
+        messages: [...prepared.messages.map(message => message.role === 'system' && typeof message.content === 'string'
+          ? { ...message, content: withEvidenceRules(message.content) } : message), { role: 'user', content: `<${prepared.article ? '改稿' : '写作'}任务>第 ${index} 个独立${prepared.article ? '改稿' : '成稿'}候选。</${prepared.article ? '改稿' : '写作'}任务>` }]
       }, { signal, onDelta: delta => {
         state.content += delta
         onStream?.({ phase: 'delta', index: index - 1, total, delta })
@@ -272,6 +304,7 @@ ${escapeXml(skill.content)}
       }
       if (signal?.aborted) throw new GatewayError('CancelledError', '已取消本次生成')
       const original = prepared.article
+      const claimNotice = !original && !prepared.evidence?.fragments.length && hasExperienceClaim(markdown) ? UNSUPPORTED_EXPERIENCE_NOTICE : ''
       const revise = 'revisionMode' in prepared.input ? prepared.input : undefined
       const current = original ? this.database.getArticle(original.id) : null
       if (original && !current) throw new Error('原文章已删除，生成内容已保留')
@@ -284,7 +317,7 @@ ${escapeXml(skill.content)}
         if (prepared.evidence) this.database.workflow.saveEvidence(article.currentVersionId, prepared.evidence)
         for (const reference of prepared.references ?? []) this.database.createArtifactReference({ ...reference, targetId: article.id })
         if (original && !targetId) this.database.createArtifactReference({ sourceType: 'article', sourceId: original.id, sourceVersionId: original.currentVersionId, sourceStatusSnapshot: original.status, targetType: 'article', targetId: article.id })
-        state = { ...state, status: 'succeeded', content: markdown, articleId: article.id, message: [revise?.revisionMode === 'new-version' && !targetId ? '原文章或工作草稿已变化，已安全另存为备选稿，请比较后采纳' : '', state.completion === 'unverified' ? '未确认结束标记，请核对内容是否完整' : '', ...normalized.notes, polishSummary].filter(Boolean).join('；') }
+        state = { ...state, status: 'succeeded', content: markdown, articleId: article.id, message: [revise?.revisionMode === 'new-version' && !targetId ? '原文章或工作草稿已变化，已安全另存为备选稿，请比较后采纳' : '', state.completion === 'unverified' ? '未确认结束标记，请核对内容是否完整' : '', claimNotice, ...normalized.notes, polishSummary].filter(Boolean).join('；') }
         this.database.workflow.saveCreationResult(requestId, state)
         return this.database.getArticle(article.id)!
       })
@@ -310,7 +343,7 @@ ${escapeXml(skill.content)}
           jsonMode: false,
           signal,
           messages: [
-            { role: 'system', content: this.prompts.render('article.revise') },
+            { role: 'system', content: withEvidenceRules(this.prompts.render('article.revise')) },
             { role: 'user', content: [`<原稿>\n${escapeXml(base)}\n</原稿>`, `<修改指令>\n${escapeXml(instruction)}\n</修改指令>`].join('\n\n') }
           ]
         }, { signal })
