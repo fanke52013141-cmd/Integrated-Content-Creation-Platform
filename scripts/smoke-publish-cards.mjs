@@ -31,7 +31,7 @@ await new Promise(done => server.listen(0, '127.0.0.1', done))
 let app
 try {
   app = await electron.launch({
-    executablePath: resolve('node_modules/electron/dist/electron.exe'),
+    executablePath: resolve(process.env.MOLIU_SMOKE_ELECTRON || (process.platform === 'win32' ? 'node_modules/electron/dist/electron.exe' : 'node_modules/electron/dist/electron')),
     args: ['.'],
     env: { ...process.env, MOLIU_USER_DATA_DIR: root, MOLIU_WECHAT_API_BASE: `http://127.0.0.1:${server.address().port}` }
   })
@@ -60,7 +60,12 @@ try {
   await menu.getByRole('button', { name: '小绿书' }).click()
   await page.getByRole('heading', { name: '小绿书', exact: true, level: 3 }).waitFor()
   const workspace = page.locator('.card-workspace')
-  await workspace.getByText('使用文章生成或选图', { exact: true }).click()
+  const builder = workspace.getByRole('region', { name: '从文章制作多页图文' })
+  await builder.waitFor()
+  assert.equal(await builder.getByRole('radio', { name: /原文分页/ }).isChecked(), true)
+  assert.equal(await builder.getByRole('combobox', { name: '生成模型', exact: true }).count(), 0)
+  await builder.getByRole('radio', { name: /AI 提炼要点/ }).check()
+  if (!await workspace.getByRole('textbox', { name: '组名' }).count()) await workspace.getByRole('button', { name: '编辑卡片', exact: true }).click()
   for (const label of ['卡片组', '切入点', '生成模型', '组名']) {
     const field = workspace.getByRole(label === '组名' ? 'textbox' : 'combobox', { name: label, exact: true })
     await field.waitFor()

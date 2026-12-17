@@ -24,6 +24,8 @@ export interface PictureBrief {
   subject: string; purpose: string; ratio: string; alt: string; caption: string
   anchor: PictureAnchor; priority: 'required' | 'optional'
   prompt: string; promptLocked: boolean; style?: VisualStyle
+  /** Omitted on legacy plans; required or already adopted pictures remain enabled. */
+  included?: boolean
   selectedAssetId?: string
   promptStale?: boolean
   approvedAssetSignature?: string
@@ -82,12 +84,36 @@ export interface StyleSampleTask {
   status: 'running'|'completed'|'unknown'|'failed'; remoteTaskId?: string
   reference?: StyleReference; error?: string; createdAt: string
 }
+export interface IndependentImageInput extends VisualModelTarget {
+  requestId: string
+  prompt: string
+  ratio: '21:9' | '16:9' | '4:3' | '3:4' | '1:1'
+  styleId?: string
+  styleVersionId?: string
+  quality?: ImageQuality
+  resolution?: ImageResolution
+}
+export interface IndependentImageJob {
+  id: string; input: IndependentImageInput; style?: VisualStyle
+  status: 'running' | 'completed' | 'unknown' | 'failed'
+  remoteTaskId?: string; image?: StyleReference; error?: string; createdAt: string
+}
+export type ReuseIndependentImageInput = { id: string; articleId: string } & (
+  { kind: 'cover' | 'inline' } | { planId: string; pictureId: string; expectedRevision: number }
+)
 export interface ApplyVisualPreview {
   markdown: string; baseVersionId: string; conflicts: string[]
   coverAssetId?: string; inserted: number
+  hasChanges?: boolean
   suggestions?: Array<{ pictureId: string; previousBlock: string; anchor: PictureAnchor; score: number }>
 }
 export interface VisualStudioApi {
+  listIndependent(): Promise<IndependentImageJob[]>
+  startIndependent(input: IndependentImageInput): Promise<IndependentImageJob>
+  recheckIndependent(id: string): Promise<IndependentImageJob>
+  confirmIndependentNotSubmitted(id: string): Promise<IndependentImageJob>
+  downloadIndependent(id: string): Promise<{ canceled: boolean }>
+  reuseIndependent(input: ReuseIndependentImageInput): Promise<VisualAsset>
   styles(): Promise<VisualStyle[]>
   saveStyle(input: VisualStyleInput): Promise<VisualStyle>
   archiveStyle(id: string, archived: boolean): Promise<void>
@@ -119,6 +145,10 @@ export interface VisualStudioApi {
   preview(planId: string): Promise<ApplyVisualPreview>
   apply(input: { planId: string; expectedRevision: number; baseVersionId: string }): Promise<Article>
   undo(input: { planId: string; expectedVersionId: string }): Promise<Article>
+}
+
+export function pictureIncluded(picture: PictureBrief): boolean {
+  return picture.included ?? (picture.priority === 'required' || Boolean(picture.selectedAssetId))
 }
 
 /** Stable generation content; excludes placement/captions/adoption so those changes never waste images. */

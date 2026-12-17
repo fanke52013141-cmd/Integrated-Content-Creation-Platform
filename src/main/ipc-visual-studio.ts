@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { BrowserWindow, dialog, ipcMain } from 'electron'
 import { z } from 'zod'
 import type { AppDatabase } from './database.js'
 import type { VisualAssetService } from './services/visual-asset-service.js'
@@ -11,9 +11,9 @@ const id = z.string().uuid()
 const providerIdSchema = z.string().trim().min(1).max(120)
 const text = z.string().max(3000)
 const reference = z.object({ id, fileName: z.string().max(200), url: z.string().max(400) }).strict()
-export const visualStyleInputSchema = z.object({ id: id.optional(), expectedVersionId: id.optional(), name: z.string().trim().min(1).max(100), description: text, colors: text, medium: text, composition: text, avoid: text, references: z.array(reference).max(1) }).strict()
+export const visualStyleInputSchema = z.object({ id: id.optional(), expectedVersionId: id.optional(), name: z.string().trim().min(1).max(100), description: text, colors: text, medium: text, composition: text, avoid: text, references: z.array(reference).max(1), extra: z.array(z.object({ id, name: z.string().max(30), value: z.string().max(500) }).strict()).max(10).optional() }).strict()
 const style = visualStyleInputSchema.extend({ id, versionId: id, version: z.number().int().positive(), archived: z.boolean(), createdAt: z.string() })
-const picture = z.object({ id, kind: z.enum(['cover','header','inline','release']), slot: z.number().int().min(0).max(1000), subject: z.string().trim().min(1).max(2000), purpose: text, ratio: z.enum(['21:9','16:9','4:3','3:4','1:1']), alt: z.string().max(500), caption: z.string().max(500), priority: z.enum(['required','optional']), anchor: z.object({ versionId: id.optional(), block: z.string().max(200000), occurrence: z.number().int().min(0), placement: z.enum(['before','after','top']) }).strict(), prompt: z.string().max(6000), promptLocked: z.boolean(), promptStale: z.boolean().optional(), approvedAssetSignature: z.string().max(20000).optional(), review: z.object({ verdict: z.enum(['match','weak','mismatch']), reason: z.string().max(300) }).optional(), style: style.optional(), selectedAssetId: id.optional() }).strict()
+const picture = z.object({ id, kind: z.enum(['cover','header','inline','release']), slot: z.number().int().min(0).max(1000), subject: z.string().trim().min(1).max(2000), purpose: text, ratio: z.enum(['21:9','16:9','4:3','3:4','1:1']), alt: z.string().max(500), caption: z.string().max(500), priority: z.enum(['required','optional']), anchor: z.object({ versionId: id.optional(), block: z.string().max(200000), occurrence: z.number().int().min(0), placement: z.enum(['before','after','top']) }).strict(), prompt: z.string().max(6000), promptLocked: z.boolean(), included: z.boolean().optional(), promptStale: z.boolean().optional(), approvedAssetSignature: z.string().max(20000).optional(), review: z.object({ verdict: z.enum(['match','weak','mismatch']), reason: z.string().max(300) }).optional(), style: style.optional(), selectedAssetId: id.optional() }).strict()
 const plan = z.object({ id, articleId: id, articleVersionId: id, sourceMarkdown: z.string().max(500000), revision: z.number().int().positive(), nextSlot: z.number().int().min(0).max(1001), title: text, reasoning: text, pictures: z.array(picture).max(12), style: style.optional(), promptsStale: z.boolean(), createdAt: z.string() }).strict()
 const target = z.object({ providerId: providerIdSchema, model: z.string().trim().min(1).max(160) })
 const planRevision = { planId: id, expectedRevision: z.number().int().positive() }
@@ -26,6 +26,27 @@ export function registerVisualStudioIpc(database: AppDatabase, assets: VisualAss
     const controller = beginGenerationChild('visuals')
     try { return await operation(controller.signal) } finally { endGenerationChild('visuals', controller) }
   }
+  const independent = target.extend({ requestId: id, prompt: z.string().trim().min(1).max(6000), ratio: z.enum(['21:9','16:9','4:3','3:4','1:1']), styleId: id.optional(), styleVersionId: id.optional(), quality: z.enum(['auto','low','medium','high','xhigh','max']).optional(), resolution: z.enum(['1k','2k','4k']).optional() }).strict()
+  const reuseIndependent = z.union([
+    z.object({ id, articleId: id, kind: z.enum(['cover','inline']) }).strict(),
+    z.object({ id, articleId: id, pictureId: id, ...planRevision }).strict()
+  ])
+  handle('independent:list', () => service.independentJobs())
+  handle('independent:start', raw => service.startIndependent(independent.parse(raw)))
+  handle('independent:recheck', raw => service.recheckIndependent(id.parse(raw)))
+  handle('independent:confirm-not-submitted', raw => service.confirmIndependentNotSubmitted(id.parse(raw)))
+  handle('independent:reuse', raw => service.reuseIndependent(reuseIndependent.parse(raw)))
+  ipcMain.handle('visual-studio:independent:download', (event, raw: unknown) => friendlyIpcAction(async input => {
+    const imageId = id.parse(input)
+    // Read first so the chooser cannot silently export a missing or uncompleted picture.
+    const bytes = await service.readIndependentImage(imageId)
+    const owner = BrowserWindow.fromWebContents(event.sender)
+    const options = { title: '保存生成的图片', defaultPath: `独立生图-${imageId.slice(0,8)}.png`, filters: [{name:'PNG 图片',extensions:['png']}] }
+    const selection = owner ? await dialog.showSaveDialog(owner,options) : await dialog.showSaveDialog(options)
+    if (selection.canceled || !selection.filePath) return { canceled: true }
+    await service.writeIndependentExport(selection.filePath,bytes)
+    return { canceled: false }
+  })(raw))
   handle('styles', () => database.visualStudio.styles())
   handle('save-style', raw => database.atomic(() => database.visualStudio.saveStyle(visualStyleInputSchema.parse(raw))))
   handle('archive-style', raw => { const input = z.object({ id, archived: z.boolean() }).parse(raw); database.visualStudio.archive(input.id, input.archived) })

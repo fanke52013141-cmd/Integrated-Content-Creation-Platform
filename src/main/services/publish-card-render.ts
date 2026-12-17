@@ -1,5 +1,5 @@
-import { BrowserWindow } from 'electron'
-import type { CardPage } from '../../shared/publish-cards.js'
+import { BrowserWindow, nativeImage } from 'electron'
+import { CARD_IMPORT_IMAGE_MAX_BYTES, type CardPage } from '../../shared/publish-cards.js'
 import {
   PUBLISH_CARD_HEIGHT,
   PUBLISH_CARD_WIDTH,
@@ -13,7 +13,9 @@ export interface RenderedPublishCard {
   data: Buffer
 }
 
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+const MAX_IMAGE_BYTES = CARD_IMPORT_IMAGE_MAX_BYTES
+const LEGACY_MAX_IMAGE_BYTES = 12 * 1024 * 1024
+const LEGACY_WEBP = /^data:image\/webp;base64,([a-z0-9+/=]+)$/i
 const IMAGE_DATA_URL = /^data:(image\/(?:png|jpeg));base64,([a-z0-9+/=\s]+)$/i
 
 interface ParsedImage {
@@ -21,14 +23,14 @@ interface ParsedImage {
   data: Buffer
 }
 
-export function parseCardImageDataUrl(value: string | undefined): ParsedImage | undefined {
+export function parseCardImageDataUrl(value: string | undefined, maxBytes = MAX_IMAGE_BYTES): ParsedImage | undefined {
   if (!value) return undefined
   const match = value.match(IMAGE_DATA_URL)
   if (!match) throw new Error('卡片图片只支持 PNG 或 JPG 格式')
   const mimeType = match[1].toLowerCase() as ParsedImage['mimeType']
-  if (match[2].length > Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 8) throw new Error('卡片图片超过 10MB')
+  if (match[2].length > Math.ceil(maxBytes * 4 / 3) + 8) throw new Error('卡片图片超过 10MB')
   const data = Buffer.from(match[2].replace(/\s/g, ''), 'base64')
-  if (!data.length || data.length > MAX_IMAGE_BYTES) throw new Error('卡片图片为空或超过 10MB')
+  if (!data.length || data.length > maxBytes) throw new Error('卡片图片为空或超过 10MB')
   if (mimeType === 'image/png' && !data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
     throw new Error('卡片图片不是有效的 PNG 文件')
   }
@@ -38,19 +40,25 @@ export function parseCardImageDataUrl(value: string | undefined): ParsedImage | 
   return { mimeType, data }
 }
 
-function isImageOnlyPage(page: CardPage): ParsedImage | undefined {
-  if (page.type !== 'image' || page.title.trim() || page.text.trim()) return undefined
-  return parseCardImageDataUrl(page.image)
+function validateAttachedImage(value?: string): ParsedImage | undefined {
+  if (!value) return undefined
+  const webp = value.match(LEGACY_WEBP)
+  if (webp) {
+    if (webp[1].length > Math.ceil(LEGACY_MAX_IMAGE_BYTES * 4 / 3) + 8) throw new Error('旧版 WebP 图片超过容量上限')
+    const bytes = Buffer.from(webp[1], 'base64')
+    if (bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP') throw new Error('卡片图片不是有效的 WebP 文件')
+    return undefined // Older files render via Chromium instead of being passed through.
+  }
+  const original = parseCardImageDataUrl(value, LEGACY_MAX_IMAGE_BYTES)
+  if (original && nativeImage.createFromBuffer(original.data).isEmpty()) throw new Error('卡片图片无法解码，请替换后重试')
+  return original
 }
 
 async function waitForCardReady(window: BrowserWindow): Promise<void> {
   const script = [
     '(async () => {',
     'const images = [...document.images];',
-    'await Promise.all(images.map(image => image.complete && image.naturalWidth > 0 ? Promise.resolve() : new Promise((resolve, reject) => {',
-    "image.addEventListener('load', resolve, { once: true });",
-    "image.addEventListener('error', () => reject(new Error('卡片图片无法加载')), { once: true });",
-    '})));',
+    "await Promise.all(images.map(image => image.decode().catch(() => { throw new Error('卡片图片无法加载'); })));",
     'await (document.fonts?.ready ?? Promise.resolve());',
     'await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));',
     "const card = document.querySelector('main');",
@@ -94,7 +102,8 @@ export async function renderPublishCards(pages: CardPage[]): Promise<RenderedPub
   const rendered: RenderedPublishCard[] = []
   for (const [index, page] of pages.entries()) {
     const sequence = String(index + 1).padStart(2, '0')
-    const source = isImageOnlyPage(page)
+    const validated = validateAttachedImage(page.image)
+    const source = page.type === 'image' && !page.title.trim() && !page.text.trim() && validated && validated.data.length <= MAX_IMAGE_BYTES ? validated : undefined
     if (source) {
       rendered.push({
         fileName: sequence + '.' + (source.mimeType === 'image/png' ? 'png' : 'jpg'),
@@ -102,7 +111,9 @@ export async function renderPublishCards(pages: CardPage[]): Promise<RenderedPub
       })
       continue
     }
-    rendered.push({ fileName: sequence + '.png', data: await capturePage(page) })
+    const raster = await capturePage(page)
+    if (!raster.length || raster.length > MAX_IMAGE_BYTES) throw new Error('导出的卡片图片为空或超过 10MB，请减少大图或拆分卡片')
+    rendered.push({ fileName: sequence + '.png', data: raster })
   }
   return rendered
 }

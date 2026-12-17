@@ -17,10 +17,10 @@ export interface LayoutDocument {
 }
 
 /** 解析一次。HTML、纯文、快照共用同一棵树；不从 HTML 倒推原文，也不重写文章。 */
-export function parseLayoutStructure(markdown: string, md: MarkdownIt): LayoutDocument {
+export function parseLayoutStructure(markdown: string, md: MarkdownIt, themeId?: string): LayoutDocument {
   const source = markdown.replace(/\r\n?/g, '\n')
   const lines = source.split('\n')
-  const tokens = md.parse(source, {})
+  const tokens = md.parse(source, { themeId })
   const warnings: LayoutViolation[] = []
   let title: string | undefined
   let cursor = 0

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, ImagePlus, Plus, Trash2 } from 'lucide-react'
-import type { CardPage, CardPageType } from '../../../../shared/publish-cards'
+import { CARD_IMPORT_IMAGE_MAX_BYTES, CARD_IMPORT_TOTAL_MAX_BYTES, type CardPage, type CardPageType } from '../../../../shared/publish-cards'
 import { renderPublishCardDocument } from '../../../../shared/publish-card-template'
 import './card-editor.css'
 
@@ -24,6 +24,21 @@ function createPage(type: CardPageType = 'point'): CardPage {
 
 function pageTypeLabel(type: CardPageType): string {
   return pageTypes.find(option => option.value === type)?.label ?? '内容卡'
+}
+
+export async function assertReadableImage(file: File): Promise<void> {
+  const bytes = new Uint8Array(await file.slice(0, 8).arrayBuffer())
+  const png = [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte)
+  const jpg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
+  if ((!png || file.type !== 'image/png') && (!jpg || file.type !== 'image/jpeg')) throw new Error('图片实际格式必须是 PNG 或 JPEG')
+  const url = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+  } catch {
+    throw new Error('图片已损坏或无法解码')
+  } finally { URL.revokeObjectURL(url) }
 }
 
 function readImage(file: File): Promise<string> {
@@ -67,7 +82,10 @@ export function CardEditor({ pages, onChange, disabled = false }: CardEditorProp
     setError('')
     try {
       if (!['image/png', 'image/jpeg'].includes(file.type)) throw new Error('仅支持 PNG 或 JPG 图片')
-      if (file.size > 10 * 1024 * 1024) throw new Error('图片超过 10MB，请压缩后再导入')
+      if (file.size > CARD_IMPORT_IMAGE_MAX_BYTES) throw new Error('图片超过 10MB，请压缩后再导入')
+      const existingBytes = pages.filter(page => page.id !== targetId).reduce((total, page) => total + Math.ceil((page.image?.split(',')[1]?.length ?? 0) * 3 / 4), 0)
+      if (existingBytes + file.size > CARD_IMPORT_TOTAL_MAX_BYTES) throw new Error('整组图片超过 32MB，请分批制作')
+      await assertReadableImage(file)
       updatePage(targetId, { image: await readImage(file) })
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '图片导入失败')
@@ -79,7 +97,7 @@ export function CardEditor({ pages, onChange, disabled = false }: CardEditorProp
   return <section className="publish-card-editor" aria-label="图文卡片编辑">
     <header className="publish-card-editor-head">
       <div><h3>图文卡片</h3><p>调整每页内容和顺序。外部成品图可以直接作为一页保留。</p></div>
-      <button className="button secondary compact" disabled={disabled} onClick={() => onChange([...pages, createPage()])}><Plus size={16} />添加内容卡</button>
+      <button className="button secondary compact" disabled={disabled || pages.length >= 20} onClick={() => onChange([...pages, createPage()])}><Plus size={16} />添加内容卡</button>
     </header>
     <input ref={fileInput} hidden type="file" accept="image/png,image/jpeg" onChange={event => { void importImage(event) }} />
     {pages.length ? <div className="publish-card-editor-grid">
@@ -89,7 +107,7 @@ export function CardEditor({ pages, onChange, disabled = false }: CardEditorProp
           <div className="publish-card-page-fields">
             <label className="field"><span>卡片类型</span><select value={page.type} disabled={disabled} onChange={event => updatePage(page.id, { type: event.target.value as CardPageType })}>{pageTypes.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
             <label className="field"><span>标题</span><input value={page.title} maxLength={60} disabled={disabled} placeholder="这一页想让读者记住什么？" onChange={event => updatePage(page.id, { title: event.target.value })} /></label>
-            <label className="field publish-card-page-text"><span>正文</span><textarea rows={3} value={page.text} maxLength={360} disabled={disabled} placeholder="补充一句解释、步骤或例子" onChange={event => updatePage(page.id, { text: event.target.value })} /></label>
+            <label className="field publish-card-page-text"><span>正文</span><textarea rows={3} value={page.text} maxLength={Math.max(360, page.text.length)} disabled={disabled} placeholder="补充一句解释、步骤或例子" onChange={event => updatePage(page.id, { text: event.target.value })} /></label>
             <div className="publish-card-page-actions">
               <button className="button ghost compact" disabled={disabled} onClick={() => { setTargetId(page.id); fileInput.current?.click() }}><ImagePlus size={16} />{page.image ? '更换图片' : '添加图片'}</button>
               {page.image && <button className="button ghost compact" disabled={disabled} onClick={() => updatePage(page.id, { image: undefined })}>移除图片</button>}

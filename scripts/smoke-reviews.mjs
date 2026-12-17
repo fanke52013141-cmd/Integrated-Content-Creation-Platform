@@ -80,7 +80,7 @@ try {
     const applied = await window.moliu.articles.adoptCandidate({ articleId: article.id, candidateId: candidate.id, expectedVersionId: originalBeforeAdopt.currentVersionId, expectedCandidateVersionId: candidate.currentVersionId })
     const appliedTask = (await window.moliu.reviews.listTasks(article.id)).find((task) => task.id === started.task.id)
 
-    // 2. 评审基线绑定版本：文章改版后旧意见不得静默应用，显式确认才可以
+    // 2. 评审基线绑定版本：文章改版后旧意见不得强制应用
     const second = await window.moliu.reviews.start({
       articleId: article.id, roleIds: [role.id], fallbackProviderId: provider.id, fallbackModel: model
     })
@@ -96,7 +96,7 @@ try {
     const staleMutation = await window.moliu.reviews.setProblemsAdopted(second.task.id, false)
       .then(() => '', error => String(error))
     if (!staleMutation.includes('历史意见只读')) throw new Error('旧版评审不能再改动采纳状态')
-    const forced = await window.moliu.reviews.apply(second.task.id, provider.id, model, true)
+    const forcedRejected = await window.moliu.reviews.apply(second.task.id, provider.id, model, true).then(() => '', e => String(e))
 
     // 3. 部分角色失败记 partial，全部失败记 failed；failed 的任务不能被应用
     const partial = await window.moliu.reviews.start({
@@ -124,7 +124,7 @@ try {
       baselineVersionId: started.task.articleVersionId,
       staleRejected,
       staleVersionNumber: beforeStale,
-      forcedVersionId: forced.currentVersionId,
+      forcedRejected,
       partialStatus: partial.task.status,
       partialOpinions: partial.task.opinions.filter((opinion) => opinion.roleId).length,
       partialFailedCount: partial.failed.length,
@@ -140,7 +140,7 @@ try {
   if (!data.appliedMarkdown.includes('改稿标题')) throw new Error('Applied review did not rewrite the article')
   if (!data.baselineVersionId || data.boundVersionNumber !== 1) throw new Error(`Review task is not bound to the reviewed version: ${JSON.stringify(data)}`)
   if (!/第\s*\d+\s*版/.test(data.staleRejected)) throw new Error(`Stale review apply was not rejected: ${data.staleRejected}`)
-  if (data.forcedVersionId === data.baselineVersionId) throw new Error('Forced apply did not create a new version')
+  if (!data.forcedRejected.includes('请重新评审')) throw new Error('Legacy force flag bypassed version checks')
   if (data.allFailedStatus !== 'failed') throw new Error(`All-failed review reported status ${data.allFailedStatus}`)
   if (data.allFailedCount !== 1 || !data.allFailedRoleName) throw new Error('Failed roles are not reported per role')
   if (data.partialStatus !== 'partial') throw new Error(`Partial review run reported status ${data.partialStatus}`)
@@ -149,7 +149,7 @@ try {
   await page.getByRole('button', { name: '内容评审' }).first().click()
   await page.evaluate((id) => { location.hash = `/reviews?articleId=${encodeURIComponent(id)}` }, data.articleId)
   const failedTask = page.locator(`[data-review-task-id="${data.failedTaskId}"]`)
-  if (!(await failedTask.getByRole('button', { name: '生成备选稿' }).isDisabled())) throw new Error('评审全部失败时不应允许生成备选稿')
+  if (!(await failedTask.getByRole('button', { name: /按所选 \d+ 条改稿/ }).isDisabled())) throw new Error('评审全部失败时不应允许生成备选稿')
   await page.getByRole('button', { name: '评审角色', exact: true }).click()
   const roleDialog = page.getByRole('dialog', { name: '新建评审角色' })
   await roleDialog.getByLabel('名称').fill('规则验收角色')
@@ -165,7 +165,7 @@ try {
   const roleData = await page.evaluate(async () => ({ role: (await window.moliu.reviews.listRoles()).find(role => role.name === '规则验收角色'), provider: (await window.moliu.providers.list()).find(provider => provider.displayName === 'Review') }))
   if (roleData.role?.extractionTag !== '校验结果' || roleData.role.extractionOccurrence !== 'first' || roleData.role.providerId !== roleData.provider?.id || roleData.role.model !== 'review-smoke') throw new Error('评审角色解析规则或模型绑定没有保存')
   const pendingTask = page.locator(`[data-review-task-id="${data.partialTaskId}"]`)
-  await pendingTask.getByRole('button', { name: '全部采纳', exact: true }).click()
+  await pendingTask.getByRole('button', { name: '全部选择', exact: true }).click()
   await pendingTask.locator('input[name="problemAdopted"]:not(:checked)').first().waitFor({ state: 'detached' })
   await pendingTask.locator('.review-task-more > summary').click()
   await pendingTask.getByRole('button', { name: '全部忽略', exact: true }).click()
@@ -221,7 +221,7 @@ try {
   await reviewImport.waitFor({ state: 'hidden' })
   const importedProblem = await page.evaluate(async articleId => (await window.moliu.reviews.listTasks(articleId)).flatMap(task => task.opinions.flatMap(opinion => opinion.problems)).find(problem => problem.issue === '导入问题验收'), data.articleId)
   if (importedProblem?.severity !== 'high' || importedProblem.suggestion !== '补充来源') throw new Error('导入评审未保存到所选文章')
-  console.log('Review smoke passed: version binding, stale baseline rejection, forced apply, partial/failed statuses, UI adopt and ignore actions')
+  console.log('Review smoke passed: version binding, stale baseline rejection, no stale overrides, partial/failed statuses, UI adopt and ignore actions')
 } finally {
   await app.close()
   await new Promise((r) => server.close(r))

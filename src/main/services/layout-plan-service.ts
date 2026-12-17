@@ -1,6 +1,7 @@
 import type {
   GenerateLayoutPlanInput,
   GenerateLayoutPlanResult,
+  LayoutParagraphAnnotation,
   SkillRoundTrace,
   StreamEvent
 } from '../../shared/contracts.js'
@@ -16,7 +17,8 @@ import { parseLayoutPlan } from './layout-plan-parser.js'
 import { validateWechatLayout } from './layout-validator.js'
 import { contextBudget, modelOutputTokens } from './material-context.js'
 import { runControlledSkillLoop } from './skill-runner.js'
-import { layoutParagraphs } from '../../shared/layout-annotations.js'
+import { isAnnotationKind, layoutParagraphs } from '../../shared/layout-annotations.js'
+import { SEMANTIC_LAYOUT_PROMPT, semanticCandidates, semanticResult } from './layout-semantics.js'
 import { boundLayoutModel } from '../../shared/model-options.js'
 
 /**
@@ -48,7 +50,35 @@ export class LayoutPlanService {
         throw new Error('已绑定的排版模型不可用，请在「提示词 → 排版方案」重新选择')
       }
     }
+    if (input.semanticOnly && (!input.expectedArticleVersionId || platform !== 'wechat' || input.useSkill)) {
+      throw new Error('智能段落标注仅支持当前已保存的公众号正文，不执行额外修正轮次')
+    }
     assertCurrent()
+
+    if (input.semanticOnly) {
+      const candidates = semanticCandidates(article.rawMarkdown, versionId, input.excludeStartLines)
+      if (!candidates.length) return semanticResult(versionId, candidates, '无')
+      const content = JSON.stringify(candidates.map(({ id, text }) => ({ id, text })))
+      contextBudget(this.database, input.providerId, input.model, SEMANTIC_LAYOUT_PROMPT + content, 1500)
+      const timeout = AbortSignal.timeout(45_000)
+      const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
+      onStream?.({ phase: 'start', index: 0, total: 1 })
+      // 只请求一次。超时、取消和版本失效应在任务台账中如实失败；前端保留已生成的基础预览。
+      const response = await this.gateway.chat({
+        providerId: input.providerId, model: input.model, temperature: 0.1, jsonMode: false,
+        maxTokens: modelOutputTokens(this.database, input.providerId, input.model, 1500),
+        messages: [{ role: 'system', content: SEMANTIC_LAYOUT_PROMPT }, { role: 'user', content }],
+        signal: requestSignal
+      }, { signal: requestSignal, singleAttempt: true, beforeSend: assertCurrent }).catch(error => {
+        if (timeout.aborted && !signal?.aborted) throw new Error('智能标注超时')
+        throw error
+      })
+      requestSignal.throwIfAborted()
+      assertCurrent()
+      const result = semanticResult(versionId, candidates, response.content, /^(length|max_tokens)$/i.test(response.finishReason ?? ''))
+      onStream?.({ phase: 'complete', index: 0, total: 1 })
+      return result
+    }
 
     const account = article.accountId ? this.database.getAccount(article.accountId) : null
     const themes = listLayoutThemes().map((theme) => ({ id: theme.id, name: theme.name }))
@@ -171,10 +201,10 @@ export class LayoutPlanService {
     }
 
     onStream?.({ phase: 'complete', index: 0, total: 1 })
-    const suggestions = new Map<number, 'lead' | 'key' | 'ok'>()
-    for (const match of accepted.source.matchAll(/^\s*-?\s*标注[：:]\s*(\d+)\s*[｜|]\s*(lead|key|ok)\s*$/gm)) {
+    const suggestions = new Map<number, LayoutParagraphAnnotation['kind']>()
+    for (const match of accepted.source.matchAll(/^\s*-?\s*标注[：:]\s*(\d+)\s*[｜|]\s*([a-z]+)\s*$/gm)) {
       const paragraph = paragraphs[Number(match[1]) - 1]
-      if (paragraph && suggestions.size < 12) suggestions.set(paragraph.startLine, match[2] as 'lead' | 'key' | 'ok')
+      if (paragraph?.semantic && isAnnotationKind(match[2]) && suggestions.size < 12) suggestions.set(paragraph.startLine, match[2])
     }
     const suggestedAnnotations = platform === 'wechat' && suggestions.size ? {
       articleVersionId: article.currentVersionId,

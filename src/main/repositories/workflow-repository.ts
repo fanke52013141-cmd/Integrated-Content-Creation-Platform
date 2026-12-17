@@ -119,6 +119,22 @@ export class WorkflowRepository {
     this.db.prepare('INSERT OR REPLACE INTO review_candidates VALUES(?,?)').run(articleId, taskId)
   }
 
+  /** 候选即使已被采纳，交付对象仍是原文章的新版本，不能把副本当作定稿。 */
+  isReviewCandidate(articleId: string): boolean {
+    return Boolean(this.db.prepare('SELECT 1 FROM review_candidates WHERE article_id=?').get(articleId))
+  }
+
+  reviewCandidateOf(candidateId: string): ArticleSummary['reviewCandidateOf'] {
+    const row = this.db.prepare(`SELECT t.article_id,c.task_id FROM review_candidates c
+      JOIN review_tasks t ON t.id=c.task_id WHERE c.article_id=?`).get(candidateId)
+    return row ? { articleId: String(row.article_id), taskId: String(row.task_id) } : undefined
+  }
+
+  listReviewCandidateIds(taskId: string): string[] {
+    return this.db.prepare(`SELECT c.article_id FROM review_candidates c JOIN articles a ON a.id=c.article_id
+      WHERE c.task_id=? ORDER BY a.created_at DESC, c.rowid DESC`).all(taskId).map(row => String(row.article_id))
+  }
+
   adoptReviewCandidate(articleId: string): void {
     const row = this.db.prepare('SELECT task_id FROM review_candidates WHERE article_id=?').get(articleId)
     if (row) this.db.prepare("UPDATE review_tasks SET status='applied',updated_at=? WHERE id=?").run(new Date().toISOString(), row.task_id)
@@ -211,15 +227,25 @@ export class WorkflowRepository {
   }
 
   /** The duplicate guard must survive restart and must not be bounded by the history page size. */
-  hasUnconfirmedDraft(articleId: string, versionId: string, appId: string): boolean {
+  hasUnconfirmedDraft(articleId: string, versionId: string, appId: string, exceptId = ''): boolean {
     const rows = this.db.prepare(`SELECT s.data_json FROM publications p
       LEFT JOIN publication_snapshots s ON s.publication_id = p.id
       WHERE p.article_id = ? AND p.article_version_id = ? AND p.channel_id = 'wechat-official'
-        AND p.status = 'unknown' AND COALESCE(p.external_draft_id, '') = ''`).all(articleId, versionId)
+        AND p.status = 'unknown' AND COALESCE(p.external_draft_id, '') = '' AND p.id <> ?`).all(articleId, versionId, exceptId)
     return rows.some(row => {
       const target = row.data_json ? (JSON.parse(String(row.data_json)) as PublicationSnapshot).appId : undefined
       return !target || target === appId
     })
+  }
+
+  /** 同篇文章已有发表请求待确认时，即使改稿或更换排版也不能绕过；允许核对旧任务。 */
+  hasUnconfirmedPublish(articleId: string, appId: string, exceptId = ''): boolean {
+    return Boolean(this.db.prepare(`SELECT 1 FROM publications p
+      LEFT JOIN publication_snapshots s ON s.publication_id=p.id
+      WHERE p.article_id=? AND p.channel_id='wechat-official' AND p.status='unknown' AND p.id<>?
+        AND COALESCE(p.external_draft_id, '')<>''
+        AND COALESCE(NULLIF(json_extract(s.data_json, '$.appId'), ''), ?) = ? LIMIT 1`)
+      .get(articleId, exceptId, appId, appId))
   }
 
   saveSnapshot(publicationId: string, snapshot: PublicationSnapshot): void {
@@ -279,9 +305,12 @@ export class WorkflowRepository {
     if (query.status) { clauses.push('a.status=?'); params.push(query.status) }
     if (query.accountId) { clauses.push('a.account_id=?'); params.push(query.accountId) }
     if (query.dirtyOnly) clauses.push('d.article_id IS NOT NULL AND d.content<>v.raw_markdown')
-    const from = `FROM articles a JOIN article_versions v ON v.id=a.current_version_id LEFT JOIN work_drafts d ON d.article_id=a.id ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''}`
+    const from = `FROM articles a JOIN article_versions v ON v.id=a.current_version_id LEFT JOIN work_drafts d ON d.article_id=a.id
+      LEFT JOIN review_candidates c ON c.article_id=a.id LEFT JOIN review_tasks t ON t.id=c.task_id
+      ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''}`
     const total = Number(this.db.prepare(`SELECT COUNT(*) AS total ${from}`).get(...params)?.total ?? 0)
     const rows = this.db.prepare(`SELECT a.*,v.raw_markdown,v.provider_id,v.model,v.version_number AS version_count,
+      t.article_id AS review_article_id,c.task_id AS review_task_id,
       (d.article_id IS NOT NULL AND d.content<>v.raw_markdown) AS has_draft, substr(d.content,1,1024) AS draft_head,
       (EXISTS(SELECT 1 FROM article_layouts l WHERE l.article_id=a.id) AND NOT EXISTS(SELECT 1 FROM article_layouts l WHERE l.article_id=a.id AND l.article_version_id=a.current_version_id)) AS layout_stale,
       (SELECT p.status FROM publications p WHERE p.article_id=a.id ORDER BY p.created_at DESC,p.rowid DESC LIMIT 1) AS publication_status
@@ -289,6 +318,7 @@ export class WorkflowRepository {
       .all(...params, Math.min(500, Math.max(1, query.limit ?? 50)), Math.max(0, query.offset ?? 0))
     const items: ArticleSummary[] = rows.map(row => ({
       id: String(row.id), title: String(row.raw_markdown).match(/^#\s+(.+)$/m)?.[1]?.trim() || '未命名文章',
+      reviewCandidateOf: row.review_article_id ? { articleId: String(row.review_article_id), taskId: String(row.review_task_id) } : undefined,
       draftTitle: row.has_draft ? String(row.draft_head).match(/^#[ \t]+(.+)$/m)?.[1]?.trim() || undefined : undefined,
       frameworkId: row.framework_id ? String(row.framework_id) : undefined, accountId: row.account_id ? String(row.account_id) : undefined,
       materialIds: JSON.parse(String(row.material_ids_json)) as string[], manualOutline: String(row.manual_outline),

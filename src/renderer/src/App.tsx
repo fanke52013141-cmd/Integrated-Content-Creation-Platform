@@ -345,6 +345,7 @@ function AppShell({ restored, onRestored }: { restored?: RestoreReceipt; onResto
               currentAccountId={currentAccount?.id}
               onNavigate={navigate}
               focusFrameworkId={focusFrameworkId}
+              reviewTaskId={searchParams.get('reviewTaskId') ?? undefined}
               resumeComposer={searchParams.get('resumeComposer') === '1'}
               focusArticleId={focusArticleId}
               importMode={searchParams.get('import') === '1'}
@@ -352,11 +353,12 @@ function AppShell({ restored, onRestored }: { restored?: RestoreReceipt; onResto
               showToast={showToast}
             />
           )}
-          {route === 'reviews' && <ReviewsPage providers={data.providers} onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast} />}
-          {route === 'visuals' && <VisualsPage providers={data.providers} onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast} />}
+          {route === 'reviews' && <ReviewsPage compareCandidateId={searchParams.get('compareCandidateId') ?? undefined} providers={data.providers} onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast} />}
+          {route === 'visuals' && <VisualsPage providers={data.providers} onNavigate={navigate} focusArticleId={focusArticleId} initialMode={searchParams.get('mode') ?? undefined} showToast={showToast} />}
           {route === 'layouts' && <LayoutsPage onNavigate={navigate} focusArticleId={focusArticleId} showToast={showToast}
             initialPlatform={searchParams.get('platform') === 'web' ? 'web' : 'wechat'} />}
           {route === 'publishing' && <PublishingPage view={publishView} onNavigate={navigate} focusArticleId={focusArticleId}
+            focusCardBuilder={searchParams.get('cardIntent') === 'article'}
             requireLayoutChoice={searchParams.get('chooseLayout') === '1'}
             focusLayoutId={searchParams.get('layoutId') ?? undefined} focusArticleVersionId={searchParams.get('articleVersionId') ?? undefined}
             currentAccount={currentAccount} showToast={showToast} />}

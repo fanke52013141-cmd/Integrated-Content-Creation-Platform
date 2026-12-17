@@ -1,11 +1,13 @@
+import { deliveryMismatch } from '../../shared/publish-confirmation.js'
 import { digestNeedsReview } from '../../shared/publish-digest.js'
 import { createHash } from 'node:crypto'
 import { basename, extname } from 'node:path'
-import type { DeliveryCheck, Publication, PublicationSnapshot, PushWechatDraftInput, SaveWechatPublishChannelInput, VisualAsset } from '../../shared/contracts.js'
+import type { Article, DeliveryCheck, Publication, PublicationSnapshot, PushWechatDraftInput, SaveWechatPublishChannelInput, VisualAsset } from '../../shared/contracts.js'
 import type { AppDatabase } from '../database.js'
 import type { KeyStore } from '../security/key-store.js'
 import type { VisualAssetService } from './visual-asset-service.js'
 import { localAssetNames, localAssetName } from './local-assets.js'
+import { gooseIconBytes, isGooseIcon } from './layout-goose-icons.js'
 import { formatViolations, validateWechatLayout } from './layout-validator.js'
 
 interface WechatResponse { media_id?: string; url?: string; errcode?: number; errmsg?: string; access_token?: string; expires_in?: number; list?: Array<Record<string, unknown>>; publish_id?: string; publish_status?: number; article_id?: string; fail_idx?: number; article_detail?: { item?: Array<{ article_url?: string }> } }
@@ -20,6 +22,25 @@ export class WechatNewsPicUnknownError extends Error {
 /** 轮询窗口内公众号侧还没出结果：记录已落 unknown（可续查），外层不得覆盖为 failed */
 class PublishPendingError extends Error {}
 const DRAFT_PENDING = '同一公众号的这版正文已有推送结果待确认，请先在交付记录中核对草稿箱，避免重复推送'
+const PUBLISH_PENDING = '这篇文章在该公众号有发表结果待确认，请先在交付记录中核对，避免重复发表'
+const REVIEW_CANDIDATE = '这是评审备选稿，请先对比并采纳到原文，再从原文预览发布'
+const STALE_TITLE = '发布标题与当前正文版本不一致，请核对标题后再推送'
+const STALE_SNAPSHOT = '记录缺少可核对的完整交付快照，请回到当前正文预览并重新推送'
+type Delivery = Pick<Publication, 'articleId' | 'articleVersionId' | 'layoutId' | 'title' | 'snapshot'>
+
+function staleTitle(input: PushWechatDraftInput, article: Article): boolean {
+  return Boolean(input.publishTitle?.trim() && (
+    input.publishTitleVersionId ? input.publishTitleVersionId !== article.currentVersionId : article.versionCount > 1
+  ))
+}
+
+/** 非协议值不等于明确失败：不释放待核对记录，避免重发。 */
+function assertWriteAccepted(payload: WechatResponse): void {
+  if (payload.errcode === undefined || payload.errcode === 0) return
+  if (!Number.isInteger(payload.errcode)) throw new Error('公众号回执异常，请先核对结果')
+  throw new WechatRejectedError(wechatErrorMessage(payload.errcode, payload.errmsg))
+}
+
 const MIME_BY_EXT: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' }
 
 /**
@@ -107,6 +128,7 @@ export class WechatPublishService {
     const layout = this.database.getArticleLayout(input.layoutId)
     const channel = this.database.getWechatPublishChannel()
     if (!article) issues.push('文章不存在')
+    else if (this.database.workflow.isReviewCandidate(article.id)) issues.push(REVIEW_CANDIDATE)
     if (!layout || layout.articleId !== input.articleId) issues.push('排版稿不属于当前文章')
     if (layout?.platform !== 'wechat') issues.push('请选择微信公众号排版稿')
     // HTML 合规校验：preflight 已覆盖业务前置条件，但排版稿本身是否会被微信
@@ -115,10 +137,12 @@ export class WechatPublishService {
     const title = this.resolveDraftTitle(input, layout?.title)
     if (!title) issues.push('请填写发布标题')
     if (layout?.platform === 'wechat') {
-      const violations = validateWechatLayout({ html: layout.html, title })
+      const violations = validateWechatLayout({ html: layout.html, title, digest: input.digest })
       const errors = violations.filter((violation) => violation.level === 'error')
       if (errors.length) issues.push(`排版稿有${errors.length} 处格式会被公众号丢弃：${formatViolations(errors)}`)
     }
+    if (article && staleTitle(input, article)) issues.push(STALE_TITLE)
+    if (this.database.workflow.hasUnconfirmedPublish(input.articleId, channel.appId)) issues.push(PUBLISH_PENDING)
     if (article && digestNeedsReview(article, input)) issues.push('摘要与当前正文版本不一致，请核对摘要后再推送')
     if (layout && this.database.workflow.hasUnconfirmedDraft(input.articleId, layout.articleVersionId, channel.appId)) {
       issues.push(DRAFT_PENDING)
@@ -138,6 +162,7 @@ export class WechatPublishService {
     try { names = localAssetNames(layout?.html ?? '') } catch (error) { issues.push(errorMessage(error)) }
     const registeredAssets = new Set(this.database.listVisualAssets().map(asset => asset.fileName))
     for (const name of names) {
+      if (isGooseIcon(name)) continue
       if (!registeredAssets.has(name)) { issues.push(`正文图片“${name}”未登记，请重新插入`); continue }
       try { await this.visualAssets.readAssetFile(name) } catch { issues.push(`正文图片“${name}”缺失`) }
     }
@@ -148,21 +173,64 @@ export class WechatPublishService {
     return { ready: !issues.length, issues, localImageCount: names.length, title, articleVersionNumber: article?.versionCount ?? 0, appId: channel.appId }
   }
 
+  /** 两个写操作都在取 token 前及发出请求前检查；校验与占位之间不能 await。 */
+  private assertCurrentDelivery(record: Delivery, options: { expected?: PushWechatDraftInput; exceptId?: string; thumbMediaId?: string } = {}): void {
+    const { expected, exceptId, thumbMediaId } = options
+    const snapshot = record.snapshot
+    if (!snapshot?.appId || !snapshot.html || !snapshot.input || snapshot.appId !== snapshot.input.appId ||
+        snapshot.input.articleId !== record.articleId || snapshot.input.layoutId !== record.layoutId) throw new Error(STALE_SNAPSHOT)
+    const { input } = snapshot
+    this.assertExpectedAppId(snapshot.appId)
+    const article = this.database.getArticle(record.articleId)
+    if (!article || record.articleVersionId !== article.currentVersionId) throw new Error('正文已有新版本或原文已删除，请重新排版并推送')
+    if (this.database.workflow.isReviewCandidate(article.id)) throw new Error(REVIEW_CANDIDATE)
+    this.database.workflow.assertSaved(article.id)
+    const layout = this.database.getArticleLayout(record.layoutId)
+    if (!layout || layout.platform !== 'wechat' || layout.articleId !== article.id ||
+        layout.articleVersionId !== record.articleVersionId || layout.html !== snapshot.html) {
+      throw new Error('排版稿已变化，请重新预览并推送')
+    }
+    if (!record.title || record.title !== this.resolveDraftTitle(input, layout.title) ||
+        (!input.coverAssetId && !input.thumbMediaId?.trim())) throw new Error(STALE_SNAPSHOT)
+    if (thumbMediaId !== undefined) {
+      const thumb = input.coverAssetId
+        ? this.database.workflow.getUpload(input.coverAssetId, snapshot.appId, 'cover')
+        : input.thumbMediaId?.trim()
+      if (!thumb || thumb !== thumbMediaId) throw new Error('草稿封面与交付预览不一致，请重新推送')
+    }
+    const form = this.database.workflow.getForm(record.articleId)
+    if (snapshot.formBound && !form) throw new Error('交付表单已变化，请重新预览并推送')
+    for (const item of [input, form, expected]) {
+      if (!item) continue
+      const difference = deliveryMismatch(input, item, layout.title)
+      if (difference) throw new Error(difference)
+      if (staleTitle(item, article)) throw new Error(STALE_TITLE)
+      if (digestNeedsReview(article, item)) throw new Error('摘要与当前正文版本不一致，请核对摘要后再推送')
+    }
+    if (this.database.workflow.hasUnconfirmedDraft(article.id, record.articleVersionId, snapshot.appId, exceptId)) throw new Error(DRAFT_PENDING)
+    if (this.database.workflow.hasUnconfirmedPublish(article.id, snapshot.appId, exceptId)) throw new Error(PUBLISH_PENDING)
+  }
+
   async pushDraft(input: PushWechatDraftInput): Promise<Publication> {
     if (this.pushing || this.configurationBusy) throw new Error('已有公众号操作进行中，请等待完成')
     this.pushing = true
     try {
+      // 兼容旧的内部调用方，但先绑定进入时的公众号，不能在异步检测后改投别处。
+      input = { ...input, appId: input.appId ?? this.database.getWechatPublishChannel().appId }
       // 推送前渲染级检测：真实浏览器测量溢出/叠字，这类问题发到微信无法修复；只挂在推送时机，预览与复制不受影响
       const target = this.database.getArticleLayout(input.layoutId)
+      const formBound = Boolean(this.database.workflow.getForm(input.articleId))
       if (this.renderCheck && target?.platform === 'wechat') {
         const issues = await this.renderCheck(target.html)
         if (issues.length) throw new Error(`渲染级检测未通过（真实浏览器测量）：${issues.map(issue => issue.message).join('；')}。请调整版式后重新排版，或在发布页手动运行渲染检测复核。`)
       }
       const check = await this.preflight(input)
       if (!check.ready) throw new Error(check.issues.join('；'))
-      const layout = this.database.getArticleLayout(input.layoutId)!
-      const snapshot: PublicationSnapshot = { appId: check.appId, html: layout.html, input: { ...input, appId: check.appId } }
-      return await this.deliver(snapshot, check.title, layout.articleVersionId)
+      if (!target || input.appId !== check.appId) throw new Error('排版稿或目标公众号已变化，请重新确认交付预览')
+      const snapshot: PublicationSnapshot = {
+        appId: check.appId, html: target.html, input, formBound
+      }
+      return await this.deliver(snapshot, check.title, target.articleVersionId)
     } finally { this.pushing = false }
   }
 
@@ -171,6 +239,7 @@ export class WechatPublishService {
     if (!publication?.snapshot) throw new Error('发布记录没有完整交付快照，请重新选择文章推送')
     if (publication.status === 'unknown') throw new Error('上次推送结果待确认，请先到公众号草稿箱核对，避免重复推送')
     if (publication.status !== 'failed') throw new Error('只能重试明确失败的交付')
+    this.assertCurrentDelivery(publication)
     const check = await this.preflight(publication.snapshot.input)
     if (!check.ready) throw new Error(check.issues.join('；'))
     if (this.pushing || this.configurationBusy) throw new Error('已有公众号操作进行中，请等待完成')
@@ -179,14 +248,21 @@ export class WechatPublishService {
     finally { this.pushing = false }
   }
 
-  resolveUnknown(input: { id: string; decision: 'received' | 'not-received' | 'unresolved'; note: string; expectedUpdatedAt: string; remoteId?: string }): Publication {
+  resolveUnknown(input: { id: string; decision: 'received' | 'not-received' | 'unresolved' | 'not-published'; note: string; expectedUpdatedAt: string; remoteId?: string }): Publication {
     if (this.pushing || this.configurationBusy) throw new Error('公众号操作进行中，请完成后再核对结果')
-    const record = this.database.getPublication(input.id)
-    if (!record || record.status !== 'unknown' || record.updatedAt !== input.expectedUpdatedAt) throw new Error('交付记录已变化，请刷新后核对')
-    if (record.externalDraftId || record.resolution?.publishTask) throw new Error('这是发表结果待确认的记录，请先到公众号后台核对；不能按草稿推送结果处理')
     if (!input.note.trim()) throw new Error('请填写核对说明')
-    const remoteId = input.decision === 'received' ? input.remoteId?.trim() || undefined : undefined
     return this.database.atomic(() => {
+      const record = this.database.getPublication(input.id)
+      if (!record || record.status !== 'unknown' || record.updatedAt !== input.expectedUpdatedAt) throw new Error('交付记录已变化，请刷新后核对')
+      if (record.resolution?.publishTask) throw new Error('已有发表任务，请先核对发表结果')
+      if (input.decision === 'not-published') {
+        if (!record.externalDraftId) throw new Error('请先核对草稿箱推送结果')
+        // 丢失提交回执，无法用任务标识续查。仅在人工确认后恢复为草稿，不发起任何请求。
+        this.database.workflow.saveResolution(input.id, { decision: input.decision, note: input.note, checkedAt: new Date().toISOString() })
+        return this.database.updatePublicationOutcome(input.id, 'draft', record.thumbMediaId)
+      }
+      if (record.externalDraftId) throw new Error('这是发表结果待确认的记录，请先到公众号后台核对；不能按草稿推送结果处理')
+      const remoteId = input.decision === 'received' ? input.remoteId?.trim() || undefined : undefined
       this.database.workflow.saveResolution(input.id, { ...input, remoteId, checkedAt: new Date().toISOString() })
       return this.database.updatePublicationOutcome(input.id, input.decision === 'received' ? 'draft' : input.decision === 'not-received' ? 'failed' : 'unknown', record.thumbMediaId,
         input.decision === 'not-received' ? `人工核对未收到：${input.note}` : input.decision === 'unresolved' ? `仍待确认：${input.note}` : undefined, remoteId)
@@ -197,7 +273,7 @@ export class WechatPublishService {
    * 供卡片组使用的图片消息入口。图片数据已经是本次交付快照的一部分，因此不要求
    * 先注册为文章配图资产。appId 是创建预览时确认的目标公众号，防止切换连接后误投。
    */
-  async pushNewsPicImages(input: { title: string; digest?: string; appId: string; images: Array<{ fileName: string; data: Buffer }> }): Promise<{ mediaId: string; count: number }> {
+  async pushNewsPicImages(input: { title: string; digest?: string; appId: string; images: Array<{ fileName: string; data: Buffer }>; beforeDraft?: () => void }): Promise<{ mediaId: string; count: number }> {
     if (this.pushing || this.configurationBusy) throw new Error('公众号操作进行中，请稍后再推送')
     const images = input.images.slice(0, 20)
     this.assertExpectedAppId(input.appId)
@@ -211,7 +287,7 @@ export class WechatPublishService {
         mediaIds.push(payload.media_id)
       }
       this.assertExpectedAppId(input.appId)
-      return await this.createNewsPicDraft({ title: input.title, digest: input.digest, mediaIds })
+      return await this.createNewsPicDraft({ title: input.title, digest: input.digest, mediaIds }, input.beforeDraft)
     } finally {
       this.pushing = false
     }
@@ -227,34 +303,51 @@ export class WechatPublishService {
    * 轮询窗口内未出结果落 unknown，用户可用「核对发表结果」续查。
    * 发表不可撤回且占用公众号当日次数：HITL 确认在渲染层弹窗完成，本方法只管链路。
    */
-  async freepublish(input: { publicationId: string }, pollOptions?: { attempts?: number; pollIntervalMs?: number }): Promise<Publication> {
+  async freepublish(input: { publicationId: string; expected: PushWechatDraftInput }, pollOptions?: { attempts?: number; pollIntervalMs?: number }): Promise<Publication> {
     const publication = this.database.getPublication(input.publicationId)
     if (!publication) throw new Error('发布记录不存在')
     if (publication.status === 'published') throw new Error('该记录已发表成功')
     if (publication.status !== 'draft' || !publication.externalDraftId) throw new Error('只有已成功推送草稿箱的记录才能发表；请先推送草稿')
     if (this.pushing || this.configurationBusy) throw new Error('已有公众号操作进行中，请稍后再发表')
+    if (!input.expected?.appId) throw new Error('请从当前预览确认需发表的版本及公众号')
+    const expected = { ...input.expected }
+    this.assertCurrentDelivery(publication, { expected, thumbMediaId: publication.thumbMediaId })
     this.pushing = true
+    let reserved = false
     let submitted = false
     try {
-      const submit = (accessToken: string) => this.request(`/cgi-bin/freepublish/submit?access_token=${encodeURIComponent(accessToken)}`, {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ media_id: publication.externalDraftId })
-      })
-      const token = await this.token()
-      this.database.updatePublicationOutcome(publication.id, 'unknown', publication.thumbMediaId, '发表请求即将发出，请到公众号后台核对结果')
-      submitted = true
-      let payload = await submit(token)
-      if (payload.errcode === 40001 || payload.errcode === 42001) payload = await submit(await this.token(true))
-      if (payload.errcode) throw new WechatRejectedError(wechatErrorMessage(payload.errcode, payload.errmsg))
-      const publishId = payload.publish_id
-      if (!publishId) throw new Error('公众号未返回发表任务标识，请稍后到公众号后台核对结果')
-      return await this.pollFreepublish(publication.id, publishId, pollOptions)
+      const submit = (accessToken: string) => {
+        // 多实例可同时完成预检；只有本次成功占位的调用方才能提交和回写结果。
+        this.database.atomic(() => {
+          const current = this.database.getPublication(publication.id)
+          if (!current || current.status !== (reserved ? 'unknown' : 'draft') || current.resolution?.publishTask ||
+              current.externalDraftId !== publication.externalDraftId) throw new Error('交付记录已变化，请先核对发表结果')
+          this.assertCurrentDelivery(current, { expected, exceptId: reserved ? current.id : undefined, thumbMediaId: current.thumbMediaId })
+          if (!reserved) this.database.updatePublicationOutcome(current.id, 'unknown', current.thumbMediaId, '发表请求即将发出，请到公众号后台核对结果')
+        })
+        reserved = true
+        submitted = true
+        return this.request(`/cgi-bin/freepublish/submit?access_token=${encodeURIComponent(accessToken)}`, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ media_id: publication.externalDraftId })
+        })
+      }
+      let payload = await submit(await this.token())
+      if (payload.errcode === 40001 || payload.errcode === 42001) {
+        submitted = false // 微信已明确拒绝，刷新凭证后仍须二次核对
+        payload = await submit(await this.token(true))
+      }
+      assertWriteAccepted(payload)
+      if (typeof payload.publish_id !== 'string' || !payload.publish_id.trim()) throw new Error('公众号未返回发表任务标识，请稍后到公众号后台核对结果')
+      return await this.pollFreepublish(publication.id, payload.publish_id, pollOptions)
     } catch (error) {
-      // 窗口未出结果时记录已由 pollFreepublish 落 unknown（可续查），此处不得覆盖为 failed
-      if (!(error instanceof PublishPendingError)) {
-        const current = this.database.getPublication(publication.id)
-        const confirmedFailure = error instanceof WechatRejectedError && !current?.resolution?.publishTask
-        this.database.updatePublicationOutcome(publication.id, !submitted || confirmedFailure ? 'draft' : 'unknown', publication.thumbMediaId, errorMessage(error))
+      // 无占位的不改记录；已有任务的结果留给续查，不能把未知提交误改回可再次发表。
+      if (reserved && !(error instanceof PublishPendingError)) {
+        this.database.atomic(() => {
+          const current = this.database.getPublication(publication.id)
+          if (current?.status !== 'unknown' || current.resolution?.publishTask) return
+          this.database.updatePublicationOutcome(publication.id, !submitted || error instanceof WechatRejectedError ? 'draft' : 'unknown', publication.thumbMediaId, errorMessage(error))
+        })
       }
       throw error
     } finally {
@@ -268,7 +361,9 @@ export class WechatPublishService {
     if (!publication) throw new Error('发布记录不存在')
     const resolution = this.database.workflow.getResolution(publication.id)
     const publishId = resolution?.publishTask?.publishId
-    if (!publishId) throw new Error('该记录没有进行中的发表任务（缺少 publish_id），请重新从草稿记录发起发表')
+    if (!publishId) throw new Error('该记录没有进行中的发表任务（缺少 publish_id），请先到公众号后台核实，切勿重复发表')
+    if (publication.status !== 'unknown') throw new Error('发表任务已有结果，请刷新交付记录')
+    if (publication.snapshot?.appId) this.assertExpectedAppId(publication.snapshot.appId)
     if (this.pushing || this.configurationBusy) throw new Error('已有公众号操作进行中，请稍后再核对')
     this.pushing = true
     try { return await this.pollFreepublish(publication.id, publishId, pollOptions) }
@@ -277,10 +372,26 @@ export class WechatPublishService {
 
   /** 轮询发表状态：0 成功回填 msgid/URL；3 失败落错误；窗口内未出结果落 unknown（可续查）。轮询节奏可注入（测试用） */
   private async pollFreepublish(publicationId: string, publishId: string, options?: { attempts?: number; pollIntervalMs?: number }): Promise<Publication> {
-    this.database.workflow.saveResolution(publicationId, { publishTask: { publishId, checkedAt: new Date().toISOString() } })
-    const poll = (accessToken: string) => this.request(`/cgi-bin/freepublish/get?access_token=${encodeURIComponent(accessToken)}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ publish_id: publishId })
+    const target = this.database.atomic(() => {
+      const current = this.database.getPublication(publicationId)
+      if (current?.status !== 'unknown') throw new Error('交付记录已变化，请先核对发表结果')
+      this.database.workflow.saveResolution(publicationId, { ...current.resolution, publishTask: { publishId, checkedAt: new Date().toISOString() } })
+      return current.snapshot?.appId
+    })
+    // 续查与新发表不同：正文改动不影响旧任务，切号则不能拿另一公众号的凭证去查询。
+    const poll = (accessToken: string) => {
+      if (target) this.assertExpectedAppId(target)
+      return this.request(`/cgi-bin/freepublish/get?access_token=${encodeURIComponent(accessToken)}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ publish_id: publishId })
+      })
+    }
+    const recordOutcome = (write: (current: Publication) => Publication): Publication => this.database.atomic(() => {
+      const current = this.database.getPublication(publicationId)
+      if (current?.status !== 'unknown' || current.resolution?.publishTask?.publishId !== publishId) {
+        throw new Error('发表任务已有结果，请刷新交付记录')
+      }
+      return write(current)
     })
     const attempts = options?.attempts ?? 10
     const pollIntervalMs = options?.pollIntervalMs ?? 2000
@@ -294,27 +405,27 @@ export class WechatPublishService {
       } catch (error) {
         // 轮询中的网络/拒绝错误不覆盖记录：保持 unknown 可续查，错误信息带给调用方
         if (attempt === attempts - 1) {
-          this.database.updatePublicationOutcome(publicationId, 'unknown', this.database.getPublication(publicationId)?.thumbMediaId ?? '', `核对发表状态失败，可稍后重试：${errorMessage(error)}`)
+          recordOutcome(current => this.database.updatePublicationOutcome(publicationId, 'unknown', current.thumbMediaId, `核对发表状态失败，可稍后重试：${errorMessage(error)}`))
           throw error
         }
         continue
       }
-      const publishStatus = Number(payload.publish_status ?? -1)
-      if (publishStatus === 0) {
+      const publishStatus = String(payload.publish_status)
+      if (publishStatus === '0') {
         const article = Array.isArray(payload.article_detail?.item) ? payload.article_detail.item[0] : undefined
         const msgid = String(payload.article_id ?? publishId)
         const url = article?.article_url ?? payload.url ?? undefined
-        return this.database.setPublicationPublished(publicationId, msgid, url)
+        return recordOutcome(() => this.database.setPublicationPublished(publicationId, msgid, url))
       }
-      if (publishStatus === 3) {
+      if (publishStatus === '3') {
         const failIdx = Number(payload.fail_idx ?? 0)
         const message = `公众号发表失败（第 ${failIdx || 1} 篇未通过），原因见公众号后台通知；可修改后重新推送草稿`
-        this.database.updatePublicationOutcome(publicationId, 'failed', this.database.getPublication(publicationId)?.thumbMediaId ?? '', message)
+        recordOutcome(current => this.database.updatePublicationOutcome(publicationId, 'failed', current.thumbMediaId, message))
         throw new PublishPendingError(message)
       }
       // 1=推送中 2=原创审核中：窗口内继续等待
     }
-    this.database.updatePublicationOutcome(publicationId, 'unknown', this.database.getPublication(publicationId)?.thumbMediaId ?? '', '发表提交成功但窗口内未出结果（推送/审核中），可稍后点「核对发表结果」')
+    recordOutcome(current => this.database.updatePublicationOutcome(publicationId, 'unknown', current.thumbMediaId, '发表提交成功但窗口内未出结果（推送/审核中），可稍后点「核对发表结果」'))
     throw new PublishPendingError('发表仍在公众号侧处理（推送或审核中），已登记任务；稍后可用「核对发表结果」续查')
   }
 
@@ -329,7 +440,12 @@ export class WechatPublishService {
     const names = localAssetNames(layout.html)
     if (mode === 'placeholders') {
       let count = 0
-      const html = layout.html.replace(/<img\b[^>]*>/gi, () => `<p>【图片 ${++count}：请在公众号编辑器手动插入】</p>`)
+      const html = layout.html.replace(/<img\b[^>]*>/gi, (tag) => {
+        // 装饰图在纯正文路径自动退化为标题，不占用用户的插图编号。
+        const name = tag.match(/\bsrc=["']moliu-asset:\/\/assets\/([^"']+)["']/i)?.[1]
+        if (name && isGooseIcon(localAssetName(name))) return ''
+        return `<p>【图片 ${++count}：请在公众号编辑器手动插入】</p>`
+      })
       return { html, text: html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), imageCount: count }
     }
     const violations = validateWechatLayout({ html: layout.html, title: layout.title }).filter(item => item.level === 'error')
@@ -337,7 +453,7 @@ export class WechatPublishService {
     this.uploading++
     try {
       const appId = this.database.getWechatPublishChannel().appId
-      const html = await this.prepareInlineImages(layout.html, appId)
+      const html = await this.prepareInlineImages(layout.html, appId, true)
       if (html.includes('moliu-asset:')) throw new Error('仍有本地图片地址，已停止复制')
       // 复制走粘贴通道：data-URI（内嵌图）公众号编辑器粘贴时会自动转存图床，可以放行；
       // 真正的外部 http 链接才会因 Referer 防盗链/过滤而丢图
@@ -356,6 +472,7 @@ export class WechatPublishService {
     let thumbMediaId = snapshot.input.thumbMediaId?.trim() ?? ''
     let draftRequestSent = false
     const base = { articleId: snapshot.input.articleId, articleVersionId: versionId, layoutId: snapshot.input.layoutId, channelId: 'wechat-official' as const, title, snapshot }
+    this.assertCurrentDelivery(base)
     const record = this.database.createPublication({ ...base, thumbMediaId, status: 'failed', errorMessage: '交付准备未完成，可以重试' })
     try {
       if (snapshot.input.coverAssetId) thumbMediaId = (await this.uploadAsset(snapshot.input.coverAssetId)).wechatMediaId!
@@ -375,11 +492,7 @@ export class WechatPublishService {
       // Preflight, uploads and token acquisition all yield. Recheck and reserve the
       // durable slot in one transaction immediately before the irreversible request.
       this.database.atomic(() => {
-        this.assertExpectedAppId(snapshot.appId)
-        const articleId = snapshot.input.articleId
-        if (this.database.getArticle(articleId)?.currentVersionId !== versionId) throw new Error('正文已有新版本，请重新排版')
-        this.database.workflow.assertSaved(articleId)
-        if (this.database.workflow.hasUnconfirmedDraft(articleId, versionId, snapshot.appId)) throw new Error(DRAFT_PENDING)
+        this.assertCurrentDelivery(base, { thumbMediaId })
         this.database.updatePublicationOutcome(record.id, 'unknown', thumbMediaId, '请求已发起，请核对公众号草稿箱后确认结果')
       })
       draftRequestSent = true
@@ -388,11 +501,12 @@ export class WechatPublishService {
         this.tokenCache = null
         draftRequestSent = false
         const refreshed = await this.token(true)
+        this.assertCurrentDelivery(base, { exceptId: record.id, thumbMediaId })
         draftRequestSent = true
         payload = await push(refreshed)
       }
-      if (payload.errcode) throw new WechatRejectedError(wechatErrorMessage(payload.errcode, payload.errmsg))
-      if (!payload.media_id) throw new Error('公众号未返回草稿标识，请到草稿箱核对结果')
+      assertWriteAccepted(payload)
+      if (typeof payload.media_id !== 'string' || !payload.media_id.trim()) throw new Error('公众号未返回草稿标识，请到草稿箱核对结果')
       return this.database.updatePublicationOutcome(record.id, 'draft', thumbMediaId, undefined, payload.media_id)
     } catch (error) {
       const unknown = draftRequestSent && !(error instanceof WechatRejectedError)
@@ -400,21 +514,28 @@ export class WechatPublishService {
     }
   }
 
-  private async prepareInlineImages(html: string, appId: string): Promise<string> {
+  private async prepareInlineImages(html: string, appId: string, clipboard = false): Promise<string> {
     const replacements = new Map<string, string>()
     const widths = new Map<string, number>()
     const assets = new Map(this.database.listVisualAssets().map(asset => [asset.fileName, asset]))
     for (const name of localAssetNames(html)) {
       const asset = assets.get(name)
-      if (!asset) throw new Error(`正文图片“${name}”未登记，请重新导入`)
-      const bytes=await this.visualAssets.readAssetFile(name)
+      const icon = gooseIconBytes(name)
+      // 仅复制到剪贴板时，内置角标直接离线携带，避免纯文字稿被装饰图强制要求绑定公众号。
+      // 草稿接口不接受 data URI；推送仍走图片上传、哈希复用及图床域名校验。
+      if (icon && clipboard) {
+        replacements.set(name, 'data:image/png;base64,' + icon.toString('base64'))
+        continue
+      }
+      if (!asset && !icon) throw new Error(`正文图片“${name}”未登记，请重新导入`)
+      const bytes = icon ?? await this.visualAssets.readAssetFile(name)
       const hash=createHash('sha256').update(bytes).digest('hex')
       let url = this.database.getWechatBodyImageUrlByHash(appId,hash)
       if (!url) {
-        const payload = await this.uploadImageFile(name, 'inline')
+        const payload = await this.uploadImageBuffer(name, bytes, 'inline')
         if (!payload.url || !/^https?:\/\/mmbiz\.(?:qpic|qlogo)\.cn\/[^\s"'<>]*$/i.test(payload.url)) throw new Error('正文图片上传未返回有效地址')
         url = payload.url
-        this.database.workflow.saveUpload(asset.id, appId, 'inline', url)
+        if (asset && !icon) this.database.workflow.saveUpload(asset.id, appId, 'inline', url)
       }
       this.database.saveWechatBodyImageUrl(appId,name,hash,url)
       replacements.set(name, url)
@@ -482,6 +603,7 @@ export class WechatPublishService {
     const channel = this.database.getWechatPublishChannel()
     if (!channel.enabled || !channel.appId.trim()) throw new Error('公众号连接未启用')
     if (channel.appId !== appId.trim()) throw new Error('目标公众号已变化，请重新确认交付预览')
+    if (!channel.hasAppSecret) throw new Error('请先保存公众号凭证')
   }
 
   private assertNewsPicInput(title: string, digest: string | undefined, imageCount: number): void {
@@ -491,7 +613,7 @@ export class WechatPublishService {
     if (!imageCount) throw new Error('请至少选择 1 张图片')
   }
 
-  private async createNewsPicDraft(input: { title: string; digest?: string; mediaIds: string[] }): Promise<{ mediaId: string; count: number }> {
+  private async createNewsPicDraft(input: { title: string; digest?: string; mediaIds: string[] }, beforeDraft?: () => void): Promise<{ mediaId: string; count: number }> {
     this.assertNewsPicInput(input.title, input.digest, input.mediaIds.length)
     const push = (accessToken: string): Promise<WechatResponse> => this.request(
       `/cgi-bin/draft/add?access_token=${encodeURIComponent(accessToken)}`,
@@ -503,12 +625,14 @@ export class WechatPublishService {
     let requestSent = false
     try {
       const token = await this.token()
+      beforeDraft?.()
       requestSent = true
       let payload = await push(token)
       if (payload.errcode === 40001 || payload.errcode === 42001) {
         this.tokenCache = null
         requestSent = false
         const refreshed = await this.token(true)
+        beforeDraft?.()
         requestSent = true
         payload = await push(refreshed)
       }

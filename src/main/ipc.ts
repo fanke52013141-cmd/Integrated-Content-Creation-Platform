@@ -13,6 +13,7 @@ import { listArticleGenres, listLayoutThemes } from './services/layout-themes.js
 import { layoutStyleConfigSchema, makeLayoutPreset, readLayoutPreset } from './services/layout-preset.js'
 import { checkLayoutRendering } from './services/layout-render-check.js'
 import { validateWechatLayout } from './services/layout-validator.js'
+import { LAYOUT_ANNOTATION_KINDS } from '../shared/contracts.js'
 import { WECHAT_LAYOUT_SAMPLE_OPTIONS } from '../shared/wechat-layout-samples.js'
 import {
   cancelAllGenerations,
@@ -162,7 +163,12 @@ const layoutPlanSchema = z.object({
   closing: z.string().max(300).optional(),
   annotations: z.object({
     articleVersionId: z.string().uuid(),
-    items: z.array(z.object({ startLine: z.number().int().nonnegative(), kind: z.enum(['lead', 'key', 'ok']) })).max(50)
+    items: z.array(z.object({
+      startLine: z.number().int().nonnegative(),
+      kind: z.enum(LAYOUT_ANNOTATION_KINDS),
+      anchor: z.string().regex(/^P[1-9]\d*-[0-9a-f]{12}$/).optional()
+    }).strict()).max(50),
+    ignoredStartLines: z.array(z.number().int().nonnegative()).max(2000).optional()
   }).optional()
 }).strict()
 
@@ -1018,6 +1024,10 @@ export function registerIpc(container: AppContainer): void {
     }).parse(raw)
     return runGeneration(event, 'articles', (signal) => titleDigestService.generate(input, signal), { lockKey: `titles:${input.articleId}`, label: '标题摘要' })
   })
+  handle('articles:apply-publish-title', (_event, raw: unknown) => {
+    const input = z.object({ articleId: articleIdSchema, expectedVersionId: articleIdSchema, title: z.string().trim().min(1).max(32) }).parse(raw)
+    return titleDigestService.applyTitleAndDigest(input, true).article
+  })
   handle('articles:requests', () => articleGenerator.listRequests())
   handle('articles:summary', (_event, id: string) => database.workflow.getSummary(requireId(id)))
   handle('visuals:manual-pack', (_event, raw: string) => database.createManualVisualPack(requireId(raw)))
@@ -1076,7 +1086,12 @@ export function registerIpc(container: AppContainer): void {
   handle('reviews:problems:update',(_e,raw:UpdateReviewProblemInput)=>database.updateReviewProblem(z.object({id:z.string().uuid(),position:z.string().min(1),severity:z.enum(['high','medium','low']),issue:z.string().min(1),suggestion:z.string().min(1),adopted:z.boolean()}).parse(raw)))
   handle('reviews:problems:set-adopted',(_e,raw:{taskId:string;adopted:boolean})=>{const x=z.object({taskId:z.string().uuid(),adopted:z.boolean()}).parse(raw);database.setReviewTaskProblemsAdopted(x.taskId,x.adopted)})
   handle('reviews:problems:add', (_e, raw: AddManualReviewProblemInput) => addManualReviewProblem(database, raw))
-  handle('reviews:apply',(event,taskId:string,providerId:string,model:string,force?:boolean)=>runGeneration(event,'reviews',(signal)=>reviewService.apply(requireId(taskId),requireId(providerId),model,{force:Boolean(force)},(streamEvent)=>sendToStream(event,'reviews:stream',streamEvent),signal)))
+  handle('reviews:apply', (event, taskId: string, providerId: string, model: string, raw?: unknown) => {
+    // Legacy true/false cannot override version checks. New callers bind the exact checked set.
+    const selectedProblemIds = typeof raw === 'boolean' ? undefined : z.array(z.string().uuid()).optional().parse(raw)
+    return runGeneration(event, 'reviews', signal => reviewService.apply(requireId(taskId), requireId(providerId), model,
+      { selectedProblemIds }, streamEvent => sendToStream(event, 'reviews:stream', streamEvent), signal))
+  })
   handle('visuals:list',(_e,articleId?:string)=>database.listVisualPacks(articleId?requireId(articleId):undefined))
   handle('visuals:list-assets',(_e,packId:string)=>database.listVisualAssets(requireId(packId)))
   handle('visuals:import-image-data',(_e,raw:unknown)=>{const input=z.object({packId:z.string().uuid(),kind:z.enum(['cover','inline','release']),slot:z.number().int().min(0).max(30).optional(),prompt:z.string().trim().max(8_000),fileName:z.string().trim().min(1).max(300),data:z.instanceof(ArrayBuffer)}).parse(raw);return visualAssets.importFromData(input)})
@@ -1187,9 +1202,12 @@ export function registerIpc(container: AppContainer): void {
       articleId: z.string().uuid(), expectedArticleVersionId: z.string().uuid().optional(),
       platform: z.enum(['wechat', 'web']).optional(),
       providerId: providerIdSchema, model: z.string().trim().min(1).max(160),
-      userThemeId: z.string().trim().min(1).max(60).optional(), useSkill: z.boolean().optional()
+      userThemeId: z.string().trim().min(1).max(60).optional(), useSkill: z.boolean().optional(),
+      semanticOnly: z.boolean().optional(),
+      excludeStartLines: z.array(z.number().int().nonnegative()).max(2050).optional()
     }).parse(raw)
-    return runGeneration(event,'layouts',(signal)=>layoutPlanService.generate(input,undefined,signal))
+    return runGeneration(event,'layouts',(signal)=>layoutPlanService.generate(input,undefined,signal),
+      input.semanticOnly ? { label: '智能排版 · 段落标注' } : undefined)
   })
   handle('layouts:remove',(_e,id:string)=>database.removeArticleLayout(requireId(id)))
 }

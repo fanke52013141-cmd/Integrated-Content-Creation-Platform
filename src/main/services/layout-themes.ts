@@ -1,4 +1,6 @@
 import type { LayoutStyleConfig } from '../../shared/contracts.js'
+import { LEMON_PALETTE as lemon, GOOSE_PALETTE as goose } from '../../shared/layout-config.js'
+import { GOOSE_CSS } from './layout-goose.js'
 import { contrastRatio } from '../../shared/render-measure.js'
 
 /**
@@ -196,7 +198,7 @@ function buildTheme(def: {
     personality: def.personality,
     surface: def.surface,
     tokens,
-    css: baseCss(tokens) + (def.extra ?? '') + HLJS_CSS
+    css: def.id === 'goose-paper' ? GOOSE_CSS : baseCss(tokens) + (def.extra ?? '') + (def.id === 'lemon-lab' ? '' : HLJS_CSS)
   }
 }
 
@@ -443,6 +445,59 @@ export const LAYOUT_THEMES: LayoutThemeDef[] = [
 .mly-body th { background: #edf2f7; color: #172638; }
 .mly-body figcaption, .mly-body .mly-image-caption { color: #515259; }
 `
+  }),
+  buildTheme({
+    id: 'lemon-lab',
+    name: '柠檬实验室',
+    description: '轻松易读的 AI 科普与动手实验',
+    accent: lemon.ink,
+    suitedFor: ['professional', 'tutorial'],
+    personality: '用牛油果绿、鹅黄和雾青蓝区分概念、结论与示例',
+    text: lemon.body,
+    surface: lemon.paper,
+    extra: `
+.mly-body { line-height: 1.82; overflow-wrap: break-word; }
+.mly-title { margin: 0 0 20px; color: ${lemon.ink}; font-size: 28px; line-height: 1.35; }
+.mly-body p { margin: 0 0 13px; line-height: 1.82; }
+.mly-body h2 { margin: 31px 0 9px; color: ${lemon.ink}; font-size: 22px; line-height: 1.43; padding: 0; border-left: 0; }
+.mly-body h3 { margin: 23px 0 8px; color: ${lemon.ink}; font-size: 18px; line-height: 1.5; }
+.mly-body h4 { margin: 18px 0 6px; color: ${lemon.ink}; font-size: 16px; }
+.mly-body em { font-style: italic; color: ${lemon.ink}; }
+.mly-body code { color: ${lemon.ink}; background: ${lemon.grey}; border-radius: 6px; }
+.mly-body .mly-lead, .mly-body .mly-callout, .mly-body .mly-hero, .mly-body blockquote, .mly-body .mly-toc, .mly-body .mly-refs { margin: 17px 0 21px; padding: 16px 17px 17px; border: 0; border-left: 0; border-radius: 19px; background: ${lemon.grey}; color: ${lemon.body}; }
+.mly-body .mly-lead { margin-top: 0; background: ${lemon.avocado}; }
+.mly-body .mly-lead p, .mly-body .mly-callout p, .mly-body blockquote p { margin: 0 0 8px; font-size: 16px; line-height: 1.75; color: ${lemon.body}; }
+.mly-body .mly-callout p:last-child, .mly-body .mly-lead p:last-child, .mly-body blockquote p:last-child { margin-bottom: 0; }
+.mly-body .mly-callout-tip { background: ${lemon.mist}; }
+.mly-body .mly-callout-ok, .mly-body .mly-callout-key, .mly-body .mly-hero { background: ${lemon.goose}; }
+.mly-body .mly-hero { text-align: left; border-top: 0; border-bottom: 0; }
+.mly-body .mly-hero p { margin: 0; color: ${lemon.ink}; font-size: 24px; line-height: 1.35; letter-spacing: 0; }
+.mly-body .mly-toc-title { font-size: 15px; margin: 0 0 8px; }
+.mly-body .mly-toc-item, .mly-body .mly-refs p { font-size: 14px; line-height: 1.7; margin: 0 0 6px; color: ${lemon.body}; }
+.mly-body .mly-refs h3 { margin: 0 0 8px; font-size: 15px; }
+.mly-body .mly-brand-header, .mly-body .mly-brand-footer { color: ${lemon.body}; padding: 0; background: transparent; border: 0; border-left: 0; border-top: 0; }
+.mly-body .mly-brand-header p, .mly-body .mly-brand-footer p, .mly-body .mly-image-caption, .mly-body figcaption { color: ${lemon.body}; font-size: 13px; line-height: 1.6; }
+.mly-body img { border-radius: 20px; }
+.mly-body .mly-divider { color: ${lemon.body}; margin: 25px 0; }
+.mly-body th { border: 0; background: ${lemon.mist}; color: ${lemon.ink}; white-space: normal; }
+.mly-body td { border: 0; border-bottom: 1px solid ${lemon.grey}; }
+.mly-body th:first-child { border-top-left-radius: 12px; }
+.mly-body th:last-child { border-top-right-radius: 12px; }
+.mly-body tr:nth-child(2n) td { background: ${lemon.grey}; }
+.mly-body del, .mly-body s { color: ${lemon.ink}; background: ${lemon.grey}; border-radius: 4px; }
+.mly-body .hljs-keyword, .mly-body .hljs-title, .mly-body .hljs-attr { color: ${lemon.ink}; font-weight: 700; }
+.mly-body .hljs-comment, .mly-body .hljs-quote { font-style: italic; }
+`
+  }),
+  buildTheme({
+    id: 'goose-paper',
+    name: '鹅黄透印',
+    description: '轻量鹅黄标记、纸白底与紧凑时间线，适合 AI 科普和实验记录',
+    accent: goose.ink,
+    text: goose.ink,
+    surface: goose.paper,
+    suitedFor: ['professional', 'tutorial', 'analysis'],
+    personality: '只标出关键结论，让读者在手机上顺着问题、证据和答案读下去'
   })
 ]
 
@@ -556,7 +611,9 @@ export function buildLayoutThemeCss(themeId: string, config: LayoutStyleConfig =
   // 标签本身是 p，不能让正文颜色、缩进和段距盖掉它。表面与前景始终成对计算。
   const solid = readableInk(accent, '#ffffff')
   const calloutSurface = config.calloutVariant === 'tinted' ? tintHex(accent) : '#ffffff'
-  const tagStyle = config.calloutVariant === 'outline' || config.calloutVariant === 'tinted'
+  const tagStyle = themeId === 'lemon-lab' && !accentColor && (!config.calloutVariant || config.calloutVariant === 'tag')
+    ? `background: transparent; color: ${lemon.ink}; padding: 0;`
+    : config.calloutVariant === 'outline' || config.calloutVariant === 'tinted'
     ? `background: transparent; color: ${readableInk(accent, calloutSurface)}; padding: 0;`
     : `background: ${solid}; color: #ffffff;`
   const emphasis = readableInk(accent, '#f5f5f5')
@@ -578,7 +635,7 @@ export function buildLayoutThemeCss(themeId: string, config: LayoutStyleConfig =
     quoteVariant === 'plain' ? `.mly-body blockquote { border-left: 0; border-radius: 0; background: transparent; padding: 4px 12px; color: #666666; }` : '',
     config.calloutVariant === 'outline' ? `.mly-body .mly-callout { background: #ffffff; border: 1px solid ${accent}; border-radius: 6px; }` : '',
     config.calloutVariant === 'tinted' ? `.mly-body .mly-callout { background: ${calloutSurface}; border: 0; border-left: 3px solid ${accent}; border-radius: 0 6px 6px 0; }` : '',
-    `.mly-body .mly-callout .mly-callout-tag { ${tagStyle} font-size: 12px; line-height: 1.65; text-indent: 0; margin: 0 0 8px; }`,
+    themeId === 'goose-paper' ? '' : `.mly-body .mly-callout .mly-callout-tag { ${tagStyle} font-size: 12px; line-height: 1.65; text-indent: 0; margin: 0 0 8px; }`,
     accentColor ? `.mly-body h2,.mly-body blockquote,.mly-body .mly-lead,.mly-body .mly-callout,.mly-body .mly-brand-header { border-left-color: ${accent}; }.mly-body .mly-hero { border-top-color: ${accent}; border-bottom-color: ${accent}; }` : '',
     accentColor || emphasis !== accent ? `.mly-body strong,.mly-body em,.mly-body a,.mly-body sup,.mly-body .mly-secnum { color: ${emphasis}; }` : '',
     // 只在明确换色或原配色不达标时重配表头，保留「AI 科普」等浅底深字设计。

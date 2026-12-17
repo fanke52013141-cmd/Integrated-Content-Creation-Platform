@@ -81,7 +81,6 @@ export class VisualAssetService {
         // 任务 id 一拿到就落库：之后即使应用退出/崩溃，重启也能续查这张图
         onTaskCreated: (id) => {
           taskId = id
-          onTaskCreated?.(id)
           this.database.createImageTask({
             id,
             providerId: input.providerId,
@@ -94,6 +93,7 @@ export class VisualAssetService {
             quality: input.quality ?? 'low',
             resolution: input.resolution ?? '1k'
           })
+          onTaskCreated?.(id)
         },
         onProgress: (progress) => {
           if (taskId) this.database.updateImageTaskProgress(taskId, progress)
@@ -102,7 +102,7 @@ export class VisualAssetService {
     } catch (error) {
       // 用户取消/关闭应用时不要把任务标记为失败：任务可能仍在供应商侧生成，
       // 保留 pending 状态，下次启动由 resumePendingTasks 续查
-      if (taskId && !isCancelledError(error) && !signal?.aborted) {
+      if (taskId && isConfirmedResumeFailure(error)) {
         this.database.failImageTask(taskId, error instanceof Error ? error.message : '生图失败')
       }
       throw error
@@ -114,7 +114,14 @@ export class VisualAssetService {
       prompt,
       requestedSize: input.size,
       background: input.background
-    }, result)
+    }, result).catch(() => {
+      const error = new GatewayError('ParseError', result.taskId
+        ? '供应商已返回图片，本地保存未完成，可续查原任务'
+        : '供应商已返回图片，本地保存未完成，请核对供应商结果，不要重复提交')
+      error.imageResultPending = true
+      error.retryable = false
+      throw error
+    })
   }
 
   /**
@@ -227,7 +234,6 @@ export class VisualAssetService {
         signal,
         onTaskCreated: (id) => {
           taskId = id
-          onTaskCreated?.(id)
           this.database.createImageTask({
             id,
             providerId: input.providerId,
@@ -239,13 +245,14 @@ export class VisualAssetService {
             ratio: input.ratio ?? '1:1',
             quality: input.quality ?? 'low'
           })
+          onTaskCreated?.(id)
         },
         onProgress: (progress) => {
           if (taskId) this.database.updateImageTaskProgress(taskId, progress)
         }
       })
     } catch (error) {
-      if (taskId && !isCancelledError(error) && !signal?.aborted) {
+      if (taskId && isConfirmedResumeFailure(error)) {
         this.database.failImageTask(taskId, error instanceof Error ? error.message : '改图失败')
       }
       throw error
@@ -257,7 +264,14 @@ export class VisualAssetService {
       prompt,
       requestedSize: pixelSizeForRatio(input.ratio ?? '1:1'),
       background: input.background
-    }, result)
+    }, result).catch(() => {
+      const error = new GatewayError('ParseError', result.taskId
+        ? '供应商已返回图片，本地保存未完成，可续查原任务'
+        : '供应商已返回图片，本地保存未完成，请核对供应商结果，不要重复提交')
+      error.imageResultPending = true
+      error.retryable = false
+      throw error
+    })
   }
 
   /** 把网关返回的图片数据落盘、登记资产，并把生图任务标记完成 */
@@ -294,7 +308,6 @@ export class VisualAssetService {
       return asset
     } catch (error) {
       await unlink(join(this.imagesDir, fileName)).catch(() => undefined)
-      if (result.taskId) this.database.failImageTask(result.taskId, error instanceof Error ? error.message : '图片保存失败')
       throw error
     }
   }
@@ -303,8 +316,8 @@ export class VisualAssetService {
    * 应用启动后补查上次没跑完的生图任务：只依赖任务 id 与供应商配置，
    * 完成的直接落成图片资产，失败的写回错误，避免「钱花了图没了」。
    */
-  async resumePendingTasks(signal?: AbortSignal): Promise<number> {
-    const tasks = this.database.listPendingImageTasks()
+  async resumePendingTasks(signal?: AbortSignal, taskId?: string): Promise<number> {
+    const tasks = this.database.listPendingImageTasks(undefined, taskId)
     if (!tasks.length) return 0
     await this.ensureDir()
     let restored = 0

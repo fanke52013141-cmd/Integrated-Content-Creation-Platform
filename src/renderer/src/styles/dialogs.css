@@ -222,3 +222,14 @@
 .task-candidate { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.6; }
 .task-candidate > div { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .task-candidate small { display: block; color: var(--text-secondary); font-size: 12px; }
+
+/* Compare and edit a separate saved candidate, with fixed actions on narrow displays. */
+.candidate-comparison .modal-scroll-body > * { flex-shrink: 0; }
+.candidate-view, .candidate-comparison > footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.candidate-view > div { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
+.candidate-view .button[aria-pressed="true"] { background: var(--primary-container); color: var(--on-primary-container); border-color: var(--primary); }
+.candidate-comparison .article-diff { display: block; min-height: 180px; max-height: 48vh; overflow: auto; }
+.candidate-comparison .version-comparison :is(pre, textarea) { width: 100%; height: 44vh; min-height: 155px; font: 14px/1.8 var(--font-sans); padding: 16px; margin: 0; }
+.candidate-comparison .version-comparison textarea { display: block; border-radius: 0; resize: none; }
+.candidate-comparison > footer { justify-content: flex-end; }
+.candidate-comparison > footer > :first-child { margin-right: auto; }

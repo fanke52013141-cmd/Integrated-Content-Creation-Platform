@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
-import type { StyleReference, VisualPlan, VisualStyle, VisualStyleInput, VisualPlanDraft, VisualImageJob, StyleSampleTask } from '../../shared/visual-studio.js'
+import type { StyleReference, VisualPlan, VisualStyle, VisualStyleInput, VisualPlanDraft, VisualImageJob, StyleSampleTask, IndependentImageJob } from '../../shared/visual-studio.js'
 
 export class VisualStudioRepository {
   constructor(private readonly db: DatabaseSync) {
@@ -35,6 +35,7 @@ export class VisualStudioRepository {
         asset_id TEXT PRIMARY KEY REFERENCES visual_assets(id) ON DELETE CASCADE,
         signature TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS visual_style_sample_tasks (id TEXT PRIMARY KEY,data_json TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS visual_independent_jobs (id TEXT PRIMARY KEY,data_json TEXT NOT NULL);
     `)
   }
   styles(): VisualStyle[] {
@@ -95,6 +96,9 @@ export class VisualStudioRepository {
   jobs(planId?: string): VisualImageJob[] { return this.db.prepare(`SELECT data_json FROM visual_studio_jobs ${planId ? 'WHERE plan_id=?' : ''} ORDER BY rowid`).all(...(planId ? [planId] : [])).map(row => JSON.parse(String(row.data_json))) }
   job(id: string): VisualImageJob { const row = this.db.prepare('SELECT data_json FROM visual_studio_jobs WHERE id=?').get(id); if (!row) throw new Error('图片任务不存在'); return JSON.parse(String(row.data_json)) }
   saveJob(job: VisualImageJob): void { this.db.prepare('INSERT INTO visual_studio_jobs VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data_json=excluded.data_json').run(job.id,job.planId,JSON.stringify({...job,updatedAt:new Date().toISOString()})) }
+  independentJobs(): IndependentImageJob[] { return this.db.prepare('SELECT data_json FROM visual_independent_jobs ORDER BY rowid DESC').all().map(row=>JSON.parse(String(row.data_json))) }
+  independentJob(id: string): IndependentImageJob | undefined { const row = this.db.prepare('SELECT data_json FROM visual_independent_jobs WHERE id=?').get(id); return row ? JSON.parse(String(row.data_json)) : undefined }
+  saveIndependentJob(job: IndependentImageJob): void { this.db.prepare('INSERT INTO visual_independent_jobs VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data_json=excluded.data_json').run(job.id,JSON.stringify(job)) }
   samples(): StyleSampleTask[] { return this.db.prepare('SELECT data_json FROM visual_style_sample_tasks ORDER BY rowid DESC').all().map(row=>JSON.parse(String(row.data_json))) }
   saveSample(task: StyleSampleTask): void { this.db.prepare('INSERT OR REPLACE INTO visual_style_sample_tasks VALUES(?,?)').run(task.id,JSON.stringify(task)) }
   restoreForm(articleId: string, previous: string | null): void { if (previous) this.db.prepare('INSERT OR REPLACE INTO publish_form_drafts VALUES(?,?)').run(articleId, previous); else this.db.prepare('DELETE FROM publish_form_drafts WHERE article_id=?').run(articleId) }

@@ -29,6 +29,15 @@ describe('PublishCardGenerationService', () => {
     expect(requests[0].messages[1].content).toContain('工具实操')
   })
 
+  it('does not call the provider or silently truncate oversized source text', async () => {
+    let called = false
+    const gateway = { chat: () => { called = true } } as unknown as ModelGateway
+    await expect(new PublishCardGenerationService(gateway).generate({
+      providerId: 'p1', model: 'm1', articleTitle: '长文', markdown: '字'.repeat(20_001), angle: 'tutorial'
+    })).rejects.toThrow('未向模型发送')
+    expect(called).toBe(false)
+  })
+
   it('rejects invalid first-page type and missing Xiaohongshu copy', () => {
     expect(() => parsePublishCardsJson(JSON.stringify({
       ...JSON.parse(cardResult),

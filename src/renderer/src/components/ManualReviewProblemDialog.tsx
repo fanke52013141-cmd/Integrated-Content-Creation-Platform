@@ -16,6 +16,7 @@ interface ManualReviewProblemDialogProps {
 /** 人工补充评审问题：AI 之外的意见也能进入同一条采纳/改稿流程。 */
 export function ManualReviewProblemDialog({ target, onClose, onSaved, showToast }: ManualReviewProblemDialogProps): React.JSX.Element {
   const [position, setPosition] = useState('全文')
+  const [anchor, setAnchor] = useState('')
   const [severity, setSeverity] = useState<ReviewSeverity>('medium')
   const [issue, setIssue] = useState('')
   const [suggestion, setSuggestion] = useState('')
@@ -27,7 +28,7 @@ export function ManualReviewProblemDialog({ target, onClose, onSaved, showToast 
     if (!issue.trim()) { setError('请填写问题'); return }
     setBusy(true); setError('')
     try {
-      await window.moliu.reviews.addManualProblem({ ...target, position: position.trim() || '全文', severity, issue: issue.trim(), suggestion: suggestion.trim() || '请人工判断如何修改' })
+      await window.moliu.reviews.addManualProblem({ ...target, position: position.trim() || '全文', anchor: anchor.trim() || undefined, severity, issue: issue.trim(), suggestion: suggestion.trim() || '请人工判断如何修改' })
       showToast({ type: 'success', message: '已添加一条人工评审问题' })
       onClose()
       await onSaved().catch(reason => showToast({ type: 'warning', message: '问题已保存，列表刷新失败：' + errorMessage(reason) }))
@@ -49,6 +50,7 @@ export function ManualReviewProblemDialog({ target, onClose, onSaved, showToast 
       <div className="manual-topic-body">
         <div className="manual-topic-fields">
           <label className="field"><span>位置（可选）</span><input name="manualReviewPosition" autoComplete="off" value={position} maxLength={200} onChange={(event) => setPosition(event.target.value)} placeholder="例如：第二段 / 全文" /></label>
+          <label className="field"><span>原文摘录（可选）</span><input name="manualReviewAnchor" autoComplete="off" value={anchor} maxLength={500} onChange={(event) => setAnchor(event.target.value)} placeholder="粘贴一段原文，手动改稿时可直接定位" /></label>
           <label className="field"><span>严重度</span>
             <Select ariaLabel="严重度" value={severity} onChange={(value) => setSeverity(value as ReviewSeverity)} options={[{value:'high',label:'高'},{value:'medium',label:'中'},{value:'low',label:'低'}]} />
           </label>

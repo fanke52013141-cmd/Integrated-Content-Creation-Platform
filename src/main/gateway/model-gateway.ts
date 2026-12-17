@@ -11,7 +11,6 @@ import { currentTaskContext } from '../services/task-runner.js'
 import { CIRCUIT_BREAKER_SETTING, PROVIDER_CONCURRENCY_SETTING, USAGE_LIMIT_SETTING } from '../repositories/settings-catalog.js'
 import {
   GatewayError,
-  isCancelledError,
   type GatewayErrorKind,
   type UnifiedRequest,
   type UnifiedResponse
@@ -633,16 +632,17 @@ export class ModelGateway {
       /api\.999555999\.com/i.test(provider.baseUrl) ||
       modelConfig?.params?.imageMode === 'pixel-sync'
 
+    let submittedTaskId: string | undefined
     try {
       let payload: OpenAiImageResponse
       if (isPixelSyncEndpoint) {
         const pixelSize = resolveSyncPixelImageSize(input.ratio, input.size)
-        payload = await this.requestSyncImageWithRetry(endpoint, apiKey, {
+        payload = await this.requestJsonOnce<OpenAiImageResponse>(endpoint, apiKey, {
           model: input.model,
           prompt: input.prompt,
           n: 1,
           size: pixelSize
-        }, input.signal)
+        }, input.signal, SYNC_IMAGE_TIMEOUT_MS, true)
       } else {
         // response_format 用 url 而非 b64_json：部分异步中转（gpt-image-2 等）不支持 b64 请求，
         // 而 url 响应两条路径都能处理（下方统一下载转 base64）。
@@ -660,11 +660,15 @@ export class ModelGateway {
           ...(isGptImageSeries && input.quality ? { quality: input.quality } : {}),
           ...(isGptImageSeries && input.resolution ? { resolution: input.resolution } : {}),
           ...(isGptImageSeries && input.background ? { background: input.background } : {})
-        }, input.signal, IMAGE_SUBMIT_TIMEOUT_MS)
+        }, input.signal, IMAGE_SUBMIT_TIMEOUT_MS, true)
       }
 
-      if (!payload.data?.length && (payload.id || payload.task_id) && payload.status) {
-        const taskId = payload.id ?? payload.task_id ?? ''
+      if (String(payload?.status ?? '').toLowerCase() === 'failed') {
+        throw new GatewayError('ProviderError', `生图任务失败：${payload.error?.message ?? '供应商未给出原因'}`)
+      }
+      const taskId = imageSubmissionTaskId(payload)
+      if (taskId) {
+        submittedTaskId = taskId
         input.onTaskCreated?.(taskId)
         const task = await this.pollImageTask(endpoint, apiKey, taskId, input.signal, input.onProgress)
         const latencyMs = Math.round(performance.now() - startedAt)
@@ -687,7 +691,7 @@ export class ModelGateway {
         }
       }
 
-      const item = payload.data?.[0]
+      const item = payload?.data?.[0]
       let base64 = item?.b64_json
       if (!base64 && item?.url) {
         // 部分供应商只返回临时 URL，这里下载转 base64
@@ -703,14 +707,15 @@ export class ModelGateway {
       return { base64, model: payload.model ?? input.model, providerId: provider.id, latencyMs }
     } catch (error) {
       const latencyMs = Math.round(performance.now() - startedAt)
-      const normalized = normalizeError(error, endpoint, input.signal)
+      const normalized = normalizeImageSubmissionError(error, endpoint, input.signal, submittedTaskId)
       this.database.recordModelCall({
         providerId: provider.id,
         model: input.model,
         latencyMs,
         success: false,
         errorKind: normalized.kind,
-        errorMessage: normalized.message
+        errorMessage: normalized.message,
+        taskId: submittedTaskId
       })
       throw normalized
     }
@@ -846,6 +851,7 @@ export class ModelGateway {
     const editEndpoint = buildApiBase(provider.baseUrl, '/images/edits')
     const pollEndpoint = buildImageEndpoint(provider.baseUrl)
 
+    let submittedTaskId: string | undefined
     try {
       const form = new FormData()
       form.set('model', input.model)
@@ -863,6 +869,7 @@ export class ModelGateway {
       try {
         const response = await fetch(editEndpoint, {
           method: 'POST',
+          redirect: 'error',
           headers: { Authorization: `Bearer ${apiKey}` },
           body: form,
           signal: combined
@@ -882,8 +889,12 @@ export class ModelGateway {
         throw new GatewayError('ParseError', `改图接口返回了无法解析的响应（HTTP ${status}）`, status)
       }
 
-      if (!payload.data?.length && (payload.id || payload.task_id) && payload.status) {
-        const taskId = payload.id ?? payload.task_id ?? ''
+      if (String(payload?.status ?? '').toLowerCase() === 'failed') {
+        throw new GatewayError('ProviderError', `生图任务失败：${payload.error?.message ?? '供应商未给出原因'}`)
+      }
+      const taskId = imageSubmissionTaskId(payload)
+      if (taskId) {
+        submittedTaskId = taskId
         input.onTaskCreated?.(taskId)
         const task = await this.pollImageTask(pollEndpoint, apiKey, taskId, input.signal, input.onProgress)
         const latencyMs = Math.round(performance.now() - startedAt)
@@ -906,7 +917,7 @@ export class ModelGateway {
         }
       }
 
-      const item = payload.data?.[0]
+      const item = payload?.data?.[0]
       let base64 = item?.b64_json
       if (!base64 && item?.url) {
         const imageResponse = await fetch(item.url, { signal: input.signal })
@@ -919,14 +930,15 @@ export class ModelGateway {
       return { base64, model: payload.model ?? input.model, providerId: provider.id, latencyMs }
     } catch (error) {
       const latencyMs = Math.round(performance.now() - startedAt)
-      const normalized = normalizeError(error, editEndpoint, input.signal)
+      const normalized = normalizeImageSubmissionError(error, editEndpoint, input.signal, submittedTaskId)
       this.database.recordModelCall({
         providerId: provider.id,
         model: input.model,
         latencyMs,
         success: false,
         errorKind: normalized.kind,
-        errorMessage: normalized.message
+        errorMessage: normalized.message,
+        taskId: submittedTaskId
       })
       throw normalized
     }
@@ -1022,44 +1034,52 @@ export class ModelGateway {
     let lastStatus = ''
     while (Date.now() < deadline) {
       if (signal?.aborted) throw new GatewayError('CancelledError', '图片生成已取消')
-      const response = await fetch(`${endpoint}/${taskId}`, {
-        headers: { Authorization: `Bearer ${apiKey}` },
-        signal
-      })
-      const text = await response.text()
-      let task: OpenAiImageResponse
+      const request = combineSignals(signal, Math.max(1, Math.min(30_000, deadline - Date.now())))
       try {
-        task = JSON.parse(text) as OpenAiImageResponse
-      } catch {
-        throw new GatewayError('ParseError', `生图任务查询返回无法解析的响应（HTTP ${response.status}）`, response.status)
-      }
-      if (!response.ok) throw fromHttpError(response.status, extractErrorMessage(text) ?? task.error?.message, endpoint)
-      if (typeof task.progress === 'number') onProgress?.(task.progress)
-      if (task.status !== lastStatus) {
-        lastStatus = task.status ?? ''
-        console.log(`[image-task] ${taskId} status=${lastStatus} progress=${task.progress ?? ''}`)
-      }
-      if (task.status === 'failed') {
-        throw new GatewayError('ProviderError', `生图任务失败：${task.error?.message ?? '供应商未给出原因'}`)
-      }
-      if (task.status === 'completed') {
-        const url = task.result?.data?.find((item) => item.url)?.url
-          ?? task.result?.url
-          ?? task.data?.find((item) => item.url)?.url
-        if (!url) throw new GatewayError('ParseError', '生图任务完成但未返回图片地址')
-        const imageResponse = await fetch(url, { signal })
-        if (!imageResponse.ok) throw new GatewayError('NetworkError', `下载生成图片失败（HTTP ${imageResponse.status}）`)
-        const buffer = Buffer.from(await imageResponse.arrayBuffer())
-        const rawCost = task.billing?.cost_usd
-        const costUsd = typeof rawCost === 'number' ? rawCost : Number.parseFloat(String(rawCost ?? ''))
-        return {
-          base64: buffer.toString('base64'),
-          taskId,
-          remoteUrl: url,
-          costUsd: Number.isFinite(costUsd) ? costUsd : undefined
+        const response = await fetch(`${endpoint}/${encodeURIComponent(taskId)}`, {
+          headers: { Authorization: `Bearer ${apiKey}` },
+          signal: request.signal
+        })
+        const text = await response.text()
+        let task: OpenAiImageResponse
+        try {
+          task = JSON.parse(text) as OpenAiImageResponse
+        } catch {
+          throw new GatewayError('ParseError', `生图任务查询返回无法解析的响应（HTTP ${response.status}）`, response.status)
         }
-      }
-      await wait(3_000)
+        if (!response.ok) throw fromHttpError(response.status, extractErrorMessage(text) ?? task.error?.message, endpoint)
+        if (typeof task.progress === 'number') onProgress?.(task.progress)
+        if (task.status !== lastStatus) {
+          lastStatus = task.status ?? ''
+          console.log(`[image-task] ${taskId} status=${lastStatus} progress=${task.progress ?? ''}`)
+        }
+        if (task.status?.toLowerCase() === 'failed') {
+          throw new GatewayError('ProviderError', `生图任务失败：${task.error?.message ?? '供应商未给出原因'}`)
+        }
+        if (task.status?.toLowerCase() === 'completed') {
+          const base64 = task.result?.data?.find((item) => item.b64_json)?.b64_json
+            ?? task.data?.find((item) => item.b64_json)?.b64_json
+          const url = task.result?.data?.find((item) => item.url)?.url
+            ?? task.result?.url
+            ?? task.data?.find((item) => item.url)?.url
+          let bytes = base64
+          if (!bytes && url) {
+            const imageResponse = await fetch(url, { signal: request.signal })
+            if (!imageResponse.ok) throw new GatewayError('NetworkError', `下载生成图片失败（HTTP ${imageResponse.status}）`)
+            bytes = Buffer.from(await imageResponse.arrayBuffer()).toString('base64')
+          }
+          if (!bytes) throw new GatewayError('ParseError', '生图任务完成但未返回图片地址或数据')
+          const rawCost = task.billing?.cost_usd
+          const costUsd = typeof rawCost === 'number' ? rawCost : Number.parseFloat(String(rawCost ?? ''))
+          return {
+            base64: bytes,
+            taskId,
+            remoteUrl: url,
+            costUsd: Number.isFinite(costUsd) ? costUsd : undefined
+          }
+        }
+      } finally { request.cleanup() }
+      await sleepWithSignal(Math.min(3_000, Math.max(0, deadline - Date.now())), signal)
     }
     throw new GatewayError(
       'TimeoutError',
@@ -1087,50 +1107,19 @@ export class ModelGateway {
     }
   }
 
-  /**
-   * 同步像素制生图端点调用（如 api.999555999.com/v1）：
-   * 耗时 60–120s、偶发断连，采用 320s 超时 + 断连/429/5xx 自动重试最多 2 次。
-   */
-  private async requestSyncImageWithRetry(
-    endpoint: string,
-    apiKey: string,
-    body: { model: string; prompt: string; n: number; size: string },
-    signal?: AbortSignal
-  ): Promise<OpenAiImageResponse> {
-    const maxRetries = 2
-    let lastError: unknown
-    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-      if (signal?.aborted) throw new GatewayError('CancelledError', '生图已取消')
-      try {
-        return await this.requestJsonOnce<OpenAiImageResponse>(endpoint, apiKey, body, signal, SYNC_IMAGE_TIMEOUT_MS)
-      } catch (error) {
-        lastError = error
-        if (isCancelledError(error)) throw error
-        const normalized = normalizeError(error, endpoint, signal)
-        const retryable = normalized.kind === 'NetworkError'
-          || normalized.kind === 'TimeoutError'
-          || normalized.kind === 'RateLimitError'
-          || (normalized.status !== undefined && normalized.status >= 500)
-        if (!retryable || attempt >= maxRetries || normalized.retryable === false) throw normalized
-        // 供应商给了 Retry-After 就按它等；超过 60 秒不再自动重试（生图昂贵，仍保持最多 2 次）
-        if (normalized.retryAfterMs !== undefined && normalized.retryAfterMs > MAX_RETRY_WAIT_MS) throw normalized
-        await sleepWithSignal(normalized.retryAfterMs ?? 3_000 * (attempt + 1), signal)
-      }
-    }
-    throw lastError
-  }
-
   private async requestJsonOnce<T>(
     endpoint: string,
     apiKey: string,
     body: Record<string, unknown>,
     signal?: AbortSignal,
-    timeoutMs = CHAT_TIMEOUT_MS
+    timeoutMs = CHAT_TIMEOUT_MS,
+    nonIdempotent = false
   ): Promise<T> {
     const { signal: combined, cleanup } = combineSignals(signal, timeoutMs)
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
+        ...(nonIdempotent ? { redirect: 'error' as const } : {}),
         headers: {
           Authorization: `Bearer ${apiKey}`,
           'Content-Type': 'application/json'
@@ -1425,6 +1414,24 @@ function fromHttpError(status: number, message?: string, endpoint?: string, retr
   return new GatewayError('ProviderError', `供应商返回 HTTP ${status}${hint}。${safeMessage ?? ''}`, status)
 }
 
+function imageSubmissionTaskId(payload: OpenAiImageResponse | null): string | undefined {
+  if (!payload || payload.data?.some(item => item?.b64_json || item?.url)) return undefined
+  const id = payload.task_id ?? (payload.status ? payload.id : undefined)
+  return typeof id === 'string' && id.trim() ? id.trim() : undefined
+}
+
+function normalizeImageSubmissionError(error: unknown, endpoint: string, signal?: AbortSignal, taskId?: string): GatewayError {
+  const normalized = normalizeError(error, endpoint, signal)
+  if (normalized.kind === 'ProviderError' && normalized.message.startsWith('生图任务失败：')) return normalized
+  if (!taskId && !['NetworkError', 'TimeoutError', 'CancelledError', 'ParseError'].includes(normalized.kind) && normalized.status !== 408) return normalized
+  const reason = normalized.status ? `（HTTP ${normalized.status}）` : ''
+  const next = taskId ? '可以续查原任务，不会重新生图' : '请先核对供应商后台与账单，不要重复提交'
+  const pending = new GatewayError(normalized.kind, `供应商结果待核对${reason}；${next}`, normalized.status)
+  pending.imageResultPending = true
+  pending.retryable = false
+  return pending
+}
+
 function normalizeError(error: unknown, endpoint?: string, externalSignal?: AbortSignal): GatewayError {
   if (error instanceof GatewayError) return error
   if (externalSignal?.aborted) return new GatewayError('CancelledError', '已取消本次生成')
@@ -1464,10 +1471,6 @@ function shouldRetry(error: GatewayError): boolean {
   if (error.retryable === false) return false
   const retryable: GatewayErrorKind[] = ['RateLimitError', 'TimeoutError', 'NetworkError']
   return retryable.includes(error.kind)
-}
-
-function wait(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds))
 }
 
 /** 单次重试等待上限：供应商要求等得更久时不再自动重试，直接把需要等待的时长告诉用户 */

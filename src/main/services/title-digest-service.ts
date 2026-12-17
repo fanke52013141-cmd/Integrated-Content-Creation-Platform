@@ -1,15 +1,33 @@
+import MarkdownIt from 'markdown-it'
+import { installLayoutComponents } from './layout-components.js'
 import type {
   Article,
   GenerateTitlesDigestInput,
   GenerateTitlesDigestResult,
   TitleCandidate
 } from '../../shared/contracts.js'
+import { candidateBaselineIssue } from '../../shared/review-revision.js'
 import { escapeXml, serializeAccountXml } from '../../shared/domain.js'
 import type { AppDatabase } from '../database.js'
 import type { ModelGateway } from '../gateway/model-gateway.js'
 import type { PromptRegistry } from '../gateway/prompt-registry.js'
 import { GatewayError } from '../gateway/types.js'
 import { contextBudget, modelOutputTokens } from './material-context.js'
+
+// 与正式排版一样，只认最外层的第一块 H1。不能把代码块里的 # 注释或引用中的标题当正文标题。
+const titleParser = new MarkdownIt()
+installLayoutComponents(titleParser)
+export function replaceArticleHeadline(markdown: string, title: string): string {
+  if (!title.trim() || /[\r\n]/.test(title)) throw new Error('请填写单行正文标题')
+  const range = titleParser.parse(markdown, {}).find(token =>
+    token.type === 'heading_open' && token.level === 0 && token.tag === 'h1')?.map
+  const lineBreak = markdown.match(/\r\n?|\n/)?.[0] ?? '\n'
+  const headline = '# ' + title.trim().replace(/([\\`*_\[\]~<>&#])/g, '\\$1')
+  if (!range) return headline + lineBreak + lineBreak + markdown
+  const lines = markdown.split(/\r\n?|\n/)
+  lines.splice(range[0], range[1] - range[0], headline)
+  return lines.join(lineBreak)
+}
 
 /**
  * 标题工坊与公众号摘要生成服务（单轮高质量 system content）。
@@ -65,8 +83,8 @@ export class TitleDigestService {
    * 把选中的标题写回正文一级标题并保存新版本（沿用 expectedVersionId 的乐观并发），
    * 同时把摘要同步到发布表单（保留表单其它字段）。标题与摘要都可单独提供。
    */
-  applyTitleAndDigest(input: { articleId: string; title?: string; digest?: string; expectedVersionId: string }): { article: Article; digestSaved: boolean } {
-    const title = (input.title ?? '').replace(/^#+\s*/, '').trim()
+  applyTitleAndDigest(input: { articleId: string; title?: string; digest?: string; expectedVersionId: string }, literalTitle = false): { article: Article; digestSaved: boolean } {
+    const title = literalTitle ? input.title?.trim() : (input.title ?? '').replace(/^#+\s*/, '').trim()
     const digest = (input.digest ?? '').trim().slice(0, 120)
     if (!title && !digest) throw new Error('标题与摘要都为空，没有需要应用的内容')
     this.database.workflow.assertSaved(input.articleId)
@@ -75,10 +93,13 @@ export class TitleDigestService {
     return this.database.atomic(() => {
       let saved = article
       if (title) {
-        const next = /^#\s+.+/m.test(article.rawMarkdown)
-          ? article.rawMarkdown.replace(/^#\s+.+/m, `# ${title}`)
-          : `# ${title}\n\n${article.rawMarkdown}`
-        saved = this.database.saveArticle({ ...article, rawMarkdown: next, source: 'manual', instruction: `应用标题「${title}」`, expectedVersionId: input.expectedVersionId })
+        const next = replaceArticleHeadline(article.rawMarkdown, title)
+        const local = this.database.workflow.getDraft(article.id)
+        saved = this.database.saveArticle({ ...article, rawMarkdown: next, source: 'manual', instruction: `应用标题「${title}」`, expectedVersionId: input.expectedVersionId, draftRevision: local?.revision })
+        const form = this.database.workflow.getForm(article.id)
+        if (form?.publishTitle?.trim() === title) {
+          this.database.workflow.saveForm({ ...form, publishTitleVersionId: saved.currentVersionId })
+        }
       } else if (article.currentVersionId !== input.expectedVersionId) {
         throw new Error('文章已有新版本，请刷新后再应用摘要')
       }
@@ -102,14 +123,21 @@ export class TitleDigestService {
 
   /** 采纳备选稿：校验归属与版本后合并为原文章的新版本，复制证据并标记候选已采纳 */
   adoptCandidate(input: { articleId: string; candidateId: string; expectedVersionId: string; expectedCandidateVersionId: string }): Article {
-    this.database.workflow.assertSaved(input.articleId)
-    const original = this.database.getArticle(input.articleId)
-    const candidate = this.database.getArticle(input.candidateId)
-    if (!original || !candidate) throw new Error('原文章或候选已删除')
-    if (candidate.currentVersionId !== input.expectedCandidateVersionId) throw new Error('候选已有新版本，请重新比较后采纳')
-    if (!candidate.references.some(ref => ref.sourceType === 'article' && ref.sourceId === original.id)) throw new Error('该候选不属于原文章')
     return this.database.atomic(() => {
-      const result = this.database.saveArticle({ ...original, rawMarkdown: candidate.rawMarkdown, providerId: candidate.providerId, model: candidate.model, source: 'revise', instruction: `采纳备选稿 ${candidate.id}`, expectedVersionId: input.expectedVersionId })
+      const original = this.database.getArticle(input.articleId)
+      const candidate = this.database.getArticle(input.candidateId)
+      if (!original || !candidate) throw new Error('原文章或候选已删除')
+      if (original.currentVersionId !== input.expectedVersionId) throw new Error('原文章已有新版本，请重新比较后再决定如何修改')
+      if (candidate.currentVersionId !== input.expectedCandidateVersionId) throw new Error('候选已有新版本，请重新比较后采纳')
+      const issue = candidateBaselineIssue(original, candidate)
+      if (issue) throw new Error(issue)
+      this.database.workflow.assertSaved(original.id)
+      this.database.workflow.assertSaved(candidate.id)
+      if (original.rawMarkdown === candidate.rawMarkdown) throw new Error('备选稿与原文章相同，无需采纳')
+      // A draft that was typed and then reverted is identical to V1; consume it now so it
+      // cannot surface as a spurious conflict against the newly adopted V2.
+      const draftRevision = this.database.workflow.getDraft(original.id)?.revision
+      const result = this.database.saveArticle({ ...original, rawMarkdown: candidate.rawMarkdown, providerId: candidate.providerId, model: candidate.model, source: 'revise', instruction: `采纳备选稿 ${candidate.id}`, expectedVersionId: input.expectedVersionId, draftRevision })
       const evidence = this.database.workflow.getEvidence(candidate.currentVersionId)
       if (evidence) this.database.workflow.saveEvidence(result.currentVersionId, evidence)
       this.database.workflow.adoptReviewCandidate(candidate.id)

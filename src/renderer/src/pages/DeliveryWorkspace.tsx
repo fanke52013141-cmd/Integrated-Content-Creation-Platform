@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps } from 'react'
 import type { ArticleSummary, ProviderSummary, WechatPublishChannel } from '../../../shared/contracts'
-import { createCardGroup, orderedCardPages, PUBLISH_VIEWS, type CardAngle, type CardGroup, type CardPage, type CardPlatform, type CardPublishForm, type PublishView } from '../../../shared/publish-cards'
+import { CARD_IMPORT_IMAGE_MAX_BYTES, CARD_IMPORT_TOTAL_MAX_BYTES, createCardGroup, orderedCardPages, PUBLISH_VIEWS, type CardAngle, type CardArticleMode, type CardGroup, type CardPage, type CardPlatform, type CardPublishForm, type PublishView } from '../../../shared/publish-cards'
 import { PageHeader } from '../components/PageHeader'
 import { ArticlePicker } from '../components/ArticlePicker'
-import { CardEditor, CardPreview } from '../components/publishing/CardEditor'
+import { assertReadableImage, CardEditor, CardPreview } from '../components/publishing/CardEditor'
 import { CardDeliveryPanel } from '../components/publishing/CardDeliveryPanel'
 import { useConfirm } from '../components/useConfirm'
 import { errorMessage } from '../lib'
@@ -12,7 +12,8 @@ import { PublishingPage } from './PublishingPage'
 import './delivery-workspace.css'
 
 type Props = ComponentProps<typeof PublishingPage>
-export function DeliveryWorkspace({ view, ...props }: Props & { view: PublishView }): React.JSX.Element {
+type CardFocusProps = { focusCardBuilder?: boolean }
+export function DeliveryWorkspace({ view, focusCardBuilder, ...props }: Props & CardFocusProps & { view: PublishView }): React.JSX.Element {
   const [pendingPreview, setPendingPreview] = useState<CardGroup>()
   const [lastCardView, setLastCardView] = useState<CardPlatform | undefined>(view === 'wechat' ? undefined : view)
   useEffect(() => { if (view !== 'wechat') setLastCardView(view) }, [view])
@@ -40,11 +41,11 @@ export function DeliveryWorkspace({ view, ...props }: Props & { view: PublishVie
       setPendingPreview(group)
       props.onNavigate('publishing', { ...layoutParams, ...(group.source ? { articleId: group.source.articleId } : {}), platform: 'wechat-newspic' })
     }} />
-    {cardPlatform && <CardWorkspace {...props} pendingPreview={pendingPreview} clearPreview={() => setPendingPreview(undefined)} platformTabs={platformTabs} platform={cardPlatform} hidden={view === 'wechat'} />}
+    {cardPlatform && <CardWorkspace {...props} focusCardBuilder={focusCardBuilder} pendingPreview={pendingPreview} clearPreview={() => setPendingPreview(undefined)} platformTabs={platformTabs} platform={cardPlatform} hidden={view === 'wechat'} />}
   </>
 }
 
-function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTabs, pendingPreview, clearPreview }: Props & {
+function CardWorkspace({ focusArticleId, focusCardBuilder, showToast, platform, hidden, platformTabs, pendingPreview, clearPreview }: Props & CardFocusProps & {
   platform: CardPlatform; pendingPreview?: CardGroup; clearPreview(): void
 }): React.JSX.Element {
   const [group, setGroup] = useState<CardGroup>(() => createCardGroup())
@@ -55,6 +56,9 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
   const [providers, setProviders] = useState<ProviderSummary[]>([])
   const [modelIndex, setModelIndex] = useState(0)
   const [channel, setChannel] = useState<WechatPublishChannel>()
+  const [articleMode, setArticleMode] = useState<CardArticleMode>('original')
+  const [sourceStatusLoaded, setSourceStatusLoaded] = useState(false)
+  const [historicalSource, setHistoricalSource] = useState<{ versionId: string; versionNumber: number; title?: string }>()
   const [angle, setAngle] = useState<CardAngle>('tutorial')
   const [customAngle, setCustomAngle] = useState('')
   const [importText, setImportText] = useState('')
@@ -63,10 +67,20 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
   const [fieldsText, setFieldsText] = useState('')
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [activeAction, setActiveAction] = useState<'build' | 'export' | 'push'>()
+  const [buildError, setBuildError] = useState('')
+  const [articleLookup, setArticleLookup] = useState<'loading' | 'missing' | 'idle'>('idle')
+  const previewHeading = useRef<HTMLHeadingElement>(null)
+  const builderHeading = useRef<HTMLHeadingElement>(null)
+  const hintId = useId()
+  useEffect(() => {
+    if (focusCardBuilder && !hidden) builderHeading.current?.focus({ preventScroll: true })
+  }, [focusCardBuilder, focusArticleId, hidden])
   const api = window.moliu.publishCards
   const { confirm, ConfirmPortal } = useConfirm()
   const models = availableModels(providers)
-  const sourceStale = Boolean(group.source && sourceArticle && group.source.versionId !== sourceArticle.currentVersionId)
+  const sourceStale = Boolean(group.source && sourceStatusLoaded && (!sourceArticle || group.source.versionId !== sourceArticle.currentVersionId))
+  const sourceCanPush = !group.source || (sourceStatusLoaded && !sourceStale && !sourceArticle?.hasWorkDraft)
 
   useEffect(() => {
     let active = true
@@ -87,18 +101,32 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
   useEffect(() => {
     let active = true
     setArticle(null)
-    if (articleId) void window.moliu.articles.getSummary(articleId).then(value => { if (active) setArticle(value) })
-      .catch(error => { if (active) showToast({ type: 'error', message: errorMessage(error) }) })
+    setArticleLookup(articleId ? 'loading' : 'idle')
+    if (articleId) void window.moliu.articles.getSummary(articleId).then(value => {
+      if (active) { setArticle(value); setArticleLookup(value ? 'idle' : 'missing') }
+    }).catch(() => { if (active) setArticleLookup('missing') })
     return () => { active = false }
   }, [articleId, showToast])
   useEffect(() => {
     let active = true
     setSourceArticle(null)
+    setSourceStatusLoaded(false)
     const id = group.source?.articleId
-    if (id) void window.moliu.articles.getSummary(id).then(value => { if (active) setSourceArticle(value) })
-      .catch(error => { if (active) showToast({ type: 'error', message: errorMessage(error) }) })
+    if (id) void window.moliu.articles.getSummary(id).then(value => { if (active) { setSourceArticle(value); setSourceStatusLoaded(true) } })
+      .catch(error => { if (active) { setSourceStatusLoaded(true); showToast({ type: 'error', message: errorMessage(error) }) } })
     return () => { active = false }
-  }, [group.source?.articleId, showToast])
+  }, [group.source?.articleId, group.source?.versionId, platform, showToast])
+
+  useEffect(() => {
+    let active = true
+    setHistoricalSource(undefined)
+    const { articleId, versionId } = group.source ?? {}
+    if (sourceStale && articleId && versionId && sourceArticle) void window.moliu.articles.get(articleId).then(record => {
+      const version = record?.versions.find(item => item.id === versionId)
+      if (active && version) setHistoricalSource({ versionId, versionNumber: version.versionNumber, title: version.rawMarkdown.match(/^#\s+(.+)$/m)?.[1] })
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [group.source?.articleId, group.source?.versionId, sourceStale, sourceArticle?.id])
 
   useEffect(() => {
     if (platform === 'wechat-newspic') void window.moliu.publishing.getWechatChannel().then(setChannel).catch(() => undefined)
@@ -115,21 +143,28 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
     setDirty(true)
   }
 
-  async function run(action: () => Promise<void>): Promise<void> {
+  async function run(action: () => Promise<void>, kind?: 'build' | 'export' | 'push'): Promise<void> {
     setBusy(true)
+    setActiveAction(kind)
+    if (kind === 'build') setBuildError('')
     try { await action() }
-    catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
-    finally { setBusy(false) }
+    catch (error) {
+      const message = errorMessage(error)
+      if (kind === 'build') setBuildError(message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, ''))
+      else showToast({ type: 'error', message })
+    }
+    finally { setBusy(false); setActiveAction(undefined) }
   }
 
-  async function replace(next: () => CardGroup | Promise<CardGroup | null>): Promise<void> {
+  async function replace(next: () => CardGroup | Promise<CardGroup | null>, building = false): Promise<void> {
     if (dirty && !await confirm({ title: '切换卡片组', message: '当前卡片组有未保存的修改。是否放弃修改并切换？', confirmLabel: '放弃并切换' })) return
     await run(async () => {
       const value = await next()
       if (!value) return
       setGroup(value)
       setDirty(!value.updatedAt && (value.pages.length > 0 || Boolean(value.title)))
-    })
+      if (building) requestAnimationFrame(() => previewHeading.current?.focus())
+    }, building ? 'build' : undefined)
   }
 
   const openedPreview = useRef('')
@@ -140,26 +175,30 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
     void replace(() => pendingPreview)
   }, [pendingPreview, hidden, platform, busy])
 
-  async function generate(fillOnly: boolean): Promise<void> {
-    const selectedArticle = fillOnly ? sourceArticle : article
+  async function createFromArticle(selectedArticle: ArticleSummary | null): Promise<void> {
+    if (!selectedArticle || selectedArticle.hasWorkDraft) return
+    const make = async (): Promise<CardGroup> => {
+      const { id, currentVersionId } = selectedArticle
+      if (articleMode === 'original') return api.paginateArticle(id, currentVersionId)
+      if (articleMode === 'images') return api.fromArticleImages(id, currentVersionId)
+      return generateSummary(selectedArticle)
+    }
+    await replace(make, true)
+  }
+
+  function generateSummary(selectedArticle: ArticleSummary): Promise<CardGroup> {
     const model = models[modelIndex]
-    if (!selectedArticle || !model) {
-      showToast({ type: 'warning', message: '请选择已保存的文章并配置可用文本模型' })
-      return
-    }
-    if (fillOnly && sourceStale) {
-      showToast({ type: 'warning', message: '来源文章已更新，请先确认使用新版生成的内容' })
-      return
-    }
-    const make = () => api.generate({
-      articleId: selectedArticle.id, versionId: selectedArticle.currentVersionId, providerId: model.provider.id, model: model.model.modelId, angle, customAngle
+    if (!model) throw new Error('请先配置可用的文本模型')
+    return api.generate({
+      articleId: selectedArticle.id, versionId: selectedArticle.currentVersionId,
+      providerId: model.provider.id, model: model.model.modelId, angle, customAngle
     })
-    if (!fillOnly) {
-      await replace(make)
-      return
-    }
+  }
+
+  async function fillFields(): Promise<void> {
+    if (!sourceArticle || !sourceCanPush) return
     await run(async () => {
-      const generated = (await make()).forms[platform]
+      const generated = (await generateSummary(sourceArticle)).forms[platform]
       edit(current => {
         const form = current.forms[platform]
         return { ...current, forms: { ...current.forms, [platform]: {
@@ -167,6 +206,29 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
           topics: form.topics || generated.topics, digest: form.digest || generated.digest
         } } }
       })
+    })
+  }
+
+  async function detachHistoricalCopy(): Promise<void> {
+    if (!group.source || !sourceStale || !group.pages.length) return
+    if (group.deliveries.some(item => item.status === 'unknown')) {
+      showToast({ type: 'warning', message: '历史组含待核对推送，请先核对草稿箱结果' })
+      return
+    }
+    if (!await confirm({
+      title: '复制为独立历史组',
+      message: '原组及其交付记录不变。副本会保留当前所见内容，但不再跟随文章版本；仅在你确认这版旧内容仍适合发布时使用。',
+      confirmLabel: '确认复制旧内容'
+    })) return
+    await run(async () => {
+      const original = await persist()
+      // Always preserve the source group and its delivery history. Only the new copy is detached.
+      const { source: _source, ...independent } = original
+      accept(await api.save({
+        ...independent, id: crypto.randomUUID(), updatedAt: '',
+        title: `${original.title.slice(0, 145)}（独立历史组）`, deliveries: []
+      }))
+      showToast({ type: 'success', message: '已保存独立历史组，原卡片组未删除' })
     })
   }
 
@@ -194,9 +256,19 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
       } catch (error) {
         const latest = (await api.list().catch(() => [])).find(item => item.id === saved.id)
         if (latest) accept(latest)
+        if (saved.source) {
+          setSourceStatusLoaded(false)
+          try {
+            setSourceArticle(await window.moliu.articles.getSummary(saved.source.articleId))
+          } catch {
+            setSourceArticle(null)
+          } finally {
+            setSourceStatusLoaded(true)
+          }
+        }
         throw error
       }
-    })
+    }, action)
   }
 
   function importFields(): void {
@@ -222,7 +294,10 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
   function addImages(files: File[]): void {
     void run(async () => {
       if (files.length + group.pages.length > 20) throw new Error('卡片组最多可包含 20 张图片')
-      if (files.some(file => !['image/png', 'image/jpeg'].includes(file.type) || file.size > 12 * 1024 * 1024)) throw new Error('请选择 12MB 以内的 PNG 或 JPEG 图片')
+      if (files.some(file => !['image/png', 'image/jpeg'].includes(file.type) || !file.size || file.size > CARD_IMPORT_IMAGE_MAX_BYTES)) throw new Error('请选择 10MB 以内的 PNG 或 JPEG 图片')
+      const existingBytes = group.pages.reduce((total, page) => total + Math.ceil((page.image?.split(',')[1]?.length ?? 0) * 3 / 4), 0)
+      if (existingBytes + files.reduce((total, file) => total + file.size, 0) > CARD_IMPORT_TOTAL_MAX_BYTES) throw new Error('整组图片超过 32MB，请分批制作')
+      await Promise.all(files.map(assertReadableImage))
       const pages = await Promise.all(files.map(async file => {
         const image = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader()
@@ -236,9 +311,22 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
     })
   }
 
+  const modeBlocker = articleMode === 'summary' && !models[modelIndex] ? '请先在模型设置添加可用的文本模型。'
+    : articleMode === 'summary' && angle === 'custom' && !customAngle.trim() ? '请填写自定义切入点。' : ''
+  const builderBlocker = articleLookup === 'loading' ? '正在读取文章…'
+    : articleLookup === 'missing' ? '这篇文章无法读取，请重新选择。'
+    : !article ? '请先选择一篇文章。'
+    : article.hasWorkDraft ? '文章有未保存的修改，请回写稿页保存后再制作。'
+    : modeBlocker
+  const canMake = !builderBlocker
   const canPush = platform === 'wechat-newspic' && channel?.enabled && channel.hasAppSecret && channel.lastTestStatus === 'success'
   const isXiaohongshu = platform === 'xiaohongshu'
   const previewPages = orderedCardPages(group, platform)
+  const previewSourceVersion = historicalSource?.versionId === group.source?.versionId ? historicalSource : undefined
+  const sourceName = previewSourceVersion?.title || sourceArticle?.title
+  const sourceVersionLabel = previewSourceVersion ? '第 ' + previewSourceVersion.versionNumber + ' 版'
+    : sourceStale ? '历史版本' : sourceArticle && sourceStatusLoaded && group.source?.versionId === sourceArticle.currentVersionId ? '第 ' + sourceArticle.versionCount + ' 版' : '版本读取中'
+  const showingOtherArticle = Boolean(articleId && group.source && articleId !== group.source.articleId)
   const unresolved = platform === 'wechat-newspic' && group.deliveries.some(item =>
     item.platform === platform && item.status === 'unknown' && item.appId === channel?.appId)
 
@@ -288,32 +376,66 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
       <label>或粘贴 JSON <textarea value={importText} onChange={event => setImportText(event.target.value)} disabled={busy} /></label>
       <button className="button secondary" disabled={busy || !importText.trim()} onClick={() => void replace(() => api.previewImport(importText))}>预览导入</button>
     </div>}
-    <section className="card-workspace-disclosure" aria-label="使用文章生成或选图">
-      <div className="card-workspace-tools">
-      <div className="field card-workspace-source"><span>来源文章</span><ArticlePicker value={articleId} disabled={busy} onChange={setArticleId} /></div>
-      <label className="field"><span>切入点</span><select value={angle} disabled={busy} onChange={event => setAngle(event.target.value as CardAngle)}>
-        <option value="update">更新速读</option><option value="tutorial">工具实操</option><option value="comparison">工具对比</option><option value="custom">自定义</option>
-      </select></label>
-      {angle === 'custom' && <label className="field"><span>自定义切入点</span><input aria-label="自定义切入点" value={customAngle} onChange={event => setCustomAngle(event.target.value)} disabled={busy} maxLength={500} /></label>}
-      <label className="field"><span>生成模型</span><select value={modelIndex} disabled={busy} onChange={event => setModelIndex(Number(event.target.value))}>
-        {!models.length && <option value="0">暂无可用模型</option>}
-        {models.map(({ provider, model }, index) => <option key={`${provider.id}:${model.modelId}`} value={index}>{model.displayName}</option>)}
-      </select></label>
-      <button className="button secondary" disabled={busy || !article || !models.length} onClick={() => void generate(false)}>生成卡片组</button>
-      <button className="button secondary" disabled={busy || !article} onClick={() => {
-        if (article) void replace(() => api.fromArticleImages(article.id, article.currentVersionId))
-      }}>使用文章配图</button>
+    <section className="card-workspace-disclosure card-article-builder" aria-label="从文章制作多页图文">
+      <div className="card-article-builder-intro"><h2 ref={builderHeading} tabIndex={-1}>从文章制作多页图文</h2><p>先制作，再预览和导出；不会修改原文或自动发布。</p></div>
+      <div className="card-article-layout">
+        <div className="field card-workspace-source"><span>1. 来源文章</span><ArticlePicker value={articleId} disabled={busy} onChange={value => { setArticle(value === articleId ? article : null); setArticleId(value); setBuildError('') }} /></div>
+        <fieldset className="card-article-choices">
+          <legend>2. 选择制作方式</legend>
+          <div className="card-article-modes" role="radiogroup" aria-label="制作方式">
+          {([
+            ['original', '原文分页', '按正文顺序分页，不调用 AI；正文图片保留文字占位。'],
+            ['summary', 'AI 提炼要点', '按指定角度改写，适合短图文；不会自动配图。'],
+            ['images', '已有配图', '以已采用的封面和正文图片制作，不重新生图。']
+          ] as const).map(([value, title, desc]) => (
+            <label key={value} className="card-article-mode">
+              <input type="radio" name="card-article-mode" value={value} checked={articleMode === value} disabled={busy} onChange={() => { setArticleMode(value); setBuildError('') }} />
+              <span><strong>{title}</strong><small>{desc}</small></span>
+            </label>
+          ))}
+          </div>
+        </fieldset>
+        {articleMode === 'summary' && <div className="card-workspace-tools card-article-settings">
+          <label className="field"><span>切入点</span><select value={angle} disabled={busy} onChange={event => setAngle(event.target.value as CardAngle)}>
+            <option value="update">更新速读</option><option value="tutorial">工具实操</option><option value="comparison">工具对比</option><option value="custom">自定义</option>
+          </select></label>
+          {angle === 'custom' && <label className="field"><span>自定义切入点</span><input aria-label="自定义切入点" value={customAngle} onChange={event => setCustomAngle(event.target.value)} disabled={busy} maxLength={500} /></label>}
+          <label className="field"><span>生成模型</span><select value={modelIndex} disabled={busy} onChange={event => setModelIndex(Number(event.target.value))}>
+            {!models.length && <option value="0">暂无可用模型</option>}
+            {models.map(({ provider, model }, index) => <option key={`${provider.id}:${model.modelId}`} value={index}>{model.displayName}</option>)}
+          </select></label>
+          <small>最多 20,000 字符，超限请分篇，不会截断。</small>
+        </div>}
       </div>
+      <footer className="card-article-submit">
+        <span id={hintId} aria-live="polite">{activeAction === 'build'
+          ? (articleMode === 'summary' ? '正在提炼要点，请稍候…' : '正在制作图文…')
+          : builderBlocker || '制作后请检查卡片内容和顺序。'}</span>
+        <button className="button primary" aria-describedby={hintId} disabled={busy || !canMake} onClick={() => void createFromArticle(article)}>制作图文</button>
+      </footer>
+      {buildError && <p className="card-article-error" role="alert">{buildError}</p>}
     </section>
+    {sourceStale && <section className="card-article-stale" aria-label="来源版本提醒">
+      <div role="status"><strong>来源文章已更新或不可用。</strong><p>旧组可以编辑、导出，但不能作为当前版本推送。重新制作将使用上方选择的方式。</p></div>
+      <div className="card-article-stale-actions">
+        <button className="button secondary compact" disabled={busy || !sourceArticle || sourceArticle.hasWorkDraft || Boolean(modeBlocker)} onClick={() => void createFromArticle(sourceArticle)}>用新版重新制作</button>
+        <button className="button ghost compact" disabled={busy || !group.pages.length} onClick={() => void detachHistoricalCopy()}>复制为独立历史组</button>
+      </div>
+    </section>}
     </div>
     <div className="card-workspace-columns">
     <div className="card-workspace-editor-column">
     <section className="xiaohongshu-gallery" aria-label={isXiaohongshu ? '小红书图片预览' : '小绿书图片预览'}>
       <header className="xiaohongshu-gallery-head">
-        <h2>{isXiaohongshu ? '笔记图片' : '小绿书预览'} <small>{previewPages.length} 张</small></h2>
+        <h2 ref={previewHeading} tabIndex={-1}>{isXiaohongshu ? '笔记图片' : '小绿书预览'} <small>{previewPages.length} 张</small></h2>
         <button type="button" className="button secondary compact" aria-expanded={editingCards}
           onClick={() => setEditingCards(value => !value)}>{editingCards ? '收起卡片编辑' : '编辑卡片'}</button>
       </header>
+      {group.pages.length > 0 && <p className="card-preview-source">
+        <strong title={group.title}>{group.title || '未命名卡片组'}</strong>
+        {group.source ? <span title={sourceName}>{sourceName || '来源文章'} · {sourceVersionLabel}</span> : <span>独立卡片组</span>}
+        {showingOtherArticle && <span className="card-preview-source-note">当前预览仍是原卡片组，上方所选文章只用于下次制作。</span>}
+      </p>}
       {previewPages.length ? <ol className="xiaohongshu-gallery-grid">
         {previewPages.map((page, index) => <li key={page.id}>
           <figure>
@@ -322,24 +444,24 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
           </figure>
         </li>)}
       </ol> : <div className="xiaohongshu-gallery-empty">
-        <p>{group.pages.length ? '请在发布设置中选择要交付的图片。' : '导入成品图片，或从文章生成卡片组。'}</p>
+        <p>{group.pages.length ? '请在发布设置中选择要交付的图片。' : '还没有图文卡片。先从文章制作，或手动添加。'}</p>
         {!group.pages.length && <button type="button" className="button secondary compact"
-          onClick={() => setShowImport(true)}>导入图片</button>}
+          onClick={() => builderHeading.current?.focus()}>返回制作区</button>}
       </div>}
     </section>
-    {(editingCards || (!isXiaohongshu && !group.pages.length)) && <>
+    {editingCards && <>
     <div className="card-workspace-tools">
       <label className="field"><span>组名</span><input value={group.title} disabled={busy} maxLength={120} onChange={event => edit(current => ({ ...current, title: event.target.value }))} /></label>
-      {group.source && <span>{sourceArticle?.title ?? '来源文章'} · {sourceStale ? '正文已更新，当前使用原卡片组' : '已关联文章版本'}</span>}
     </div>
     <CardEditor key={group.id} pages={group.pages} disabled={busy} onChange={updatePages} />
     </>}
     </div>
     <aside className="card-workspace-delivery-column" aria-label="发布设置">
+    {(activeAction === 'export' || activeAction === 'push') && <p className="card-delivery-progress" role="status">{activeAction === 'export' ? '正在准备导出组图…' : '正在推送到草稿箱…'}</p>}
     {unresolved && <p role="alert" className="inline-alert">上次推送结果待核对。请在下方交付记录中确认草稿箱结果。</p>}
     <CardDeliveryPanel platform={platform} group={group} form={group.forms[platform]} busy={busy}
       onChange={form => edit(current => ({ ...current, forms: { ...current.forms, [platform]: form } }))}
-      onExport={() => void deliver('export')} onPush={canPush && !unresolved ? () => void deliver('push') : undefined}
+      onExport={() => void deliver('export')} onPush={canPush && sourceCanPush && !unresolved ? () => void deliver('push') : undefined}
       onCopy={(text, label) => void run(async () => {
         await navigator.clipboard.writeText(text)
         showToast({ type: 'success', message: label })
@@ -349,13 +471,14 @@ function CardWorkspace({ focusArticleId, showToast, platform, hidden, platformTa
         const saved = await persist()
         accept(await api.resolve({ id: saved.id, deliveryId, status, referenceOrUrl: value }))
       })} />
-    <section className="card-workspace-disclosure card-workspace-fields" aria-label="导入或补齐发布字段">
+    <details className="card-workspace-disclosure card-workspace-fields">
+      <summary>导入或补齐发布字段</summary>
       <div className="card-workspace-tools">
       <label>发布字段 JSON <textarea disabled={busy} value={fieldsText} onChange={event => setFieldsText(event.target.value)} placeholder='{"title":"标题","body":"正文","topics":"话题","digest":"摘要"}' /></label>
       <button className="button secondary" disabled={busy || !fieldsText.trim()} onClick={importFields}>导入发布字段</button>
-      <button className="button secondary" disabled={busy || !sourceArticle || !models.length} onClick={() => void generate(true)}>生成缺失字段</button>
+      <button className="button secondary" disabled={busy || !sourceArticle || !sourceCanPush || !models.length} onClick={() => void fillFields()}>AI 补齐缺失字段</button>
       </div>
-    </section>
+    </details>
     </aside>
     </div>
     {ConfirmPortal}

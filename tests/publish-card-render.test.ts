@@ -15,6 +15,12 @@ describe('小红书卡片渲染数据', () => {
     expect(() => parseCardImageDataUrl('data:image/png;base64,aGVsbG8=')).toThrow('有效的 PNG')
   })
 
+  it('不为每张步骤卡强行标注同一个 01', () => {
+    const html = renderPublishCardDocument({ id: 'step-2', type: 'steps', title: '步骤二', text: '正文' })
+    expect(html).toContain('步骤二')
+    expect(html).not.toContain('>01<')
+  })
+
   it('转义外部文字，并维持固定画布', () => {
     const html = renderPublishCardDocument({
       id: 'page-1',

@@ -2054,6 +2054,10 @@ export class AppDatabase {
         OR layout_id IN (SELECT id FROM article_layouts WHERE article_id = ?) LIMIT 1`).get(id, id)) {
         throw new Error('这篇成稿已关联交付记录，不能删除。请到「发布管理」查看记录、核对待确认的草稿。')
       }
+      // 删除原文会级联删除评审关系，导致独立的备选稿被误当成普通可发布文章。
+      if (this.db.prepare(`SELECT 1 FROM review_candidates c JOIN review_tasks t ON t.id=c.task_id WHERE t.article_id=? LIMIT 1`).get(id)) {
+        throw new Error('这篇文章还有评审备选稿。请先核对并移除备选稿，再删除原文。')
+      }
       this.db.prepare('DELETE FROM articles WHERE id=?').run(id)
     })
   }
@@ -2132,11 +2136,12 @@ export class AppDatabase {
   }
 
   /** 未完成的生图任务；超过 24 小时的视为失联，交给调用方清理 */
-  listPendingImageTasks(limit = 20): PendingImageTask[] {
+  listPendingImageTasks(limit = 20, taskId?: string): PendingImageTask[] {
     const rows = this.db.prepare(`
       SELECT * FROM image_tasks WHERE status IN ('pending','running')
+        AND (? IS NULL OR id = ?)
       ORDER BY created_at ASC LIMIT ?
-    `).all(limit) as unknown as Array<{
+    `).all(taskId ?? null, taskId ?? null, limit) as unknown as Array<{
       id: string; provider_id: string; model: string; pack_id: string; kind: 'cover'|'inline'|'release';
       slot: number; prompt: string; ratio: string | null; quality: string | null; resolution: string | null;
       progress: number; created_at: string
@@ -2308,7 +2313,7 @@ export class AppDatabase {
   private getReviewOpinion(id:string):ReviewOpinion|null { const row=this.db.prepare('SELECT * FROM review_opinions WHERE id=?').get(id) as unknown as ReviewOpinionRow|undefined; return row?this.mapReviewOpinion(row):null }
   private getReviewProblem(id:string):ReviewProblem|null { const row=this.db.prepare('SELECT * FROM review_problems WHERE id=?').get(id) as unknown as ReviewProblemRow|undefined; return row?mapReviewProblem(row):null }
   private mapReviewOpinion(row:ReviewOpinionRow):ReviewOpinion { return {id:row.id,taskId:row.task_id,roleId:row.role_id??undefined,roleName:row.role_name,providerId:row.provider_id??undefined,model:row.model??undefined,dimensions:parseJson<string[]>(row.dimensions_json,[]),overallSuggestion:row.overall_suggestion,rawXml:row.raw_xml,extractionMatched:Boolean(row.extraction_matched),createdAt:row.created_at,problems:(this.db.prepare('SELECT * FROM review_problems WHERE opinion_id=? ORDER BY created_at').all(row.id) as unknown as ReviewProblemRow[]).map(mapReviewProblem)} }
-  private mapReviewTask(row:ReviewTaskRow):ReviewTask { return {id:row.id,articleId:row.article_id,articleVersionId:row.article_version_id,articleVersionNumber:Number(row.article_version_number),roleIds:parseJson<string[]>(row.role_ids_json,[]),status:row.status,failures:parseJson<ReviewFailure[]>(row.failures_json,[]),createdAt:row.created_at,updatedAt:row.updated_at,opinions:(this.db.prepare('SELECT * FROM review_opinions WHERE task_id=? ORDER BY created_at').all(row.id) as unknown as ReviewOpinionRow[]).map(item=>this.mapReviewOpinion(item))} }
+  private mapReviewTask(row:ReviewTaskRow):ReviewTask { return {id:row.id,articleId:row.article_id,candidateIds:this.workflow.listReviewCandidateIds(row.id),articleVersionId:row.article_version_id,articleVersionNumber:Number(row.article_version_number),roleIds:parseJson<string[]>(row.role_ids_json,[]),status:row.status,failures:parseJson<ReviewFailure[]>(row.failures_json,[]),createdAt:row.created_at,updatedAt:row.updated_at,opinions:(this.db.prepare('SELECT * FROM review_opinions WHERE task_id=? ORDER BY created_at').all(row.id) as unknown as ReviewOpinionRow[]).map(item=>this.mapReviewOpinion(item))} }
 
   recordModelCall(input: {
     providerId: string | null
@@ -2642,6 +2647,7 @@ export class AppDatabase {
       rawMarkdown: row.raw_markdown, providerId: row.provider_id ?? undefined, model: row.model ?? undefined,
       importSource: this.getArtifactImportSource('article', row.id),
       createdAt: row.created_at, updatedAt: row.updated_at,
+      reviewCandidateOf: this.workflow.reviewCandidateOf(row.id),
       versions: versions.map(mapArticleVersion),
       references: this.listArtifactReferencesForTarget('article', row.id)
     }

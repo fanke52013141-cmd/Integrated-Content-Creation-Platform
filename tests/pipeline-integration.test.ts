@@ -3,6 +3,7 @@ import { AppDatabase } from '../src/main/database.js'
 import { TopicGenerator } from '../src/main/services/topic-generator.js'
 import { FrameworkGenerator } from '../src/main/services/framework-generator.js'
 import { ArticleGenerator } from '../src/main/services/article-generator.js'
+import { TitleDigestService } from '../src/main/services/title-digest-service.js'
 import { ReviewService } from '../src/main/services/review-service.js'
 import { VisualStudioService } from '../src/main/services/visual-studio-service.js'
 import { ArticleLayoutService } from '../src/main/services/article-layout-service.js'
@@ -165,18 +166,26 @@ describe('INT-01 全流水线集成 - 账号→选题→框架→成稿→评审
     // === 阶段 6：采纳评审意见改稿 ===
     // 作者明确选择采用意见，生成结果仍需比较采纳。
     for (const opinion of reviewResult.task.opinions) for (const problem of opinion.problems) database.updateReviewProblem({ ...problem, adopted: true })
-    const adoptedArticle = await reviewService.apply(
+    const candidate = await reviewService.apply(
       reviewResult.task.id,
       PROVIDER_ID,
       MODEL_ID
     )
-    expect(adoptedArticle.id).toBeDefined()
-    expect(adoptedArticle.rawMarkdown.startsWith('# ')).toBe(true)
-    // 改稿后版本号递增
-    expect(adoptedArticle.id).not.toBe(article.id)
+    expect(candidate.id).toBeDefined()
+    expect(candidate.rawMarkdown.startsWith('# ')).toBe(true)
+    expect(candidate.id).not.toBe(article.id)
     expect(database.getArticle(article.id)?.currentVersionId).toBe(article.currentVersionId)
     // 生成候选还未正式采纳，不提前标记已应用。
     expect(database.getReviewTask(reviewResult.task.id)?.status).toBe('completed')
+
+    const adoptedArticle = new TitleDigestService(database, gateway, prompts).adoptCandidate({
+      articleId: article.id, candidateId: candidate.id, expectedVersionId: article.currentVersionId,
+      expectedCandidateVersionId: candidate.currentVersionId
+    })
+    expect(adoptedArticle.id).toBe(article.id)
+    expect(adoptedArticle.versionCount).toBe(article.versionCount + 1)
+    expect(adoptedArticle.rawMarkdown).toBe(candidate.rawMarkdown)
+    expect(database.getReviewTask(reviewResult.task.id)?.status).toBe('applied')
 
     // === 阶段 7：配图方案 ===
     const visualStudio = new VisualStudioService(database, gateway, {} as VisualAssetService, "")

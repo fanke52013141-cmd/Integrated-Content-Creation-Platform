@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, Menu, dialog, ipcMain, protocol, shell } from 'electron'
 import { net } from 'electron'
+import { gooseIconBytes } from './services/layout-goose-icons.js'
 import { createAppContainer, type AppContainer } from './composition-root.js'
 import { configureMainLog, writeMainLog } from './main-log.js'
 import { configureDiagnostics, flushDiagnostics, recordDiagnostic } from './diagnostics.js'
@@ -291,6 +292,8 @@ function registerAssetProtocol(imagesDir: string): void {
     if (!fileName || fileName.includes('/') || fileName.includes('\\') || fileName.includes('..')) {
       return new Response('Not Found', { status: 404 })
     }
+    const icon = gooseIconBytes(fileName)
+    if (icon) return new Response(new Uint8Array(icon), { headers: { 'Content-Type': 'image/png' } })
     return net.fetch(pathToFileURL(join(imagesDir, fileName)).toString())
   })
 }

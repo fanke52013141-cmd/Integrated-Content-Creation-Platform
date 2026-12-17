@@ -248,7 +248,7 @@ describe('F07/F14 评审任务真实状态与版本基线', () => {
     database.close()
   })
 
-  it('评审 V1 后文章改版，应用旧意见必须被拦下，显式确认才继续', async () => {
+  it('评审 V1 后文章改版，旧意见只供参考，不能强制套用', async () => {
     const { database, articleId, roleIds } = setup()
     const gateway = makeGateway((_attempt, request) => ok(request,
       String(request.messages.at(-1)?.content ?? '').includes('<成稿>') ? opinion : '# 应用评审后的标题\n\n已按采纳意见修改。'))
@@ -263,8 +263,10 @@ describe('F07/F14 评审任务真实状态与版本基线', () => {
     expect(isReviewBaselineStale(task, staleArticle)).toBe(true)
     await expect(service.apply(task.id, PROVIDER_ID, MODEL_ID)).rejects.toThrow(/第 1 版|第 2 版/)
     expect(() => database.setReviewTaskProblemsAdopted(task.id, false)).toThrow('历史意见只读')
-    const applied = await service.apply(task.id, PROVIDER_ID, MODEL_ID, { force: true })
-    expect(applied.currentVersionId).not.toBe(task.articleVersionId)
+    const originalCalls = vi.mocked(gateway.chat).mock.calls.length
+    await expect(service.apply(task.id, PROVIDER_ID, MODEL_ID, { selectedProblemIds: task.opinions.flatMap(op => op.problems.map(p => p.id)) })).rejects.toThrow('请重新评审')
+    expect(gateway.chat).toHaveBeenCalledTimes(originalCalls)
+    expect(database.getArticle(articleId)?.currentVersionId).toBe(staleArticle.currentVersionId)
     database.close()
   })
 })

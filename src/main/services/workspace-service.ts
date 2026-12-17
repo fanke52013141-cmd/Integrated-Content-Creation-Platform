@@ -7,6 +7,7 @@ import { basename, extname, join, resolve, sep } from 'node:path'
 import type { LayoutPresetPackage, LocalFileResult } from '../../shared/contracts.js'
 import type { AppDatabase } from '../database.js'
 import { renderLayoutMarkdown } from './article-layout-service.js'
+import { gooseIconBytes } from './layout-goose-icons.js'
 import { renderLayoutLongImage, renderLayoutPages } from './layout-long-image.js'
 import { xiaohongshuPackageBody } from './layout-xiaohongshu.js'
 import { writePublishCardPackage } from './publish-card-export.js'
@@ -79,7 +80,8 @@ export class WorkspaceService {
     const directory = input.targetDir ? this.insideData(input.targetDir) : await this.pickDirectory([formatFilter('HTML', ['html'])])
     if (!directory) return { path: null }
     await mkdir(directory, { recursive: true })
-    const body = await this.embedImages(wrapDocument(layout.title, layout.html))
+    const mobileColumn = layout.platform === 'wechat' && layout.themeId === 'goose-paper'
+    const body = await this.embedImages(wrapDocument(layout.title, layout.html, mobileColumn))
     this.currentLayout(layout.id)
     const target = await this.writeUnique(directory, fileName, body)
     return { path: target }
@@ -331,7 +333,7 @@ export class WorkspaceService {
     const table = new Map<string, string>()
     for (const name of names) {
       try {
-        const bytes = await readFile(join(this.imagesDir, name))
+        const bytes = gooseIconBytes(name) ?? await readFile(join(this.imagesDir, name))
         table.set(name, `data:${mimeOf(name)};base64,${bytes.toString('base64')}`)
       } catch { throw new Error(`图片“${name}”已丢失，请重新导入后导出`) }
     }
@@ -383,8 +385,11 @@ export class WorkspaceService {
   }
 }
 
-function wrapDocument(title: string, body: string): string {
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head><body>${body}</body></html>`
+/** 仅改变独立 HTML 的阅读外壳；不改动存档、复制到公众号或推送用的正文片段。 */
+function wrapDocument(title: string, body: string, mobileColumn = false): string {
+  const viewport = mobileColumn ? '<meta name="viewport" content="width=device-width, initial-scale=1">' : ''
+  const shell = mobileColumn ? ' style="margin:0 auto;max-width:390px;overflow-wrap:anywhere;display:flow-root"' : ''
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">${viewport}<title>${escapeHtml(title)}</title></head><body${shell}>${body}</body></html>`
 }
 
 function escapeHtml(value: string): string {

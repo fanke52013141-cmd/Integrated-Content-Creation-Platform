@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
-import type { Article, CreationRequest, GenerateArticlesResult } from '../../../shared/contracts'
-import { diffLines } from '../../../shared/text-diff'
+import type { CreationRequest, GenerateArticlesResult } from '../../../shared/contracts'
+import { CandidateComparisonDialog, readCandidatePair, type CandidatePair } from './CandidateComparisonDialog'
 import { ModalBase } from './ModalBase'
 import type { ToastState } from './Toast'
 import { errorMessage, formatDate } from '../lib'
@@ -13,7 +13,7 @@ export function CreationHistory({ requests, run, refresh, openArticle, currentAr
   activeArticle.current = currentArticleId
   const [busy, setBusy] = useState(false)
   const [edit, setEdit] = useState<{ id: string; index: number; content: string }>()
-  const [comparison, setComparison] = useState<{ original: Article; candidate: Article }>()
+  const [comparison, setComparison] = useState<CandidatePair>()
   async function perform(task: () => Promise<void>) {
     if (busy) return
     setBusy(true)
@@ -34,9 +34,7 @@ export function CreationHistory({ requests, run, refresh, openArticle, currentAr
           {result.message && <p>{result.message}</p>}
           {result.articleId && <button className="button ghost compact" onClick={() => openArticle(result.articleId!)}>打开结果</button>}
           {result.articleId && request.articleId && result.articleId !== request.articleId && <button className="button secondary compact" disabled={busy} onClick={() => void perform(async () => {
-            const [original, candidate] = await Promise.all([window.moliu.articles.get(request.articleId!), window.moliu.articles.get(result.articleId!)])
-            if (!original || !candidate) throw new Error('原文章或候选已删除')
-            setComparison({ original, candidate })
+            setComparison(await readCandidatePair(request.articleId!, result.articleId!))
           })}>对比并采纳</button>}
           {result.status !== 'running' && result.content && result.status !== 'succeeded' && <button className="button secondary compact" onClick={() => setEdit({ id: request.id, index: result.index, content: result.content })}>检查内容并另存</button>}
           {result.content && result.status === 'failed' && result.completion !== 'blocked' && <button className="button secondary compact" disabled={busy} onClick={() => void perform(() => generate(() => window.moliu.articles.continueResult(request.id, result.index)))}>续写完整备选稿</button>}
@@ -53,15 +51,13 @@ export function CreationHistory({ requests, run, refresh, openArticle, currentAr
         openArticle(article.id); setEdit(undefined)
       })}>已检查完整，另存为草稿</button></footer>
     </ModalBase>
-    <ModalBase open={Boolean(comparison)} onClose={() => setComparison(undefined)} titleId="candidate-compare-title" scrollBody className="version-diff-dialog">
-      <h2 id="candidate-compare-title">原文章与备选稿对比</h2>
-      {comparison && <><p>第 {comparison.original.versionCount} 版对比：绿色新增，红色删除。请核对事实与数字。</p>
-        <div className="version-comparison"><section><h3>原文章 · 第 {comparison.original.versionCount} 版</h3><pre>{comparison.original.rawMarkdown}</pre></section><section><h3>备选稿</h3><pre>{comparison.candidate.rawMarkdown}</pre></section></div>
-        <details className="comparison-changes"><summary>查看逐行差异</summary><div className="article-diff">{diffLines(comparison.original.rawMarkdown, comparison.candidate.rawMarkdown).map((row, index) => <span key={index} className={`article-diff-row ${row.kind}`}>{row.kind === 'added' ? '+' : row.kind === 'removed' ? '-' : ' '}{row.text}</span>)}</div></details>
-        <div className="modal-actions"><button className="button secondary" disabled={busy} onClick={() => setComparison(undefined)}>取消</button><button className="button primary" disabled={busy} onClick={() => void perform(async () => {
-          const saved = await window.moliu.articles.adoptCandidate({ articleId: comparison.original.id, candidateId: comparison.candidate.id, expectedVersionId: comparison.original.currentVersionId, expectedCandidateVersionId: comparison.candidate.currentVersionId })
-          openArticle(saved.id); setComparison(undefined)
-        })}>采纳为原文章新版本</button></div></>}
-    </ModalBase>
+    {comparison && <CandidateComparisonDialog pair={comparison} showToast={showToast} openArticle={openArticle}
+      onClose={() => { setComparison(undefined); void refresh().catch(error => showToast({ type: 'error', message: errorMessage(error) })) }}
+      onAdopted={saved => {
+        setComparison(undefined)
+        openArticle(saved.id)
+        showToast({ type: 'success', message: `已采纳为原文章第 ${saved.versionCount} 版` })
+        void refresh().catch(error => showToast({ type: 'error', message: errorMessage(error) }))
+      }} />}
   </>
 }

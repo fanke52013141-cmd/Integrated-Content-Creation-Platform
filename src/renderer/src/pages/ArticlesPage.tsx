@@ -5,9 +5,9 @@ import { BasicRichTextEditor, canSafelyUseBasicRichText, type BasicRichTextEdito
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import MarkdownIt from 'markdown-it'
 import {
-  AlertTriangle, BookOpenText, Check, ClipboardPaste, Download,
+  AlertTriangle, BookOpenText, Check, ChevronDown, ClipboardPaste, Download,
   FilePenLine, FilePlus2, FileUp, RotateCcw, Stethoscope,
-  Image, Info, LibraryBig, LoaderCircle, Lock, LockOpen, PenLine, Save, Search, Sliders, Sparkles,
+  Info, LibraryBig, LoaderCircle, Lock, LockOpen, PenLine, Save, Search, Sliders, Sparkles,
   Trash2, WandSparkles, X
 } from 'lucide-react'
 import type { AccountProfileSummary, Article, ArticleSummary, CreationRequest, GenerateArticlesInput, GenerateTitlesDigestResult, LayoutViolation, ReviseArticleInput, ReviseSelectionResult, Framework, Material, ProviderSummary, VisualAsset } from '../../../shared/contracts'
@@ -23,12 +23,14 @@ import { PageHeader } from '../components/PageHeader'
 import { Pagination } from '../components/Pagination'
 import { ImportDialog } from '../components/ImportDialog'
 import { SourceBadge } from '../components/SourceBadge'
+import { ReviewRevisionNotes } from '../components/ReviewRevisionNotes'
 import { CreationHistory } from '../components/CreationHistory'
 import { MaterialPicker } from '../components/MaterialPicker'
 import { useGenerationStream, isCancelError } from '../hooks/useGenerationStream'
 import { useEditorialDraft, useFrameworkDraft } from '../hooks/useEditorialDraft'
 import { frameworkIssue, frameworkOptions, frameworkTitle, manualArticleMarkdown, writingMaterials, writingOutline } from '../../../shared/editorial-context'
 import { useWorkDraft } from '../hooks/useWorkDraft'
+import { getDraftState } from '../lib/work-drafts'
 import { useReportWork } from '../active-work'
 import { resolveAccountSelection } from '../../../shared/creation-state'
 import { countArticleWords, estimateReadMinutes, runArticleChecks, type ArticleCheckReport } from '../../../shared/article-checker'
@@ -38,9 +40,9 @@ import { errorMessage, formatDate, markdownTitle, sanitizeHtml, SELECT_MODEL_MES
 
 const BLANK_ARTICLE = '# 未命名文章\n\n'
 
-interface ArticlesPageProps { accounts: AccountProfileSummary[]; providers: ProviderSummary[]; currentAccountId?: string; onNavigate(route: RouteId, params?: Record<string, string>): void; focusFrameworkId?: string; focusArticleId?: string; resumeComposer?: boolean; importMode?: boolean; onBlankRequested?(): void; dirtyOnly?: boolean; showDrafts?: boolean; showToast(toast: ToastState): void }
+interface ArticlesPageProps { accounts: AccountProfileSummary[]; providers: ProviderSummary[]; currentAccountId?: string; onNavigate(route: RouteId, params?: Record<string, string>): void; focusFrameworkId?: string; focusArticleId?: string; reviewTaskId?: string; resumeComposer?: boolean; importMode?: boolean; onBlankRequested?(): void; dirtyOnly?: boolean; showDrafts?: boolean; showToast(toast: ToastState): void }
 
-export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate, focusFrameworkId, focusArticleId, resumeComposer, importMode, onBlankRequested, dirtyOnly, showDrafts, showToast }: ArticlesPageProps): React.JSX.Element {
+export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate, focusFrameworkId, focusArticleId, reviewTaskId, resumeComposer, importMode, onBlankRequested, dirtyOnly, showDrafts, showToast }: ArticlesPageProps): React.JSX.Element {
   const { confirm, ConfirmPortal } = useConfirm()
   const stream = useGenerationStream('articles')
   const [articles, setArticles] = useState<ArticleSummary[]>([])
@@ -352,11 +354,71 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
     finally { setRetrying(false) }
   }
-  async function saveManual(): Promise<void> {
-    if (!selected || !draft.trim()) return
-    try { const persisted = await flush(); if (!persisted) return; const saved = await window.moliu.articles.commitDraft(selected.id, persisted.revision); if (activeArticle.current === selected.id) setSelected(saved); await markSaved({ currentVersionId: saved.currentVersionId, consumedContent: persisted.content }); await refresh(); showToast({ type: 'success', message: '手动编辑已保存为新版本' }) }
-    catch (error) { showToast({ type: 'error', message: `保存失败，内容仍留在本地草稿：${errorMessage(error)}` }) }
+  const [handoff, setHandoff] = useState<'publishing' | 'reviews' | 'visuals' | 'cards' | 'save'>()
+  const handoffBusy = useRef(false)
+  const canContinue = !handoff && !revising && draftStatus !== 'loading' && !draftConflict && Boolean(draft.trim())
+  // 下游页只接受库内快照；提交期间若继续输入或切换文章，留在原处，不把旧稿带过去。
+  async function saveManual(next: 'publishing' | 'reviews' | 'visuals' | 'cards' | 'save' = 'save'): Promise<void> {
+    if (!selected || !canContinue || handoffBusy.current || (next !== 'save' && selected.reviewCandidateOf)) return
+    handoffBusy.current = true
+    setHandoff(next)
+    const { id, currentVersionId } = selected
+    const isCurrent = () => mounted.current && activeArticle.current === id
+    try {
+      const persisted = await flush()
+      if (!isCurrent()) return
+      if (persisted && persisted.baseVersionId !== currentVersionId) throw new Error('本地草稿基于旧版本，请先对比并处理冲突')
+      let saved = selected
+      if (persisted && persisted.content !== selected.rawMarkdown) {
+        saved = await window.moliu.articles.commitDraft(id, persisted.revision)
+        if (isCurrent()) setSelected(saved)
+        await markSaved({ currentVersionId: saved.currentVersionId, consumedContent: persisted.content })
+        await refresh()
+      } else if (dirty) {
+        throw new Error('本地修改尚未写入，请重新保存')
+      }
+      if (!isCurrent()) return
+      if (next === 'save') { showToast({ type: 'success', message: '手动编辑已保存为新版本' }); return }
+      const latest = await window.moliu.articles.getSummary(id)
+      if (!isCurrent()) return
+      if (!latest || latest.currentVersionId !== saved.currentVersionId) {
+        await refresh()
+        throw new Error('正文已有变化，请核对最新版本再继续')
+      }
+      const live = getDraftState(id)
+      if (live.status !== 'saved' || (live.content !== undefined && live.content !== saved.rawMarkdown)) {
+        throw new Error('保存期间还有新的修改，请确认后再继续')
+      }
+      const editor = workspaceRef.current?.querySelector<HTMLTextAreaElement>('.article-markdown-editor')
+      if (next === 'publishing' && editor) {
+        try {
+          sessionStorage.setItem('moliu:preview-return', JSON.stringify({
+            id, version: saved.currentVersionId, start: editor.selectionStart, end: editor.selectionEnd, top: editor.scrollTop
+          }))
+        } catch { /* 编辑位置不影响正文保存 */ }
+      }
+      if (next === 'cards') onNavigate('publishing', { articleId: id, articleVersionId: saved.currentVersionId, platform: 'wechat-newspic', cardIntent: 'article' })
+      else onNavigate(next, { articleId: id })
+    } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
+    finally { handoffBusy.current = false; if (mounted.current) setHandoff(undefined) }
   }
+  useEffect(() => {
+    if (!focusArticleId || selected?.id !== focusArticleId || draftStatus !== 'saved') return
+    const frame = requestAnimationFrame(() => {
+      try {
+        const position = JSON.parse(sessionStorage.getItem('moliu:preview-return') || 'null')
+        if (position?.id !== focusArticleId) return
+        sessionStorage.removeItem('moliu:preview-return')
+        if (position.version !== selected.currentVersionId) return
+        const editor = workspaceRef.current?.querySelector<HTMLTextAreaElement>('.article-markdown-editor')
+        if (!editor) return
+        editor.focus({ preventScroll: true })
+        editor.setSelectionRange(position.start, position.end)
+        editor.scrollTop = position.top
+      } catch { /* 可选的位置恢复 */ }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [focusArticleId, selected?.id, selected?.currentVersionId, draftStatus])
   async function saveAsNew(): Promise<void> {
     if (!selected) return
     try {
@@ -443,7 +505,7 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
         <div className="article-list-results" ref={listResultsRef} aria-busy={listLoading}>
           {articles.length ? <VirtualList items={filteredArticles} estimateSize={() => 100} renderItem={(article) => (
             <button key={article.id} disabled={listLoading} aria-current={article.id === selectedId ? 'true' : undefined} className={`article-list-item ${article.id === selectedId ? 'active' : ''}`} onClick={() => { setSelectedId(article.id); setLibraryOpen(false) }}>
-              <span className={`badge ${article.status === 'locked' ? 'primary' : 'warning'}`}>{article.status === 'locked' ? '已锁定' : '草稿'}</span>
+              <span className={`badge ${article.status === 'locked' ? 'primary' : 'warning'}`}>{article.reviewCandidateOf ? '评审备选稿' : article.status === 'locked' ? '已锁定' : '草稿'}</span>
               <strong title={article.title}>{('draftTitle' in article && typeof article.draftTitle === 'string' && article.draftTitle) || article.title}</strong>
               <small>第 {article.versionCount} 版 · {formatDate(article.updatedAt)}</small>
               {article.hasWorkDraft && <em>本地暂存 · 待保存修改</em>}
@@ -466,11 +528,26 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
         <button className="button secondary" onClick={() => onNavigate('prompts', { promptKey: 'article.generate' })}>写作 Agent</button>
         {!compactLibrary && <button className="button secondary" onClick={() => onNavigate('frameworks')}><WandSparkles size={16} />内容框架</button>}
         {selected && !compactLibrary && <button className="button secondary compact focus-toggle" onClick={() => setFocused(value => !value)}>{focused ? '退出专注写作' : '专注写作'}</button>}
-        {selected && <button className="button secondary" onClick={() => onNavigate('publishing', { articleId: selected.id })}>准备发布</button>}
+        {selected?.reviewCandidateOf ? (
+          <button className="button primary" disabled={Boolean(handoff) || revising} onClick={() => onNavigate('reviews', {
+            articleId: selected.reviewCandidateOf!.articleId, compareCandidateId: selected.id
+          })}>回原文对比</button>
+        ) : selected && <>
+          <button className="button secondary" disabled={!canContinue} title={dirty ? '先保存修改再评审' : undefined} onClick={() => void saveManual('reviews')}><Check size={16} />{handoff === 'reviews' ? '正在保存…' : '去评审'}</button>
+          <details className="article-more-actions article-visual-actions"
+            onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.open = false }}
+            onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
+            <summary className="button secondary">{handoff === 'visuals' || handoff === 'cards' ? '正在保存…' : '配图与图文'}<ChevronDown size={16} aria-hidden="true" /></summary>
+            <div>
+              <button className="button ghost" disabled={!canContinue} onClick={event => { const details = event.currentTarget.closest('details'); details?.querySelector('summary')?.focus(); if (details) details.open = false; void saveManual('visuals') }}>为本文配图</button>
+              <button className="button ghost" disabled={!canContinue} onClick={event => { const details = event.currentTarget.closest('details'); details?.querySelector('summary')?.focus(); if (details) details.open = false; void saveManual('cards') }}>文章转图文</button>
+              {!canContinue && !handoff && <small className="article-visual-help">{draftConflict ? '请先处理正文版本冲突' : revising || draftStatus === 'loading' ? '请等待当前操作完成' : '请先写入正文'}</small>}
+            </div>
+          </details>
+          <button className="button primary" disabled={!canContinue} title={dirty ? '先保存修改再预览' : undefined} onClick={() => void saveManual('publishing')}>{handoff === 'publishing' ? '正在保存…' : '预览发布'}</button>
+        </>}
         {compactLibrary && <details className="article-more-actions" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}><summary className="button secondary">更多操作</summary><div onClick={(event) => { if ((event.target as HTMLElement).closest('button')) event.currentTarget.parentElement?.removeAttribute('open') }}><button className="button ghost" onClick={() => setFileImportOpen(true)}><FileUp size={16} />导入文章文件</button><button className="button ghost" onClick={() => onNavigate('frameworks')}><WandSparkles size={16} />内容框架</button>{selected && <button className="button ghost" onClick={() => setFocused(value => !value)}>{focused ? '退出专注写作' : '专注写作'}</button>}</div></details>}
-        {selected?.status === 'locked' && <>
-          <button className="button secondary" onClick={() => onNavigate('reviews', { articleId: selected.id })}><Check size={16} />去评审</button>
-          <button className="button secondary" onClick={() => onNavigate('visuals', { articleId: selected.id })}><Image size={16} />去配图</button>
+        {selected?.status === 'locked' && !selected.reviewCandidateOf && <>
           <button className="button secondary" onClick={() => onNavigate('layouts', { articleId: selected.id })}>去排版</button>
         </>}
       </>}
@@ -540,7 +617,10 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     {draftError && <p className="inline-alert" role="alert">{draftError}。请先保留正文副本，再重新加载。</p>}
     <section className="article-workbench page-workspace">
       {compactLibrary ? <ModalBase open={libraryOpen} onClose={() => setLibraryOpen(false)} titleId="article-library-title" className="article-library-dialog"><div className="article-list">{articleLibrary}</div></ModalBase> : <aside className="article-list" aria-label="文章列表">{articleLibrary}</aside>}
-      {selected && selected.id === selectedId ? <ArticleEditor key={selected.id} revisionModelControl={<label className="field"><span>改稿模型</span><Select ariaLabel="改稿模型" value={revisionTarget} onChange={setRevisionTarget} options={models.map(({provider,model}) => ({value: encodeModelTarget(provider.id, model.modelId),label:model.displayName,hint:provider.displayName}))} /></label>} revisionTarget={revisionTarget} hasModels={models.length > 0} showToast={showToast} article={selected} draft={draft} dirty={dirty} editorMode={editorMode} imageAssets={imageAssets} onAssetImported={asset => setImageAssets(current => [...current, asset])} instruction={instruction} alignFramework={alignFramework} count={revisionCount} revisionMode={revisionMode} onRevisionModeChange={value => revisionOptions.patch({ revisionMode: value })} onDraftChange={setDraft} loadingDraft={draftStatus === 'loading'} draftStatus={draftStatus} onDiscard={() => { void confirm({ title: '放弃修改', message: '确认放弃当前未保存修改？', danger: true, confirmLabel: '放弃修改' }).then(ok => { if (ok) void discard() }) }} onModeChange={setEditorMode} onInstructionChange={setInstruction} onAlignChange={value => revisionOptions.patch({ alignFramework: value })} onCountChange={value => revisionOptions.patch({ count: value })} onSave={() => void saveManual()} onRevise={() => void revise()} onLock={() => void toggleLock()} onRemove={() => void remove()} onRestore={(versionId) => void restore(versionId)} onRenameVersion={(versionId, label) => void renameVersion(versionId, label)} revising={revising} onExport={(format) => void exportAs(format)} /> : <div className="article-empty"><LibraryBig size={40} /><h3>{articles.length ? '没有匹配的文章' : '还没有文章'}</h3></div>}
+      {selected && selected.id === selectedId ? <ArticleEditor key={selected.id}
+        reviewTaskId={selected.id === focusArticleId ? reviewTaskId : undefined}
+        onCloseNotes={() => onNavigate('articles', { articleId: selected.id })}
+        revisionModelControl={<label className="field"><span>改稿模型</span><Select ariaLabel="改稿模型" value={revisionTarget} onChange={setRevisionTarget} options={models.map(({provider,model}) => ({value: encodeModelTarget(provider.id, model.modelId),label:model.displayName,hint:provider.displayName}))} /></label>} revisionTarget={revisionTarget} hasModels={models.length > 0} showToast={showToast} article={selected} draft={draft} dirty={dirty} editorMode={editorMode} imageAssets={imageAssets} onAssetImported={asset => setImageAssets(current => [...current, asset])} instruction={instruction} alignFramework={alignFramework} count={revisionCount} revisionMode={revisionMode} onRevisionModeChange={value => revisionOptions.patch({ revisionMode: value })} onDraftChange={setDraft} loadingDraft={draftStatus === 'loading'} draftStatus={draftStatus} onDiscard={() => { void confirm({ title: '放弃修改', message: '确认放弃当前未保存修改？', danger: true, confirmLabel: '放弃修改' }).then(ok => { if (ok) void discard() }) }} onModeChange={setEditorMode} onInstructionChange={setInstruction} onAlignChange={value => revisionOptions.patch({ alignFramework: value })} onCountChange={value => revisionOptions.patch({ count: value })} onSave={() => void saveManual()} onRevise={() => void revise()} onLock={() => void toggleLock()} onRemove={() => void remove()} onRestore={(versionId) => void restore(versionId)} onRenameVersion={(versionId, label) => void renameVersion(versionId, label)} revising={revising} onExport={(format) => void exportAs(format)} /> : <div className="article-empty"><LibraryBig size={40} /><h3>{articles.length ? '没有匹配的文章' : '还没有文章'}</h3></div>}
     </section>
     <ImportDraftDialog open={importOpen} busy={importing} onClose={() => setImportOpen(false)} onImport={(markdown, label) => void importArticle(markdown, label)} />
     <ImportDialog
@@ -560,7 +640,7 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
   </div>
 }
 
-function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showToast, article, draft, dirty, loadingDraft, draftStatus, editorMode, imageAssets, onAssetImported, instruction, alignFramework, count, revisionMode, onRevisionModeChange, onDraftChange, onDiscard, onModeChange, onInstructionChange, onAlignChange, onCountChange, onSave, onRevise, onLock, onRemove, onRestore, onRenameVersion, onExport, revising }: { revisionModelControl: ReactNode; revisionTarget: string; hasModels: boolean; showToast(toast: ToastState): void; article: Article; draft: string; dirty: boolean; loadingDraft: boolean; draftStatus: 'loading' | 'saving' | 'saved' | 'error'; editorMode: 'visual' | 'source' | 'split' | 'rich'; imageAssets: VisualAsset[]; onAssetImported(asset: VisualAsset): void; instruction: string; alignFramework: boolean; count: number; revisionMode: ReviseArticleInput['revisionMode']; onRevisionModeChange(value: ReviseArticleInput['revisionMode']): void; onDraftChange(value: string): void; onDiscard(): void; onModeChange(value: 'visual' | 'source' | 'split' | 'rich'): void; onInstructionChange(value: string): void; onAlignChange(value: boolean): void; onCountChange(value: number): void; onSave(): void; onRevise(): void; onLock(): void; onRemove(): void; onRestore(versionId: string): void; onRenameVersion(versionId: string, label: string): void; onExport(format: 'markdown' | 'html'): void; revising: boolean }): React.JSX.Element {
+function ArticleEditor({ reviewTaskId, onCloseNotes, revisionModelControl, revisionTarget, hasModels, showToast, article, draft, dirty, loadingDraft, draftStatus, editorMode, imageAssets, onAssetImported, instruction, alignFramework, count, revisionMode, onRevisionModeChange, onDraftChange, onDiscard, onModeChange, onInstructionChange, onAlignChange, onCountChange, onSave, onRevise, onLock, onRemove, onRestore, onRenameVersion, onExport, revising }: { reviewTaskId?: string; onCloseNotes(): void; revisionModelControl: ReactNode; revisionTarget: string; hasModels: boolean; showToast(toast: ToastState): void; article: Article; draft: string; dirty: boolean; loadingDraft: boolean; draftStatus: 'loading' | 'saving' | 'saved' | 'error'; editorMode: 'visual' | 'source' | 'split' | 'rich'; imageAssets: VisualAsset[]; onAssetImported(asset: VisualAsset): void; instruction: string; alignFramework: boolean; count: number; revisionMode: ReviseArticleInput['revisionMode']; onRevisionModeChange(value: ReviseArticleInput['revisionMode']): void; onDraftChange(value: string): void; onDiscard(): void; onModeChange(value: 'visual' | 'source' | 'split' | 'rich'): void; onInstructionChange(value: string): void; onAlignChange(value: boolean): void; onCountChange(value: number): void; onSave(): void; onRevise(): void; onLock(): void; onRemove(): void; onRestore(versionId: string): void; onRenameVersion(versionId: string, label: string): void; onExport(format: 'markdown' | 'html'): void; revising: boolean }): React.JSX.Element {
   const editorRef = useRef<HTMLTextAreaElement>(null)
   const richEditorRef = useRef<BasicRichTextEditorHandle>(null)
   const selectionArticleId = useRef<string | null>(null)
@@ -706,8 +786,23 @@ function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showTo
     if (index < 0) return
     onModeChange('source')
     requestAnimationFrame(() => {
-      editorRef.current?.focus()
-      editorRef.current?.setSelectionRange(index, index + anchor.length)
+      const input = editorRef.current
+      if (!input || input.value !== draft) return
+      input.focus()
+      input.setSelectionRange(index, index + anchor.length)
+      input.scrollIntoView({ block: 'nearest' })
+      // A textarea does not reliably scroll an off-screen programmatic selection
+      // into view. Measure the wrapped prefix in a temporary, noninteractive copy.
+      const ruler = input.cloneNode(false) as HTMLTextAreaElement
+      ruler.removeAttribute('name')
+      ruler.removeAttribute('aria-label')
+      ruler.setAttribute('aria-hidden', 'true')
+      ruler.tabIndex = -1
+      ruler.style.cssText = `position:fixed;visibility:hidden;pointer-events:none;left:0;top:0;height:1px;min-height:0;width:${input.clientWidth}px;overflow:hidden;`
+      ruler.value = draft.slice(0, index) + 'x'
+      input.parentElement?.append(ruler)
+      input.scrollTop = Math.max(0, ruler.scrollHeight - input.clientHeight / 2)
+      ruler.remove()
       setSelectionRange({ start: index, end: index + anchor.length })
     })
   }
@@ -751,9 +846,14 @@ function ArticleEditor({ revisionModelControl, revisionTarget, hasModels, showTo
             <textarea ref={editorRef} onSelect={syncSelection} onKeyUp={syncSelection} onMouseUp={syncSelection} disabled={loadingDraft} maxLength={190000} className="article-markdown-editor" name="articleMarkdown" aria-label="正文 Markdown 编辑器" autoComplete="off" value={draft} onChange={(event) => onDraftChange(event.target.value)} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); onSave() } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openSelectionRevise() } }} spellCheck />
             {editorMode === 'split' && <WechatLivePreview articleId={article.id} markdown={draft} />}
           </div>
-        ) : <MarkdownPreview markdown={draft} />}</div><aside className="article-rail desk-rail"><h4 className="article-rail-title rail-h">智能改稿</h4><section className="article-revision">{revisionModelControl}<label className="field article-revision-instruction"><span>要求</span><textarea name="instruction" autoComplete="off" rows={3} value={instruction} maxLength={8000} onChange={(event) => onInstructionChange(event.target.value)} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); onRevise() } }} placeholder="输入改稿要求（Ctrl+Enter 生成改稿）" /></label><footer><div className="field"><span className="field-label">改稿方式</span><Segmented ariaLabel="改稿方式" value={revisionMode} onChange={value => onRevisionModeChange(value)} options={[{ value: "new-version", label: "新版本" }, { value: "new-candidates", label: "独立备选稿" }]} /></div><details className="article-revision-advanced"><summary>高级选项</summary><label><input type="checkbox" name="alignFramework" autoComplete="off" checked={alignFramework} onChange={(event) => onAlignChange(event.target.checked)} />对齐框架</label><div className="field"><span className="field-label">候选数</span><Segmented ariaLabel="改稿候选数" value={String(count)} onChange={value => onCountChange(Number(value))} options={[1, 2, 3].map((value) => ({ value: String(value), label: `${value} 个` }))} /></div></details><button className="button secondary" disabled={revising || !instruction.trim()} onClick={onRevise}>{revising ? <LoaderCircle size={16} className="spin" /> : <Sparkles size={16} />}{revising ? '正在改稿…' : '生成改稿'}</button></footer></section><h4 className="article-rail-title rail-gap">版本历史 · {article.versionCount}</h4><section className="article-history">{article.versions.map((version) => <div key={version.id} className={version.id === article.currentVersionId ? "article-history-current" : ""} aria-current={version.id === article.currentVersionId ? "true" : undefined}><span>{version.label || `第 ${version.versionNumber} 版`}</span><strong>{version.source === 'generate' ? '智能写作' : version.source === 'revise' ? '智能改稿' : version.source === 'manual' ? '手动编辑' : '恢复版本'}</strong><small>{version.model || '本地'} · {formatDate(version.createdAt)}{version.label ? ` · 第 ${version.versionNumber} 版` : ''}</small><div className="article-history-actions">{namingId === version.id ? <input className="article-version-name" name={`versionName-${version.versionNumber}`} autoComplete="off" defaultValue={version.label ?? ''} maxLength={60} placeholder="给这一版起个名字，回车保存" aria-label={`命名第 ${version.versionNumber} 版`} autoFocus onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); nameCancelRef.current = version.id; setNamingId(''); return } if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }} onBlur={(event) => { const value = event.currentTarget.value; if (nameCancelRef.current === version.id) nameCancelRef.current = ''; else onRenameVersion(version.id, value); setNamingId('') }} /> : <button className="button ghost compact" onClick={() => setNamingId(version.id)}>{version.label ? '改名' : '命名'}</button>}<button className="button ghost compact" onClick={() => setCompareId(version.id)}>对比</button>{version.id !== article.currentVersionId && <button className="button ghost compact" onClick={() => onRestore(version.id)}>恢复</button>}</div></div>)}</section>
+        ) : <MarkdownPreview markdown={draft} />}</div>
+      <aside className="article-rail desk-rail" data-review-notes={Boolean(reviewTaskId)}>
+      {reviewTaskId ? <ReviewRevisionNotes key={reviewTaskId} article={article} taskId={reviewTaskId} draft={draft}
+        loading={loadingDraft} onLocate={locateAnchor} onClose={onCloseNotes} /> : <>
+      <h4 className="article-rail-title rail-h">智能改稿</h4><section className="article-revision">{revisionModelControl}<label className="field article-revision-instruction"><span>要求</span><textarea name="instruction" autoComplete="off" rows={3} value={instruction} maxLength={8000} onChange={(event) => onInstructionChange(event.target.value)} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); onRevise() } }} placeholder="输入改稿要求（Ctrl+Enter 生成改稿）" /></label><footer><div className="field"><span className="field-label">改稿方式</span><Segmented ariaLabel="改稿方式" value={revisionMode} onChange={value => onRevisionModeChange(value)} options={[{ value: "new-version", label: "新版本" }, { value: "new-candidates", label: "独立备选稿" }]} /></div><details className="article-revision-advanced"><summary>高级选项</summary><label><input type="checkbox" name="alignFramework" autoComplete="off" checked={alignFramework} onChange={(event) => onAlignChange(event.target.checked)} />对齐框架</label><div className="field"><span className="field-label">候选数</span><Segmented ariaLabel="改稿候选数" value={String(count)} onChange={value => onCountChange(Number(value))} options={[1, 2, 3].map((value) => ({ value: String(value), label: `${value} 个` }))} /></div></details><button className="button secondary" disabled={revising || !instruction.trim()} onClick={onRevise}>{revising ? <LoaderCircle size={16} className="spin" /> : <Sparkles size={16} />}{revising ? '正在改稿…' : '生成改稿'}</button></footer></section><h4 className="article-rail-title rail-gap">版本历史 · {article.versionCount}</h4><section className="article-history">{article.versions.map((version) => <div key={version.id} className={version.id === article.currentVersionId ? "article-history-current" : ""} aria-current={version.id === article.currentVersionId ? "true" : undefined}><span>{version.label || `第 ${version.versionNumber} 版`}</span><strong>{version.source === 'generate' ? '智能写作' : version.source === 'revise' ? '智能改稿' : version.source === 'manual' ? '手动编辑' : '恢复版本'}</strong><small>{version.model || '本地'} · {formatDate(version.createdAt)}{version.label ? ` · 第 ${version.versionNumber} 版` : ''}</small><div className="article-history-actions">{namingId === version.id ? <input className="article-version-name" name={`versionName-${version.versionNumber}`} autoComplete="off" defaultValue={version.label ?? ''} maxLength={60} placeholder="给这一版起个名字，回车保存" aria-label={`命名第 ${version.versionNumber} 版`} autoFocus onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); nameCancelRef.current = version.id; setNamingId(''); return } if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }} onBlur={(event) => { const value = event.currentTarget.value; if (nameCancelRef.current === version.id) nameCancelRef.current = ''; else onRenameVersion(version.id, value); setNamingId('') }} /> : <button className="button ghost compact" onClick={() => setNamingId(version.id)}>{version.label ? '改名' : '命名'}</button>}<button className="button ghost compact" onClick={() => setCompareId(version.id)}>对比</button>{version.id !== article.currentVersionId && <button className="button ghost compact" onClick={() => onRestore(version.id)}>恢复</button>}</div></div>)}</section>
       <FactCheckPanel article={article} dirty={dirty} onLocate={(start, end) => { onModeChange('source'); requestAnimationFrame(() => { editorRef.current?.focus(); editorRef.current?.setSelectionRange(start, end) }) }} />
-</aside>
+      </>}
+      </aside>
       <ModalBase open={Boolean(compareVersion)} onClose={() => setCompareId('')} titleId="article-diff-title" scrollBody className="version-diff-dialog article-diff-dialog">
         {compareVersion && <>
           <h2 id="article-diff-title">{compareVersion.label || `第 ${compareVersion.versionNumber} 版`} ↔ 屏幕上的正文</h2>

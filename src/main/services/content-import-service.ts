@@ -1188,7 +1188,10 @@ export class ContentImportService {
               articleId: article.id,
               layoutId: layout.id,
               appId: fields.appId ?? existing?.appId ?? this.database.getWechatPublishChannel().appId,
-              ...(publishTitle || existing?.publishTitle ? { publishTitle: publishTitle || existing?.publishTitle } : {}),
+              ...(publishTitle || existing?.publishTitle ? {
+                publishTitle: publishTitle || existing?.publishTitle,
+                publishTitleVersionId: publishTitle && publishTitle !== existing?.publishTitle ? layout.articleVersionId : existing?.publishTitleVersionId
+              } : {}),
               coverAssetId: fields.coverAssetId ?? existing?.coverAssetId ?? '',
               thumbMediaId: fields.thumbMediaId ?? existing?.thumbMediaId ?? '',
               author: fields.author ?? existing?.author ?? '',

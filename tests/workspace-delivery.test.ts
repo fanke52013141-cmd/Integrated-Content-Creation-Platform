@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AppDatabase } from '../src/main/database.js'
 import { WorkspaceService } from '../src/main/services/workspace-service.js'
+import { renderLayoutMarkdown } from '../src/main/services/article-layout-service.js'
 import type { GenerationDomain, GenerationTask } from '../src/shared/contracts.js'
 
 /** 导出与备份的默认路径会弹原生目录框，测试里固定为「用户取消」 */
@@ -108,6 +109,47 @@ describe('生成任务台账', () => {
 })
 
 describe('本地导出', () => {
+  it('鹅黄透印的公众号导出稿在手机端按真实宽度显示，桌面限宽；图标和用户配图均能离线打开', async () => {
+    const root = tempDataDir('goose-export')
+    const db = new AppDatabase(':memory:')
+    try {
+      const rawMarkdown = '# 记忆 & 上下文\n\n::: key\n先记住这一句。\n:::\n\n![封面](moliu-asset://assets/photo.png)'
+      const article = db.saveArticle({ materialIds: [], manualOutline: '', status: 'locked', source: 'manual', rawMarkdown })
+      writeFileSync(join(root, 'images', 'photo.png'), TINY_PNG)
+      const { title, html, plainText } = renderLayoutMarkdown(rawMarkdown, 'wechat', 'goose-paper')
+      const layout = db.saveArticleLayout({
+        articleId: article.id, articleVersionId: article.currentVersionId, articleStatusSnapshot: 'locked',
+        platform: 'wechat', title, html, plainText, themeId: 'goose-paper'
+      })
+      const result = await new WorkspaceService(db, root).exportLayout({ layoutId: layout.id, targetDir: root })
+      const file = readFileSync(result.path!, 'utf8')
+      expect(file).toContain('<title>记忆 &amp; 上下文</title>')
+      expect(file).toContain('<meta name="viewport" content="width=device-width, initial-scale=1">')
+      expect(file).toMatch(/<body style="[^"]*margin:0 auto;max-width:390px;/)
+      expect(file.match(/src="data:image\/png;base64,/g)).toHaveLength(2)
+      expect(file).toContain(TINY_PNG.toString('base64'))
+      expect(file).not.toContain('moliu-asset://')
+      expect(db.getArticleLayout(layout.id)?.html).toBe(html)
+    } finally { db.close() }
+  })
+
+  it('其他主题和通用网页的导出不强制套用鹅黄手机栏宽', async () => {
+    const db = new AppDatabase(':memory:')
+    const root = tempDataDir('export-shell')
+    try {
+      const article = db.saveArticle({ materialIds: [], manualOutline: '', status: 'locked', source: 'manual', rawMarkdown: '# 普通文章' })
+      const workspace = new WorkspaceService(db, root)
+      for (const [platform, themeId] of [['web', 'goose-paper'], ['wechat', 'editorial']] as const) {
+        const layout = db.saveArticleLayout({
+          articleId: article.id, articleVersionId: article.currentVersionId, articleStatusSnapshot: 'locked',
+          platform, themeId, title: '普通文章', html: '<p>原文</p>', plainText: '原文'
+        })
+        const result = await workspace.exportLayout({ layoutId: layout.id, targetDir: root })
+        expect(readFileSync(result.path!, 'utf8')).toContain('<body><p>原文</p></body>')
+      }
+    } finally { db.close() }
+  })
+
   it('导出 Markdown 与内嵌图片的自包含 HTML', async () => {
     const dataPath = tempDataDir('export')
     const database = new AppDatabase(join(dataPath, 'moliu.db'))

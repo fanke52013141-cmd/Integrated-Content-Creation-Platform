@@ -31,7 +31,7 @@ function makeGateway(): ModelGateway {
       if (system.includes('配图编辑')) {
         return respond({ reasoning: '给横评配一张封面和一张正文图', pictures: [
           { kind: 'cover', subject: '横评封面', purpose: '点题', blockIndex: 0, ratio: '21:9', alt: '封面', priority: 'required' },
-          { kind: 'inline', subject: '导出格式对比', purpose: '呼应第一款工具段落', blockIndex: 1, ratio: '16:9', alt: '对比图', priority: 'optional' }
+          { kind: 'inline', subject: '导出格式对比', purpose: '呼应第一款工具段落', blockIndex: 1, ratio: '16:9', alt: '对比图', priority: 'required' }
         ] })
       }
       if (system.includes('可直接生图')) {

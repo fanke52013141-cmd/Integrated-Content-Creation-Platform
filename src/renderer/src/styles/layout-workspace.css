@@ -44,7 +44,8 @@
 .layout-setup .layout-composer { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 /* 平台和主题共享一行，合集模板独占一行。 */
 .layout-setup .layout-composer > * { grid-column: 1 / -1; min-width: 0; }
-.layout-setup .layout-composer:has(.layout-theme-field) > :is(.layout-platform-field, .layout-theme-field) { grid-column: auto; }
+.account-template-picker { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-md); }
+.account-template-picker .field { width: min(100%, 340px); }
 .layout-setup .layout-composer > details > summary { cursor: pointer; color: var(--text-secondary); }
 .layout-setup .layout-composer > details[open] > :not(summary) { margin-top: var(--space-md); }
 .layout-advanced-options { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
@@ -99,3 +100,48 @@
   .layout-generate { position: sticky; bottom: 0; z-index: 1; background: var(--surface); border-radius: 0 0 var(--workspace-card-radius) var(--workspace-card-radius); }
   .page > .layout-page-workspace { scroll-padding-bottom: 72px; }
 }
+
+/* 快捷预览和独立排版共用标注操作；收起逐段列表，不挤占手机预览。 */
+.semantic-layout-control { display: grid; min-width: 0; gap: var(--space-sm); }
+.semantic-layout-control :is(.micro-copy, .semantic-labels) { margin: 0; }
+.semantic-layout-control summary { font-size: 13px; color: var(--text-secondary); cursor: pointer; }
+.semantic-layout-control .semantic-labels { padding: 0; max-height: 280px; overflow: auto; }
+.semantic-labels > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-sm);
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  padding-block: 12px;
+}
+.semantic-excerpt {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.layout-advanced-options > .semantic-layout-control { margin-top: var(--space-sm); }
+.annotation-form, .annotation-picks > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.annotation-form { margin-top: var(--space-md); }
+.annotation-form > :first-child { grid-column: 1 / -1; }
+.annotation-picks { margin: var(--space-sm) 0; padding: 0; }
+.annotation-pick {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  min-height: 32px;
+  padding-inline: 4px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.annotation-pick > strong { flex: none; color: var(--primary); }
+.annotation-pick > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.annotation-pick:is(:hover, [aria-pressed="true"]) { background: var(--surface-subtle); }

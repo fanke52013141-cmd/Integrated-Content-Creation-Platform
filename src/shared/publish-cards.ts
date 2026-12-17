@@ -10,6 +10,10 @@ export function resolvePublishView(value: string | null): PublishView {
   return PUBLISH_VIEWS.find(view => view.id === value)?.id ?? 'wechat'
 }
 export type CardPageType = 'cover' | 'point' | 'steps' | 'screenshot' | 'image'
+export const CARD_SOURCE_AI_MAX_LENGTH = 20_000
+export const CARD_IMPORT_IMAGE_MAX_BYTES = 10 * 1024 * 1024
+export const CARD_IMPORT_TOTAL_MAX_BYTES = 32_000_000
+export type CardArticleMode = 'original' | 'summary' | 'images'
 export type CardAngle = 'update' | 'tutorial' | 'comparison' | 'custom'
 
 export interface CardPage {
@@ -86,6 +90,7 @@ export interface PublishCardsApi {
   importPackage(): Promise<CardGroup | null>
   exportEditable(group: CardGroup): Promise<string | null>
   generate(input: CardGenerationInput): Promise<CardGroup>
+  paginateArticle(articleId: string, versionId: string): Promise<CardGroup>
   fromArticleImages(articleId: string, versionId: string): Promise<CardGroup>
   deliver(input: CardDeliveryInput): Promise<CardGroup | null>
   resolve(input: CardDeliveryResolution): Promise<CardGroup>

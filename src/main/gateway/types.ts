@@ -16,6 +16,8 @@ export class GatewayError extends Error {
   retryAfterMs?: number
   /** 明确不可自动重试（例如额度已耗尽的 429）；未设置时按错误类型判断 */
   retryable?: boolean
+  /** 图片提交可能已受理，不允许当作明确失败重新提交。 */
+  imageResultPending?: boolean
   constructor(
     public readonly kind: GatewayErrorKind,
     message: string,
