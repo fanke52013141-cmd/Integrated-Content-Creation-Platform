@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { electron } from './lib/electron-test.mjs'
 import { capture } from './lib/evidence.mjs'
 
-const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==','base64')
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQmG36HwADfwHg2WmMcAAAAABJRU5ErkJggg==','base64')
 const calls = { planning:0, prompts:0, image:0, edit:0, upload:0, vision:0 }
 const server = createServer(async(req,res)=>{
   let raw='';for await(const chunk of req) raw+=chunk
