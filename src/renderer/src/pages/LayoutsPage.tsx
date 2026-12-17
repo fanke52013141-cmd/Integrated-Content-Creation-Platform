@@ -11,7 +11,7 @@ import { PageHeader } from '../components/PageHeader'
 import { SourceBadge } from '../components/SourceBadge'
 import { EmptyState } from '../components/EmptyState'
 import { useConfirm } from '../components/useConfirm'
-import { errorMessage, formatDate, markdownTitle, NEED_ARTICLE_MESSAGE } from '../lib'
+import { errorMessage, formatDate, markdownTitle } from '../lib'
 import { orderThemesByRecency, resolveLayoutSelection } from '../../../shared/creation-state'
 import { useReportWork } from '../active-work'
 import { layoutIdentityLabel, publishLayoutParams } from '../../../shared/publish-layout'
@@ -511,7 +511,6 @@ export function LayoutsPage({ onNavigate, focusArticleId, initialPlatform = 'wec
       <EmptyState
         icon={FileText}
         title="还没有可排版的文章"
-        description={NEED_ARTICLE_MESSAGE}
         actionLabel="去文章创作"
         onAction={() => onNavigate('articles')}
       />
@@ -789,7 +788,7 @@ export function LayoutsPage({ onNavigate, focusArticleId, initialPlatform = 'wec
               </div>
             ) : (
               <EmptyState icon={FileText} title={`当前正文还没有${platformNames[platform]}排版稿`}
-                description={articleLayouts.length ? '可选择历史稿查看或沿用其版式重新排版。' : '生成后可在这里预览并导出。'} />
+                description={articleLayouts.length ? '可选择历史稿或沿用版式。' : undefined} />
             )}
           </section>
         </section>

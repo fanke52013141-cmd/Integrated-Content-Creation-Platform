@@ -353,31 +353,33 @@ function CardWorkspace({ focusArticleId, focusCardBuilder, showToast, platform, 
       }}><option value="">新卡片组</option>{groups.map(item => <option key={item.id} value={item.id}>{item.title || '未命名卡片组'}</option>)}</select></label>
       <button className="button secondary" disabled={busy} onClick={() => void replace(createCardGroup)}>手动新建</button>
       <button className="button secondary" disabled={busy} aria-expanded={showImport} onClick={() => setShowImport(value => !value)}>导入素材</button>
-        <button className="button ghost" disabled={busy || !group.pages.length} onClick={() => void replace(() => ({
+      {group.pages.length > 0 && <>
+        <button className="button ghost" disabled={busy} onClick={() => void replace(() => ({
           ...group, id: crypto.randomUUID(), updatedAt: '', title: group.title ? `${group.title}（副本）`.slice(0, 120) : '', deliveries: []
         }))}>复制卡片组</button>
-        <button className="button ghost" disabled={busy || !group.pages.length} onClick={() => void run(async () => { await api.exportEditable(await persist()) })}>导出可编辑数据</button>
+        <button className="button ghost" disabled={busy} onClick={() => void run(async () => { await api.exportEditable(await persist()) })}>导出可编辑数据</button>
+      </>}
       {dirty && <span role="status">有未保存修改</span>}
       {platform === 'wechat-newspic' && <span>{canPush ? `目标公众号 ${channel.appId}` : '验证公众号连接后即可推送草稿'}</span>}
     </div>
-    {showImport && <div className="card-workspace-tools">
+    {showImport && <div className="card-workspace-tools card-import-tools">
       <button className="button secondary" disabled={busy} onClick={() => void replace(() => api.importPackage())}>导入发布包</button>
-      <label>导入现成图片 <input type="file" multiple accept="image/png,image/jpeg" disabled={busy} onChange={event => {
+      <label className="field"><span>导入现成图片</span><input type="file" multiple accept="image/png,image/jpeg" disabled={busy} onChange={event => {
         const files = Array.from(event.currentTarget.files ?? [])
         event.currentTarget.value = ''
         if (files.length) addImages(files)
       }} /></label>
-      <label>选择卡片组 JSON <input type="file" accept=".json" disabled={busy} onChange={event => {
+      <label className="field"><span>选择卡片组 JSON</span><input type="file" accept=".json" disabled={busy} onChange={event => {
         const file = event.currentTarget.files?.[0]
         if (file && file.size <= 64_000_000) void replace(async () => api.previewImport(await file.text()))
         else if (file) showToast({ type: 'warning', message: '卡片组文件超过导入上限' })
         event.currentTarget.value = ''
       }} /></label>
-      <label>或粘贴 JSON <textarea value={importText} onChange={event => setImportText(event.target.value)} disabled={busy} /></label>
+      <label className="field"><span>粘贴 JSON</span><textarea value={importText} onChange={event => setImportText(event.target.value)} disabled={busy} /></label>
       <button className="button secondary" disabled={busy || !importText.trim()} onClick={() => void replace(() => api.previewImport(importText))}>预览导入</button>
     </div>}
     <section className="card-workspace-disclosure card-article-builder" aria-label="从文章制作多页图文">
-      <div className="card-article-builder-intro"><h2 ref={builderHeading} tabIndex={-1}>从文章制作多页图文</h2><p>先制作，再预览和导出；不会修改原文或自动发布。</p></div>
+      <div className="card-article-builder-intro"><h2 ref={builderHeading} tabIndex={-1}>从文章制作多页图文</h2><p>不修改原文，也不自动发布。</p></div>
       <div className="card-article-layout">
         <div className="field card-workspace-source"><span>1. 来源文章</span><ArticlePicker value={articleId} disabled={busy} onChange={value => { setArticle(value === articleId ? article : null); setArticleId(value); setBuildError('') }} /></div>
         <fieldset className="card-article-choices">
@@ -427,7 +429,7 @@ function CardWorkspace({ focusArticleId, focusCardBuilder, showToast, platform, 
     <div className="card-workspace-editor-column">
     <section className="xiaohongshu-gallery" aria-label={isXiaohongshu ? '小红书图片预览' : '小绿书图片预览'}>
       <header className="xiaohongshu-gallery-head">
-        <h2 ref={previewHeading} tabIndex={-1}>{isXiaohongshu ? '笔记图片' : '小绿书预览'} <small>{previewPages.length} 张</small></h2>
+        <h2 ref={previewHeading} tabIndex={-1}>{isXiaohongshu ? '笔记图片' : '小绿书预览'} {previewPages.length > 0 && <small>{previewPages.length} 张</small>}</h2>
         <button type="button" className="button secondary compact" aria-expanded={editingCards}
           onClick={() => setEditingCards(value => !value)}>{editingCards ? '收起卡片编辑' : '编辑卡片'}</button>
       </header>
@@ -444,7 +446,7 @@ function CardWorkspace({ focusArticleId, focusCardBuilder, showToast, platform, 
           </figure>
         </li>)}
       </ol> : <div className="xiaohongshu-gallery-empty">
-        <p>{group.pages.length ? '请在发布设置中选择要交付的图片。' : '还没有图文卡片。先从文章制作，或手动添加。'}</p>
+        <p>{group.pages.length ? '请在发布设置中选择要交付的图片。' : '暂无图文卡片'}</p>
         {!group.pages.length && <button type="button" className="button secondary compact"
           onClick={() => builderHeading.current?.focus()}>返回制作区</button>}
       </div>}

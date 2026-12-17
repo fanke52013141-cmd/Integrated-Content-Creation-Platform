@@ -2,7 +2,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: var(--space-md);
 }
 
 .page:is(.publishing-page, .card-workspace)[hidden] {
@@ -14,7 +14,7 @@
 }
 
 .card-workspace-toolbar {
-  padding: 0.25rem 1rem;
+  padding: var(--space-sm) var(--workspace-card-inset);
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
@@ -24,8 +24,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
   align-items: start;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
+  gap: var(--space-md);
 }
 
 .card-workspace-editor-column,
@@ -36,12 +35,12 @@
 .card-workspace-delivery-column {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
+  gap: var(--space-md);
 }
 
 .xiaohongshu-gallery {
-  min-height: 240px;
-  padding: 1rem;
+  min-height: 144px;
+  padding: var(--workspace-card-inset);
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
@@ -75,7 +74,7 @@
 .xiaohongshu-gallery-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 0.75rem;
+  gap: var(--space-md);
   padding: 0;
   margin: 0;
   list-style: none;
@@ -221,7 +220,7 @@
 .card-article-mode small { display: block; margin-top: 3px; line-height: 1.35; color: var(--muted, #625e55); }
 
 /* Article conversion is a task, not an undifferentiated toolbar. */
-.card-article-builder { margin-block: .75rem; padding: 1rem; }
+.card-article-builder { margin-block: var(--space-md) var(--space-sm); padding: var(--workspace-card-inset); }
 .card-article-builder-intro h2, .xiaohongshu-gallery-head h2 { scroll-margin-top: 1rem; }
 .card-article-builder-intro p { color: var(--text-secondary); }
 .card-article-layout {
@@ -306,3 +305,7 @@
 .card-preview-source strong { color: var(--text); }
 .card-preview-source :is(strong, span) { min-width: 0; overflow-wrap: anywhere; }
 .card-preview-source-note { color: var(--primary, #756012); }
+
+.card-import-tools { align-items: end; gap: var(--space-sm) var(--space-md); margin-block: var(--space-md); }
+.card-import-tools .field { flex: 1 1 190px; min-width: 0; }
+.card-import-tools input[type="file"] { max-width: 100%; }
