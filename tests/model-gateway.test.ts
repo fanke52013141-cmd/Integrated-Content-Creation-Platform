@@ -467,6 +467,8 @@ describe('ModelGateway.chat - 端点构建边界', () => {
   })
 })
 
+const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQmG36HwADfwHg2WmMcAAAAABJRU5ErkJggg=='
+
 describe('ModelGateway.generateImage - 比例制请求', () => {
   const imageProvider = () => makeProvider({
     capabilities: { chat: true, jsonMode: true, streaming: false, vision: false, image: true }
@@ -477,7 +479,7 @@ describe('ModelGateway.generateImage - 比例制请求', () => {
     let body: Record<string, unknown> | undefined
     vi.stubGlobal('fetch', vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       body = JSON.parse(String(init?.body)) as Record<string, unknown>
-      return jsonResponse({ data: [{ b64_json: 'AAAA' }], model: 'gpt-image-2-vip' })
+      return jsonResponse({ data: [{ b64_json: PNG_BASE64 }], model: 'gpt-image-2-vip' })
     }))
 
     const result = await gateway.generateImage({
@@ -489,7 +491,7 @@ describe('ModelGateway.generateImage - 比例制请求', () => {
       model: 'gpt-image-2-vip', prompt: '中文提示词', size: '21:9', quality: 'low', resolution: '1k', n: 1
     })
     expect(String(body!.size)).not.toMatch(/x/i)
-    expect(result.base64).toBe('AAAA')
+    expect(result.base64).toBe(PNG_BASE64)
   })
 
   it('像素尺寸会换算成最简比例', async () => {
@@ -497,7 +499,7 @@ describe('ModelGateway.generateImage - 比例制请求', () => {
     let body: Record<string, unknown> | undefined
     vi.stubGlobal('fetch', vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       body = JSON.parse(String(init?.body)) as Record<string, unknown>
-      return jsonResponse({ data: [{ b64_json: 'AAAA' }] })
+      return jsonResponse({ data: [{ b64_json: PNG_BASE64 }] })
     }))
 
     await gateway.generateImage({
@@ -512,7 +514,7 @@ describe('ModelGateway.generateImage - 比例制请求', () => {
     let body: Record<string, unknown> | undefined
     vi.stubGlobal('fetch', vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       body = JSON.parse(String(init?.body)) as Record<string, unknown>
-      return jsonResponse({ data: [{ b64_json: 'AAAA' }] })
+      return jsonResponse({ data: [{ b64_json: PNG_BASE64 }] })
     }))
 
     await gateway.generateImage({
@@ -551,7 +553,7 @@ describe('ModelGateway.generateImage - 比例制请求', () => {
     vi.stubGlobal('fetch', fetchMock)
     await expect(gateway.generateImage({ providerId: 'provider-1', model: 'gpt-image-2', prompt: 'p' }))
       .rejects.toMatchObject({ status, ...(status === 429 ? {} : { imageResultPending: true, retryable: false }) })
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/images/generations'), expect.objectContaining({ method: 'POST', redirect: 'error' }))
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/images/generations'), expect.objectContaining({ method: 'POST', redirect: 'manual' }))
     expect(database.recordModelCall).toHaveBeenCalledOnce()
   })
 
@@ -571,14 +573,14 @@ describe('ModelGateway.generateImage - 比例制请求', () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ task_id: 'id/a' }))
       .mockResolvedValueOnce(jsonResponse({ message: 'lookup unavailable' }, 503))
-      .mockResolvedValueOnce(jsonResponse({ status: 'completed', result: { data: [{ b64_json: 'AAAA' }] } }))
+      .mockResolvedValueOnce(jsonResponse({ status: 'completed', result: { data: [{ b64_json: PNG_BASE64 }] } }))
     vi.stubGlobal('fetch', fetchMock)
     const input = { providerId: 'provider-1', model: 'gpt-image-2', prompt: 'p' }
     await expect(gateway.generateImage({ ...input, onTaskCreated: taskCreated }))
       .rejects.toMatchObject({ imageResultPending: true, message: expect.stringContaining('续查原任务') })
     expect(taskCreated).toHaveBeenCalledExactlyOnceWith('id/a')
     expect(database.recordModelCall).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'id/a', success: false }))
-    await expect(gateway.resumeImageTask({ ...input, taskId: 'id/a' })).resolves.toMatchObject({ base64: 'AAAA', taskId: 'id/a' })
+    await expect(gateway.resumeImageTask({ ...input, taskId: 'id/a' })).resolves.toMatchObject({ base64: PNG_BASE64, taskId: 'id/a' })
     expect(fetchMock.mock.calls.map(([url, options]) => [String(url), options?.method ?? 'GET'])).toEqual([
       [expect.stringMatching(/generations$/), 'POST'],
       [expect.stringMatching(/generations\/id%2Fa$/), 'GET'],
@@ -590,7 +592,7 @@ describe('ModelGateway.generateImage - 比例制请求', () => {
     const { gateway } = makeGateway(imageProvider())
     const fetchMock = vi.fn(async (url: string | URL | Request) => {
       const target = String(url)
-      if (target.includes('example.com')) return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { status: 200 })
+      if (target.includes('example.com')) return new Response(Uint8Array.from(Buffer.from(PNG_BASE64, 'base64')), { status: 200 })
       if (target.endsWith('/images/generations')) return jsonResponse({ id: 'tsk_1', status: 'pending' })
       return jsonResponse({
         id: 'tsk_1',
@@ -691,7 +693,7 @@ describe('透明背景与参考图编辑', () => {
     let body: Record<string, unknown> | undefined
     vi.stubGlobal('fetch', vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       body = JSON.parse(String(init?.body)) as Record<string, unknown>
-      return jsonResponse({ data: [{ b64_json: 'AAAA' }] })
+      return jsonResponse({ data: [{ b64_json: PNG_BASE64 }] })
     }))
 
     await gateway.generateImage({
@@ -714,7 +716,7 @@ describe('透明背景与参考图编辑', () => {
         return jsonResponse({ id: 'tsk_edit', status: 'pending' })
       }
       if (target.includes('example.com/out.png')) {
-        return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { status: 200 })
+        return new Response(Uint8Array.from(Buffer.from(PNG_BASE64, 'base64')), { status: 200 })
       }
       return jsonResponse({
         id: 'tsk_edit', status: 'completed',

@@ -2113,7 +2113,10 @@ export class AppDatabase {
 
   resumeGenerationTask(id: string): void { this.db.prepare("UPDATE generation_tasks SET status='running',finished_at=NULL,detail='' WHERE id=?").run(id) }
 
-  recheckImageTask(id: string): void { this.db.prepare("UPDATE image_tasks SET status='pending',error_message=NULL WHERE id=? AND status='failed'").run(id) }
+  recheckImageTask(id: string): void {
+    this.db.prepare(`UPDATE image_tasks SET status='pending',error_message=NULL WHERE id=?
+      AND (status='failed' OR (status='completed' AND NOT EXISTS (SELECT 1 FROM visual_assets WHERE id=image_tasks.asset_id)))`).run(id)
+  }
 
   getImageTask(id: string): { status: string; assetId?: string; error?: string } | null {
     const row = this.db.prepare('SELECT status,asset_id,error_message FROM image_tasks WHERE id=?').get(id)
@@ -2126,8 +2129,13 @@ export class AppDatabase {
   }
 
   completeImageTask(id: string, assetId: string, costUsd?: number): void {
-    this.db.prepare("UPDATE image_tasks SET status='completed', progress=100, asset_id=?, cost_usd=?, updated_at=? WHERE id=?")
+    this.db.prepare("UPDATE image_tasks SET status='completed', progress=100, asset_id=?, cost_usd=?, error_message=NULL, updated_at=? WHERE id=?")
       .run(assetId, costUsd ?? null, new Date().toISOString(), id)
+  }
+
+  noteImageTaskIssue(id: string, message: string): void {
+    this.db.prepare("UPDATE image_tasks SET error_message=?, updated_at=? WHERE id=? AND status IN ('pending','running')")
+      .run(message.slice(0, 2_000), new Date().toISOString(), id)
   }
 
   failImageTask(id: string, message: string): void {
@@ -2135,7 +2143,7 @@ export class AppDatabase {
       .run(message.slice(0, 2_000), new Date().toISOString(), id)
   }
 
-  /** 未完成的生图任务；超过 24 小时的视为失联，交给调用方清理 */
+  /** 未完成的生图任务；手动续查按原任务 ID 精确定位，不受开机恢复批次的限制 */
   listPendingImageTasks(limit = 20, taskId?: string): PendingImageTask[] {
     const rows = this.db.prepare(`
       SELECT * FROM image_tasks WHERE status IN ('pending','running')

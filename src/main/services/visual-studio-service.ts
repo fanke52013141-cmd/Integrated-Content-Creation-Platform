@@ -7,7 +7,7 @@ import { z } from 'zod'
 import type { PublishFormDraft } from '../../shared/contracts.js'
 import type { AppDatabase } from '../database.js'
 import type { ModelGateway } from '../gateway/model-gateway.js'
-import { GatewayError, type UnifiedMessage } from '../gateway/types.js'
+import { GatewayError, isConfirmedImageFailure, type UnifiedMessage } from '../gateway/types.js'
 import type { VisualAssetService } from './visual-asset-service.js'
 import type { ApplyVisualPreview, GeneratePictureInput, PictureBrief, PlanVisualsInput, StyleReference, VisualModelTarget, VisualPlan, VisualStyle, VisualStyleInput, StyleSampleTask, IndependentImageInput, IndependentImageJob, ReuseIndependentImageInput } from '../../shared/visual-studio.js'
 import { articleBlocks, styleDescription, pictureSignature, blockSimilarity, pictureIncluded } from '../../shared/visual-studio.js'
@@ -74,7 +74,7 @@ export class VisualStudioService {
       const reference=await this.importReference(Uint8Array.from(Buffer.from(result.base64,'base64')).buffer)
       this.store.saveSample({...task,status:'completed',reference});return reference
     } catch(error) {
-      this.store.saveSample({...task,status:'unknown',error:error instanceof Error?error.message:String(error)})
+      this.store.saveSample({...task,status:isConfirmedImageFailure(error)?'failed':'unknown',error:error instanceof Error?error.message:String(error)})
       throw error
     } finally {this.liveSamples.delete(task.id)}
   }
@@ -89,7 +89,7 @@ export class VisualStudioService {
           const result=await this.gateway.resumeImageTask({providerId:task.providerId,model:task.model,taskId:task.remoteTaskId,signal})
           const reference=await this.importReference(Uint8Array.from(Buffer.from(result.base64,'base64')).buffer)
           this.store.saveSample({...task,status:'completed',reference,error:undefined})
-        } catch(error) {this.store.saveSample({...task,status:'unknown',error:error instanceof Error?error.message:String(error)})}
+        } catch(error) {this.store.saveSample({...task,status:isConfirmedImageFailure(error)?'failed':'unknown',error:error instanceof Error?error.message:String(error)})}
       }
     } finally {this.checkingSamples=false}
   }
@@ -156,9 +156,7 @@ export class VisualStudioService {
     // whether the earlier provider job ran. Keep that job locked against a second POST.
     const knownNotSubmitted = !job.remoteTaskId && error instanceof GatewayError &&
       (error.kind === 'ProviderConfigError' || error.kind === 'AuthError')
-    const providerReportedFailure = error instanceof GatewayError &&
-      error.kind === 'ProviderError' && message.startsWith('生图任务失败：')
-    const status = knownNotSubmitted || providerReportedFailure ? 'failed' as const : 'unknown' as const
+    const status = knownNotSubmitted || isConfirmedImageFailure(error) ? 'failed' as const : 'unknown' as const
     const next = { ...job, status, error: message }
     this.store.saveIndependentJob(next)
     return next

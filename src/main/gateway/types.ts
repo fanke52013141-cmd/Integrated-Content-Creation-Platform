@@ -28,6 +28,21 @@ export class GatewayError extends Error {
   }
 }
 
+/** 生图 POST 通常计费且不幂等；HTTP/本地错误与供应商确认任务失败必须区分。 */
+export class ImageGatewayError extends GatewayError {
+  constructor(kind: GatewayErrorKind, message: string, readonly outcome: 'unknown' | 'failed', status?: number) {
+    super(kind, message, status)
+    this.imageResultPending = outcome === 'unknown'
+    this.retryable = false
+  }
+}
+
+export function isConfirmedImageFailure(error: unknown): boolean {
+  if (error instanceof ImageGatewayError) return error.outcome === 'failed'
+  // 兼容旧版即梦 CLI 适配器已有的、仅在明确失败状态产生的报文。
+  return error instanceof GatewayError && error.kind === 'ProviderError' && /^(?:即梦)?生图任务失败：/.test(error.message)
+}
+
 export function isCancelledError(error: unknown): error is GatewayError {
   return error instanceof GatewayError && error.kind === 'CancelledError'
 }
