@@ -274,16 +274,18 @@ export function MaterialsPage({
       <PageHeader
         title="素材库"
         leading={returnTo && <PageBackButton label="返回上一步" onClick={() => onNavigate(returnTo as RouteId, returnTo === 'articles' ? { resumeComposer: '1' } : undefined)} />}
-        actions={<>
+        tabs={
+          <div className="workspace-tabs" role="group" aria-label="素材视图">
+            <button aria-pressed={view === 'search'} onClick={() => setView('search')}>搜索素材</button>
+            <button aria-pressed={view === 'collection'} onClick={() => setView('collection')}>我的素材</button>
+          </div>
+        }
+        secondaryActions={<>
           <button className="button secondary" onClick={() => setUrlOpen(true)}><Link2 size={16} />抓取网页正文</button>
           <button className="button primary" onClick={() => setManualOpen(true)}><Upload size={16} />导入文字 / 研究报告</button>
         </>}
       />
 
-      <section className="material-tabs workspace-tabs">
-        <button className={view === 'search' ? 'active' : ''} onClick={() => setView('search')}>搜索素材</button>
-        <button className={view === 'collection' ? 'active' : ''} onClick={() => setView('collection')}>我的素材</button>
-      </section>
 
       {view === 'search' ? (
         <section className="material-search-workspace page-workspace">
@@ -307,7 +309,7 @@ export function MaterialsPage({
           ) : (
             <>
               <div className="material-search-controls">
-                <label className="material-query-input"><Search size={20} /><input type="search" inputMode="search" name="query" autoComplete="off" value={query} maxLength={100} onChange={(event) => { queryDirty.current = true; setQuery(event.target.value) }} onKeyDown={(event) => event.key === 'Enter' && !event.nativeEvent.isComposing && void search()} placeholder={type === 'web' ? '输入一个主题、人物、案例或事实关键词…' : '输入一个图片参考关键词…'} /></label>
+                <label className="material-query-input"><Search size={20} /><input type="search" inputMode="search" name="query" autoComplete="off" value={query} maxLength={100} onChange={(event) => { queryDirty.current = true; setQuery(event.target.value) }} onKeyDown={(event) => event.key === 'Enter' && !event.nativeEvent.isComposing && void search()} aria-label={type === 'web' ? '搜索网页' : '搜索图片'} placeholder="输入关键词…" /></label>
                 <div className="material-search-type">
                   <button className={type === 'web' ? 'active' : ''} aria-pressed={type === 'web'} disabled={searchBusy} onClick={() => changeType('web')}><FileText size={16} />网页</button>
                   <button className={type === 'image' ? 'active' : ''} aria-pressed={type === 'image'} disabled={searchBusy} onClick={() => changeType('image')}><Image size={16} />图片</button>
@@ -343,7 +345,7 @@ export function MaterialsPage({
                   </header>
                   {!searchResult.results.length && <div className="material-search-empty" role="status">
                     <h3>没有匹配的{type === 'web' ? '网页' : '图片'}</h3>
-                    <p>请修改上方关键词后重新搜索。</p>
+
                   </div>}
                   {searchResult.type === 'web' ? (
                     <div className="web-material-results">
@@ -379,7 +381,7 @@ export function MaterialsPage({
                     </div>
                   )}
                 </div>
-              ) : !materials.length && <div className="material-search-empty"><Search size={32} /><h3>输入关键词开始搜索</h3></div>}
+              ) : null}
             </>
           )}
           {!searchResult && materials.length > 0 && <section className="material-recent-import">
@@ -391,7 +393,7 @@ export function MaterialsPage({
             </button>
           </section>}
           </div>
-          <aside className="material-saved-rail">
+          {materials.length > 0 && <aside className="material-saved-rail">
             <header><div><h3>已保存 <small>{materials.length}</small></h3></div><button className="button ghost compact" onClick={() => setView('collection')}>查看全部</button></header>
             <div>
               {materials.slice(0, 4).map((material) => (
@@ -400,13 +402,14 @@ export function MaterialsPage({
                   <div><strong>{material.title}</strong><small>{material.sourceName || material.sourceNote || '个人整理'}</small></div>
                 </article>
               ))}
-              {!materials.length && <div className="material-rail-empty">暂无素材</div>}
             </div>
-          </aside>
+          </aside>}
         </section>
       ) : (
         <section className="material-collection-workspace page-workspace">
-          <header className="material-collection-toolbar"><label className="search-field"><Search size={16} /><input type="search" inputMode="search" name="collectionQuery" autoComplete="off" value={collectionQuery} onChange={(event) => setCollectionQuery(event.target.value)} placeholder="筛选标题、摘要或来源…" /></label><div>{(['all', 'web', 'image', 'text'] as const).map((kind) => <button key={kind} className={collectionKind === kind ? 'active' : ''} onClick={() => setCollectionKind(kind)}>{kind === 'all' ? '全部' : kind === 'web' ? '网页' : kind === 'image' ? '图片' : '文字'}</button>)}</div>{usageReady && <div>{([['all', '全部引用'], ['used', '已引用'], ['unused', '未引用']] as const).map(([value, label]) => <button key={value} className={usageFilter === value ? 'active' : ''} onClick={() => setUsageFilter(value)}>{label}</button>)}</div>}
+          <header className="material-collection-toolbar">
+            <label className="search-field"><Search size={16} /><input type="search" inputMode="search" aria-label="筛选素材" name="collectionQuery" autoComplete="off" value={collectionQuery} onChange={(event) => setCollectionQuery(event.target.value)} placeholder="筛选标题、摘要或来源…" /></label>
+            <div>{(['all', 'web', 'image', 'text'] as const).map((kind) => <button key={kind} className={collectionKind === kind ? 'active' : ''} onClick={() => setCollectionKind(kind)}>{kind === 'all' ? '全部' : kind === 'web' ? '网页' : kind === 'image' ? '图片' : '文字'}</button>)}</div>{usageReady && <div>{([['all', '全部引用'], ['used', '已引用'], ['unused', '未引用']] as const).map(([value, label]) => <button key={value} className={usageFilter === value ? 'active' : ''} onClick={() => setUsageFilter(value)}>{label}</button>)}</div>}
             {(siteOptions.length > 1 || topics.length > 0) && <details className="material-filter-more"><summary>更多筛选</summary>
               <div className="material-filter-panel">
                 {siteOptions.length > 1 && <Select ariaLabel="来源站点" value={siteFilter} onChange={setSiteFilter} options={[{ value: 'all', label: '全部来源站点' }, ...siteOptions.map((site) => ({ value: site, label: site }))]} />}
@@ -414,7 +417,7 @@ export function MaterialsPage({
                 <Select ariaLabel="加入时间" value={timeRange} onChange={(value) => setTimeRange(value as typeof timeRange)} options={[{ value: 'all', label: '全部时间' }, { value: '7d', label: '近 7 天' }, { value: '30d', label: '近 30 天' }]} />
               </div>
             </details>}
-            <button className="button primary compact" onClick={() => setManualOpen(true)}><Plus size={16} />添加文字</button></header>
+          </header>
           {filteredMaterials.length ? <div className="material-collection-list"><VirtualList items={filteredMaterials} estimateSize={() => 100} renderItem={(material) => <MaterialRow key={material.id} material={material} refs={usage[material.id] ?? []} onOpen={(url) => void openSource(url)} onDetails={() => setDetails(material)} onRemove={() => void remove(material)} />} /></div> : <div className="large-empty"><h3>{materials.length ? '没有匹配的素材' : '暂无素材'}</h3></div>}
         </section>
       )}
@@ -427,7 +430,7 @@ export function MaterialsPage({
       {ConfirmPortal}
       <ModalBase open={urlOpen} onClose={() => { if (!clipping) setUrlOpen(false) }} titleId="url-material-title" scrollBody className="manual-material-dialog material-url-dialog">
         <header>
-          <div><h3 id="url-material-title">抓取网页正文入素材库</h3><p className="micro-copy">粘贴外部 Deep Research 公开页或深度参考文章链接，自动提取正文全文并保留出处。</p></div>
+          <div><h3 id="url-material-title">抓取网页正文入素材库</h3></div>
           <button className="icon-button" disabled={clipping} aria-label="关闭" onClick={() => setUrlOpen(false)}><X size={18} /></button>
         </header>
         <label className="field">

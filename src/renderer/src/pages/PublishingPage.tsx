@@ -392,7 +392,7 @@ export function PublishingPage({ onNavigate, focusArticleId, focusLayoutId, focu
         </div>
         <div className="release-header-actions">
           {article && <button className="button ghost compact" disabled={busy || preview.changing} onClick={() => void returnToArticle()}>返回正文</button>}
-          <Select value={layoutId} disabled={busy || !layouts || preview.changing} onChange={id => void chooseLayout(id)} ariaLabel="排版稿" placeholder="选择历史排版稿" detailed options={layoutOptions} />
+          {(layoutOptions.length > 0 || layoutId) && <Select value={layoutId} disabled={busy || !layouts || preview.changing} onChange={id => void chooseLayout(id)} ariaLabel="排版稿" placeholder="选择历史排版稿" detailed options={layoutOptions} />}
         </div>
       </header>
       {loadError ? <p className="inline-alert" role="alert">读取交付信息失败：{loadError} <button className="text-button" onClick={load}>重试</button></p>

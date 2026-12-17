@@ -43,7 +43,6 @@ export function FirstCreationGuide({
         <button className="first-creation-option" onClick={() => finish('topics')}>
           <Lightbulb size={20} aria-hidden />
           <span><strong>我只有一个想法</strong></span>
-          <span className="first-creation-option-tag">可直接保存</span>
         </button>
       </div>
       <footer className="first-creation-footer">

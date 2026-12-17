@@ -21,7 +21,7 @@ interface HomePageProps {
 
 /**
  * 首页只回答一件事：下一步做什么。
- * 左侧主区承载作品管理，右侧三张卡片依次承载需要处理、继续上次作品与开始新的创作。
+ * 左侧主区承载作品管理，右侧只在有待办或可继续的作品时显示相应卡片。
  */
 export function HomePage({ accounts, providers: _providers, onNavigate, onShowTasks, showToast }: HomePageProps): React.JSX.Element {
   const { work, setWork } = useActiveWork()
@@ -80,6 +80,7 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
   const stuckTasks = useMemo(() => tasks.filter(task => !task.recovered && !task.retryOf
     && (task.status === 'failed' || task.status === 'partial' || task.status === 'interrupted')), [tasks])
 
+  const hasPending = Boolean(taskError || draftError || unlockedError || stuckTasks.length || unlockedDrafts || pendingDrafts)
   const entryPoints: Array<{ label: string; hint: string; icon: typeof PenLine; route: RouteId; params?: Record<string, string> }> = [
     { label: '从主题开始', hint: '已有明确主题，直接想框架再成稿', icon: Sparkles, route: 'frameworks' },
     { label: '从热点开始', hint: '看看今天有什么可写的角度', icon: Flame, route: 'hotspots' },
@@ -100,23 +101,19 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
         </div>
 
         <aside className="home-studio-aside" aria-label="创作辅助">
-          <section className="home-pending">
-            <header><h3><Clock3 size={16} />需要处理</h3>{stuckTasks.length > 0 && <button className="text-button" onClick={onShowTasks}>查看任务</button>}</header>
+          {hasPending && <section className="home-pending">
+            <header><h3><Clock3 size={16} />需要处理</h3></header>
             <ul className="home-pending-list">
               {loading ? <li className="micro-copy">正在读取待处理事项…</li> : <>
-                {!taskError && !draftError && !articleError && !unlockedError && stuckTasks.length === 0 && unlockedDrafts === 0 && pendingDrafts === 0 && (
-                  <li className="home-pending-clear"><ListChecks size={18} /><strong>一切就绪</strong></li>
-                )}
-                {taskError ? <li className="inline-alert" role="alert">任务未能读取：{taskError}<button className="text-button" onClick={() => void load()}>重试</button></li> : stuckTasks.length > 0 && <li><span><strong>{stuckTasks.length} 个任务需要检查</strong><small>生成结果未全部完成</small></span><button className="button secondary compact" onClick={onShowTasks}>查看</button></li>}
-                {draftError ? <li className="inline-alert" role="alert">未保存修改未能读取：{draftError}<button className="text-button" onClick={() => void load()}>重试</button></li> : pendingDrafts > 0 && <li><span><strong>{pendingDrafts} 篇修改待保存</strong><small>本地修改尚未保存为版本</small></span><button className="text-button" onClick={() => onNavigate('articles', { dirty: '1' })}>查看</button></li>}
-                {unlockedError ? <li className="inline-alert" role="alert">草稿数量未能读取：{unlockedError}<button className="text-button" onClick={() => void load()}>重试</button></li> : unlockedDrafts > 0 && <li><span><strong>{unlockedDrafts} 篇草稿待完善</strong><small>继续打磨后再交付</small></span><button className="button secondary compact" onClick={() => onNavigate('articles', { status: 'draft' })}>打开</button></li>}
+                {taskError ? <li className="inline-alert" role="alert">任务未能读取：{taskError}<button className="text-button" onClick={() => void load()}>重试</button></li> : stuckTasks.length > 0 && <li><span><strong>{stuckTasks.length} 个任务需要检查</strong></span><button className="button secondary compact" onClick={onShowTasks}>查看</button></li>}
+                {draftError ? <li className="inline-alert" role="alert">未保存修改未能读取：{draftError}<button className="text-button" onClick={() => void load()}>重试</button></li> : pendingDrafts > 0 && <li><span><strong>{pendingDrafts} 篇修改待保存</strong></span><button className="text-button" onClick={() => onNavigate('articles', { dirty: '1' })}>查看</button></li>}
+                {unlockedError ? <li className="inline-alert" role="alert">草稿数量未能读取：{unlockedError}<button className="text-button" onClick={() => void load()}>重试</button></li> : unlockedDrafts > 0 && <li><span><strong>{unlockedDrafts} 篇草稿待完善</strong></span><button className="button secondary compact" onClick={() => onNavigate('articles', { status: 'draft' })}>打开</button></li>}
               </>}
             </ul>
-          </section>
+          </section>}
 
-          <section className="home-resume">
+          {resume && !articleError && <section className="home-resume">
             <header><h3><Layers size={16} />继续上次作品</h3></header>
-            {loading ? <p className="micro-copy">正在读取本地作品…</p> : articleError ? <p className="micro-copy">作品数据暂时不可用。重试成功后会显示最近作品。</p> : resume ? (
               <div className="home-resume-card">
                 <div className="home-resume-main">
                   <div className="home-resume-title-row"><PenLine size={16} aria-hidden="true" /><strong>{resume.draftTitle || resume.title}</strong></div>
@@ -132,13 +129,7 @@ export function HomePage({ accounts, providers: _providers, onNavigate, onShowTa
                   </div>
                 </div>
               </div>
-            ) : (
-              <div className="home-empty-card">
-                <span className="home-empty-icon" aria-hidden="true"><PenLine size={18} /></span>
-                <strong>{work ? '上次打开的作品已被删除。' : '还没有最近打开的作品'}</strong>
-              </div>
-            )}
-          </section>
+          </section>}
 
           <section className="home-start">
             <header><h3>快速新建</h3></header>

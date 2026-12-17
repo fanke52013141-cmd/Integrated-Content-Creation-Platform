@@ -49,6 +49,11 @@ try {
   await imported.waitFor({ state: 'hidden' })
   const savedPrompt = await page.evaluate(async () => (await window.moliu.prompts.list()).find(item => item.key === 'topic.generate'))
   if (!savedPrompt?.activeContent.includes('根据已核验来源生成选题')) throw new Error('示例提示词未写入对应版本')
+  await page.setViewportSize({ width: 1040, height: 720 })
+  await tabs.filter({ hasText: '写文章' }).click()
+  const writingSkills = page.getByRole('region', { name: '写作 Skill' })
+  await writingSkills.getByRole('button', { name: '添加 Skill', exact: true }).scrollIntoViewIfNeeded()
+  if (!await writingSkills.getByRole('button', { name: '添加 Skill', exact: true }).isVisible()) throw new Error('窄窗口下写作 Skill 操作不可见')
   console.log('Prompts page smoke passed: unsaved switch, version save, cancel rollback and example import')
 } finally {
   await application.close()

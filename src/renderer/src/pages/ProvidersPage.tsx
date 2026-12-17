@@ -181,8 +181,8 @@ export function ProvidersPage({
   )
 
   async function chooseProvider(provider: ProviderSummary): Promise<void> {
-    if (saving || draftTesting) return
-    if (provider.id !== selectedId && !(await guardUnsavedForm('切换到其他供应商'))) return
+    if (saving || draftTesting || provider.id === selectedId) return
+    if (!(await guardUnsavedForm('切换到其他供应商'))) return
     loadProviderIntoForm(provider)
   }
 
@@ -536,6 +536,8 @@ export function ProvidersPage({
             onClick={() => void (async () => {
               if (!(await guardUnsavedForm('新增配置'))) return
               setSelectedId(undefined)
+              clearAll()
+              setDraftStatus(undefined)
               const next = emptyForm()
               setForm(next)
               setParamsDrafts({})
@@ -857,7 +859,7 @@ export function ProvidersPage({
           </div>
 
           <div className="editor-footer">
-            <span className={`inline-security draft-status ${draftStatus ? (draftStatus.ok ? 'ok' : 'error') : ''}`}>
+            <span role="status" className={`inline-security draft-status ${draftStatus ? (draftStatus.ok ? 'ok' : 'error') : ''}`}>
               {draftStatus
                 ? draftStatus.ok
                   ? <><CheckCircle2 size={16} />{draftStatus.message}</>

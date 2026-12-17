@@ -277,7 +277,7 @@ function AccountList({
         </>
       ) : (
         <section className="account-start page-workspace">
-          <EmptyState icon={ContactRound} title="还没有账号定位" description="新建或导入账号定位，记录目标读者和写作风格。也可以先写一篇通用草稿。" actionLabel="新建账号" onAction={() => onCreate()} />
+          <EmptyState icon={ContactRound} title="暂无账号" actionLabel="新建账号" onAction={() => onCreate()} />
         </section>
       )}
       <ImportDialog
@@ -759,7 +759,6 @@ function AccountEditor({
           onBack()
         }} /></div>}
         <div className="editor-title">
-          {embedded && <span className="account-profile-label">正在编辑</span>}
           <h1>{loadedAccount.name}</h1>
           {dirty && <span className="unsaved-dot">{storageFailed ? '暂存失败，请先保存再离开' : '本地暂存 · 未保存版本'}</span>}
         </div>
@@ -956,12 +955,7 @@ function AccountRedlinesPanel({ account, onChanged, showToast }: {
   }
 
   return (
-    <section className="panel dimension-panel">
-      <div className="section-heading">
-        <div>
-          <h3>偏好与红线</h3>
-        </div>
-      </div>
+    <section className="panel dimension-panel" aria-label="红线规则">
       <div className="dimension-add-row">
         <label className="field">
           <span>类型</span>
@@ -976,7 +970,7 @@ function AccountRedlinesPanel({ account, onChanged, showToast }: {
             maxLength={500}
             onChange={(event) => setContent(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter' && content.trim()) void add() }}
-            placeholder="例：不蹭灾难类热点；每篇必须有真实数据来源"
+            placeholder={kind === 'dont' ? '例：不引用未经核实的数据' : '例：注明数据来源'}
           />
         </label>
         <button className="button primary" disabled={busy || !content.trim()} onClick={() => void add()}>
@@ -995,7 +989,6 @@ function AccountRedlinesPanel({ account, onChanged, showToast }: {
             </button>
           </div>
         ))}
-        {!account.redlines.length && <p className="micro-copy">还没有红线</p>}
       </div>
       {ConfirmPortal}
     </section>
@@ -1043,12 +1036,7 @@ function AccountPlatformsPanel({ account, onChanged, showToast }: {
   }
 
   return (
-    <section className="panel dimension-panel">
-      <div className="section-heading">
-        <div>
-          <h3>平台身份</h3>
-        </div>
-      </div>
+    <section className="panel dimension-panel" aria-label="平台账号">
       <div className="dimension-add-row">
         <label className="field">
           <span>平台</span>
@@ -1094,7 +1082,6 @@ function AccountPlatformsPanel({ account, onChanged, showToast }: {
             </button>
           </div>
         ))}
-        {!account.platformAccounts.length && <p className="micro-copy">还没有绑定任何平台身份。</p>}
       </div>
       {ConfirmPortal}
     </section>
@@ -1151,13 +1138,7 @@ function AccountMemoriesPanel({ account, onChanged, showToast }: {
   }
 
   return (
-    <section className="panel dimension-panel">
-      <div className="section-heading">
-        <div>
-          <h3>长期记忆</h3>
-          <p className="micro-copy">只记录可复用的经验，重复内容会自动去重。</p>
-        </div>
-      </div>
+    <section className="panel dimension-panel" aria-label="账号记忆">
       <div className="dimension-add-column">
         <div className="dimension-add-row">
           <label className="field">
@@ -1208,7 +1189,6 @@ function AccountMemoriesPanel({ account, onChanged, showToast }: {
             </button>
           </div>
         ))}
-        {!account.memories.length && <p className="micro-copy">发布复盘的经验会记到这里</p>}
       </div>
       {ConfirmPortal}
     </section>
@@ -1339,7 +1319,7 @@ function AccountStyleSamplesPanel({ account, onChanged, showToast }: {
       <div className="section-heading">
         <div>
           <h3>标杆样文库</h3>
-          <p className="micro-copy">放 2~3 篇最满意的代表作或经典段落，写作与框架生成时自动注入语感参考（仅学风格，不复用事实）。</p>
+          <p className="micro-copy">仅参考表达风格，不复用原文事实。</p>
         </div>
         <span className={`badge ${overBudget ? 'warning' : 'neutral'}`}>
           已启用 {enabledSamples.length} 篇 · {enabledChars} / {DEFAULT_STYLE_SAMPLE_CHAR_BUDGET} 字
@@ -1354,12 +1334,12 @@ function AccountStyleSamplesPanel({ account, onChanged, showToast }: {
         {articles.length > 0 && !editingId && (
           <div className="dimension-add-row sample-import-row">
             <label className="field dimension-add-main">
-              <span>从本号已有文章导入（可选）</span>
+              <span>从本账号文章导入</span>
               <Select
                 value={pickingArticleId}
                 onChange={(value) => void importFromArticle(value)}
                 ariaLabel="从本号已有文章导入样文"
-                placeholder="选择一篇代表作自动截取前 1500 字…"
+                placeholder="选择文章，截取前 1500 字"
                 options={[{ value: '', label: '手动粘贴样文' }, ...articles.map((article) => ({ value: article.id, label: article.title }))]}
               />
             </label>
@@ -1397,7 +1377,7 @@ function AccountStyleSamplesPanel({ account, onChanged, showToast }: {
         </div>
         <div className="dimension-add-row sample-excerpt-row">
           <label className="field dimension-add-main">
-            <span>样文摘录（建议每篇 500~1500 字）</span>
+            <span>样文摘录</span>
             <textarea
               name="sampleExcerpt"
               autoComplete="off"
@@ -1442,7 +1422,6 @@ function AccountStyleSamplesPanel({ account, onChanged, showToast }: {
             </div>
           </div>
         ))}
-        {!account.styleSamples.length && <p className="micro-copy">还没有标杆样文；放 2~3 篇你最满意的代表作片段，AI 写作会立刻更贴近你的口吻。</p>}
       </div>
       {ConfirmPortal}
     </section>

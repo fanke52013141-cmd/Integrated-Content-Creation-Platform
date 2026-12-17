@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Check, CircleCheckBig, FileText, FileUp, MoreHorizontal, Plus, RotateCcw, UsersRound, Sparkles, X
+  Check, ClipboardList, FileText, FileUp, MoreHorizontal, Plus, RotateCcw, UsersRound, Sparkles, X
 } from 'lucide-react'
 import type { ArticleSummary, ProviderSummary, ReviewRole, ReviewTask, ReviewTaskStatus } from '../../../shared/contracts'
 import type { RouteId } from '../components/Layout'
@@ -18,7 +18,7 @@ import { StreamingPreview } from '../components/StreamingPreview'
 import { useConfirm } from '../components/useConfirm'
 import { useGenerationStream, isCancelError } from '../hooks/useGenerationStream'
 import { availableModels, decodeModelTarget, encodeModelTarget, useModelTarget } from '../lib/models'
-import { errorMessage, formatDate, markdownTitle, MISSING_MODEL_MESSAGE, NEED_ARTICLE_MESSAGE } from '../lib'
+import { errorMessage, formatDate, markdownTitle, MISSING_MODEL_MESSAGE } from '../lib'
 import { useReportWork } from '../active-work'
 import { useWorkDraft } from '../hooks/useWorkDraft'
 import { SavedVersionGate } from '../components/SavedVersionGate'
@@ -346,8 +346,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, compareCand
     {!articles.length ? (
       <EmptyState
         icon={FileText}
-        title="还没有可评审的文章"
-        description={NEED_ARTICLE_MESSAGE}
+        title="暂无可评审文章"
         actionLabel="去文章创作"
         onAction={() => onNavigate('articles')}
       />
@@ -358,7 +357,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, compareCand
           <label className="field"><span>文章</span>
             <ArticlePicker value={articleId} onChange={setArticleId} />
           </label>
-          <label className="field"><span>模型<em>角色未指定时使用</em></span>
+          <label className="field"><span title="角色未指定模型时使用">默认模型</span>
             <Select value={modelTarget} onChange={setModelTarget} ariaLabel="模型" options={models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))} />
           </label>
           <div className="review-role-options">
@@ -393,9 +392,8 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, compareCand
         <section className="review-results">
           {!origin && !articleTasks.length && !stream.active ? (
             <EmptyState
-              icon={CircleCheckBig}
-              title="这篇文章还没有评审记录"
-              description="勾选角色后点击「开始评审」。"
+              icon={ClipboardList}
+              title="暂无评审记录"
             />
           ) : articleTasks.map((task) => {
             const status = reviewStatusOf(task, reviewRunning)
@@ -583,7 +581,7 @@ function RoleDialog({ roles, providers, onClose, onSaved, showToast }: { roles: 
     }
   }
   return (
-    <ModalBase open onClose={onClose} titleId="role-dialog-title" scrollBody bare className="review-role-dialog">
+    <ModalBase open onClose={onClose} titleId="role-dialog-title" scrollBody className="review-role-dialog">
       <header>
         <div>
           <h2 id="role-dialog-title">{selectedRole ? '编辑评审角色' : '新建评审角色'}</h2>
@@ -603,14 +601,14 @@ function RoleDialog({ roles, providers, onClose, onSaved, showToast }: { roles: 
       </div>
       <label className="field"><span>名称</span><input name="roleName" autoComplete="off" value={name} onChange={(event) => setName(event.target.value)} placeholder="例如：标题党猎人" /></label>
       <label className="field"><span>角色模型</span><Select ariaLabel="评审角色模型" value={modelTarget} onChange={setModelTarget} options={[{value:'',label:'沿用本次评审模型'},...models.map(({provider,model})=>({value:encodeModelTarget(provider.id,model.modelId),label:model.displayName,hint:provider.displayName})),...(modelTarget&&!models.some(({provider,model})=>encodeModelTarget(provider.id,model.modelId)===modelTarget)?[{value:modelTarget,label:'原模型已不可用，请重新选择'}]:[])]} /></label>
-      <label className="field"><span>角色指令<em>下方模板可全删重写</em></span><textarea name="systemPrompt" autoComplete="off" rows={6} value={prompt} onChange={(event) => setPrompt(event.target.value)} /></label>
+      <label className="field"><span>角色指令</span><textarea name="systemPrompt" autoComplete="off" rows={6} value={prompt} onChange={(event) => setPrompt(event.target.value)} /></label>
       <details className="role-extraction-rule">
-        <summary>解析规则<span>模型输出用哪个标签块解析</span></summary>
+        <summary>解析规则</summary>
         <div className="role-extraction-fields">
           <label className="field"><span>标签名</span><input name="extractionTag" autoComplete="off" value={extractionTag} onChange={(event) => setExtractionTag(event.target.value)} placeholder="评审意见" maxLength={50} /></label>
           <label className="field"><span>取第几块</span><Select ariaLabel="取第几块" value={extractionOccurrence} onChange={(value) => setExtractionOccurrence(value as 'first' | 'last')} options={[{value:'first',label:'第一个'},{value:'last',label:'最后一个'}]} /></label>
         </div>
-        <p className="micro-copy">默认取输出中最后一个「评审意见」块，抗模型先写思考再写结论。仅当角色指令改用了别的输出标签时才需要调整。</p>
+        <p className="micro-copy">默认读取最后一个「评审意见」块。更改输出标签时请同步调整。</p>
       </details>
       <footer>
         <span style={{ flex: 1 }} />

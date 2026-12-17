@@ -24,6 +24,7 @@ interface ManualTopicDialogProps {
 export function ManualTopicDialog({ open, schema, accounts, relatedHotIds, initialTitle, onClose, onSaved, showToast }: ManualTopicDialogProps): React.JSX.Element {
   const names = orderTopicDialogFields(schema.length ? [...schema].sort((a, b) => a.sortOrder - b.sortOrder).map((field) => field.name) : FALLBACK_FIELDS)
   const titleField = topicTitleField(schema)
+  const context = [accounts.map(({ name }) => name).join('、'), relatedHotIds.length ? `关联 ${relatedHotIds.length} 条热点` : ''].filter(Boolean).join(' · ')
   const [values, setValues] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -70,7 +71,7 @@ export function ManualTopicDialog({ open, schema, accounts, relatedHotIds, initi
         <button className="icon-button" aria-label="关闭手动新建选题" onClick={onClose}><X size={20} /></button>
       </header>
       <div className="manual-topic-body">
-        <p className="micro-copy">{accounts.map(({ name }) => name).join('、') || '通用创作'} · 关联 {relatedHotIds.length} 条热点</p>
+        {context && <p className="micro-copy">{context}</p>}
         <div className="manual-topic-fields">
           {names.map((name, index) => (
             <label className={`field ${name === '目标读者' || name === '情绪基调' ? 'manual-topic-half' : ''}`} key={name}>
@@ -83,7 +84,7 @@ export function ManualTopicDialog({ open, schema, accounts, relatedHotIds, initi
                 rows={name === titleField ? 2 : 3}
                 value={values[name] ?? ''}
                 onChange={(event) => setValues((current) => ({ ...current, [name]: event.target.value }))}
-                placeholder={name === titleField ? '例如：为什么创作者应该先写框架，再写正文？' : '可以先留空，稍后补充'}
+                placeholder={name === titleField ? '例如：为什么创作者应该先写框架，再写正文？' : undefined}
               />
             </label>
           ))}

@@ -49,13 +49,11 @@ export function ReleaseTitleEditor({ article, originalTitle, form, reviewTitle, 
         onChange={event => update({ publishTitle: event.target.value })} placeholder={originalTitle || '输入公众号标题'}
         aria-invalid={title.length > 32 || undefined} />
     </label>
-    <div className="release-field-note">
+    {form.publishTitle?.trim() && title !== originalTitle && <div className="release-field-note">
       <span>正文标题：{originalTitle}</span>
-      {form.publishTitle?.trim() && title !== originalTitle && <>
         <button type="button" className="text-button" disabled={disabled} onClick={() => update({ publishTitle: '' })}>沿用原题</button>
         <button type="button" className="text-button" disabled={disabled || title.length > 32} onClick={onSync}>同步到正文标题</button>
-      </>}
-    </div>
+    </div>}
     {title.length > 32 && <span className="inline-alert" role="alert">发布标题超过 32 字，请在上方精简，正文标题不变。</span>}
     {reviewTitle && <div className="inline-alert" role="alert">
       正文已更新，请复核发布标题。

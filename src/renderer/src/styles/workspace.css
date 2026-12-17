@@ -8,10 +8,10 @@
   top: 0;
   z-index: 30;
   flex: 0 0 auto;
-  gap: 6px 16px;
+  gap: var(--space-xs) var(--space-base);
   min-height: 56px;
   margin-inline: calc(-1 * var(--page-inline-inset));
-  padding: 7px var(--page-inline-inset);
+  padding: var(--space-sm) var(--page-inline-inset);
   background: var(--bg-wash);
 }
 .content > .page > .page-intro > div:first-child { flex: 1 1 auto; }
@@ -25,17 +25,20 @@
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 4px 16px;
+  gap: var(--space-xs) var(--space-base);
 }
 .page-intro .page-intro-views > .workspace-tabs {
   display: flex;
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
-  min-height: 36px;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--control-height);
   margin: 0;
   padding: 0;
   border-bottom: 0;
 }
+.page-intro .page-intro-views > .workspace-tabs > button { min-width: var(--tab-min-width); max-width: 100%; }
 .page-intro-secondary-actions {
   margin-inline-start: auto;
   padding-bottom: 6px;

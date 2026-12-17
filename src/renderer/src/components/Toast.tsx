@@ -41,7 +41,12 @@ export function Toast({ toasts, onDismiss }: { toasts: ToastItem[]; onDismiss(id
     return () => observer.disconnect()
   }, [])
   if (!toasts.length) return null
-  const visible = toasts.slice(-MAX_VISIBLE_TOASTS)
+  const important = (toast: ToastItem): boolean => toast.type === 'error' || toast.type === 'warning' || Boolean(toast.action)
+  const critical = toasts.filter(important).slice(-MAX_VISIBLE_TOASTS)
+  const latestRoutine = toasts.filter(toast => !important(toast)).at(-1)
+  const visible = latestRoutine && critical.length < MAX_VISIBLE_TOASTS
+    ? [...critical, latestRoutine].sort((a, b) => a.id - b.id)
+    : critical
   return createPortal(
     <div className="toast-stack">
       {visible.map((toast) => {

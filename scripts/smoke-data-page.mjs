@@ -17,7 +17,7 @@ try {
   await page.evaluate(() => localStorage.setItem('moliu:first-creation-guide:v1', 'done'))
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: '数据与备份', exact: true }).click()
-  await page.getByText('还没有本地备份').waitFor()
+  await page.getByText('暂无本地备份').waitFor()
   await page.setViewportSize({ width: 1280, height: 1024 })
   const headingHeight = await page.locator('.data-section-heading').evaluate(el => el.getBoundingClientRect().height)
   if (headingHeight > 34) throw new Error(`备份记录标题高度偏离设计：${headingHeight}`)

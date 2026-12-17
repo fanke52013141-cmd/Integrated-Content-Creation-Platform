@@ -346,7 +346,7 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     if (!request || !lastFailed.length) return
     setRetrying(true)
     try {
-      if (!requestId) throw new Error('未找到原始请求，请打开生成结果记录')
+      if (!requestId) throw new Error('未找到原始请求，请打开「生成记录与恢复」')
       const result = await stream.run(() => window.moliu.articles.retryRequest(requestId))
       await refresh(); if (result.articles[0]) selectIfCurrent(selectedId, result.articles[0].id)
       setLastFailed(result.failed)
@@ -487,9 +487,11 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
     } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
   }
 
+  const emptyLabel = query || listStatus !== 'all' || accountFilter !== 'all' || dirtyOnly
+    ? '没有匹配的文章' : '暂无文章'
   const articleLibrary = <>
         <header className="article-library-heading"><h3 id="article-library-title">文章库</h3><span className="article-list-loading" role="status">{listLoading ? '读取中…' : ''}</span>{compactLibrary && <button className="icon-button" aria-label="关闭文章库" onClick={() => setLibraryOpen(false)}><X size={18} /></button>}</header>
-                <div className="article-list-filters">
+        <div className="article-list-filters">
           <label className="search-field">
             <Search size={16} />
             <input name="articleListQuery" aria-label="搜索文章" autoComplete="off" value={listQuery} onChange={(event) => setListQuery(event.target.value)} placeholder="搜索标题或正文…" />
@@ -510,7 +512,7 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
               <small>第 {article.versionCount} 版 · {formatDate(article.updatedAt)}</small>
               {article.hasWorkDraft && <em>本地暂存 · 待保存修改</em>}
             </button>
-          )} /> : !listLoading && <div className="article-list-empty"><BookOpenText size={28} /><span>{query || listStatus !== 'all' || accountFilter !== 'all' || dirtyOnly ? '没有匹配的文章' : '暂无文章'}</span></div>}
+          )} /> : !listLoading && (compactLibrary || selected) && <div className="article-list-empty" role="status">{emptyLabel}</div>}
         </div>
         <Pagination className="article-pagination" page={page} pageSize={30} total={total} disabled={listLoading} onPageChange={setPage} />
         <CreationHistory requests={requests} run={stream.run} refresh={refresh} openArticle={openResult} currentArticleId={selectedId} showToast={showToast} />
@@ -569,14 +571,14 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
       <label className="field article-outline-field"><span>{frameworkId ? '补充提纲（与框架冲突时优先）' : '手动框架'}</span><textarea ref={outlineInputRef} name="manualOutline" aria-invalid={composeError?.field === 'outline' || undefined} autoComplete="off" rows={3} value={manualOutline} maxLength={30000} onChange={(event) => { setComposeError(undefined); composer.patch({ manualOutline: event.target.value }) }} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); void generate() } }} placeholder={models.length ? "输入文章结构（Ctrl+Enter 直接生成）" : "输入提纲，手写时会带入正文"} /></label>
       {composerReady && outlineIssue && !composeError && <p role="alert" className="inline-alert">{outlineIssue}</p>}
       {composeError && <p className="inline-alert" role="alert">{composeError.message}</p>}
-      <details className="editorial-input-summary">
-        <summary>核对本次写作基线：{accounts.find(account => account.id === accountId)?.name ?? '通用创作'} · {materialIds.size} 条资料</summary>
-        <p>主题与框架：{selectedFramework ? frameworkTitle(selectedFramework) + ' · V' + selectedFramework.versionCount : '手动框架'}</p>
+      {(selectedFramework || manualOutline.trim() || accountId || materialIds.size > 0 || missingCount > 0) && <details className="editorial-input-summary">
+        <summary>核对写作资料{accountId && <> · {accounts.find(account => account.id === accountId)?.name ?? '通用创作'}</>}{materialIds.size > 0 && <> · {materialIds.size} 条素材</>}</summary>
+        {selectedFramework && <p>主题与框架：{frameworkTitle(selectedFramework)} · V{selectedFramework.versionCount}</p>}
         {selectedFramework?.sections.map(section => <p key={section.name}><strong>{section.name}</strong>：{section.content}</p>)}
         {manualOutline.trim() && <p><strong>{selectedFramework ? '补充提纲' : '手动框架'}</strong>：{manualOutline.trim()}</p>}
         <p>资料：{[...materialIds].map(id => usableMaterials.find(material => material.id === id)?.title).join('、') || '尚未提供资料，事实与数字需要人工核对'}</p>
         {missingCount > 0 && <p>已失效素材 {missingCount} 条，不参与本次 AI 上下文。</p>}
-      </details>
+      </details>}
       {inheritedCount > 0 && <p className="inline-alert article-inherited-materials">已沿用所选框架的 {inheritedCount} 条素材，可在下方调整。</p>}
       {frameworkAccountHint && <p className="inline-alert">所选框架使用账号「{accounts.find((account) => account.id === frameworkAccountHint)?.name ?? '已删除'}」定位，当前写作账号不同。
         <button className="text-button" onClick={() => composer.patch({ accountId: frameworkAccountHint })}>改用框架账号</button>
@@ -620,7 +622,14 @@ export function ArticlesPage({ accounts, providers, currentAccountId, onNavigate
       {selected && selected.id === selectedId ? <ArticleEditor key={selected.id}
         reviewTaskId={selected.id === focusArticleId ? reviewTaskId : undefined}
         onCloseNotes={() => onNavigate('articles', { articleId: selected.id })}
-        revisionModelControl={<label className="field"><span>改稿模型</span><Select ariaLabel="改稿模型" value={revisionTarget} onChange={setRevisionTarget} options={models.map(({provider,model}) => ({value: encodeModelTarget(provider.id, model.modelId),label:model.displayName,hint:provider.displayName}))} /></label>} revisionTarget={revisionTarget} hasModels={models.length > 0} showToast={showToast} article={selected} draft={draft} dirty={dirty} editorMode={editorMode} imageAssets={imageAssets} onAssetImported={asset => setImageAssets(current => [...current, asset])} instruction={instruction} alignFramework={alignFramework} count={revisionCount} revisionMode={revisionMode} onRevisionModeChange={value => revisionOptions.patch({ revisionMode: value })} onDraftChange={setDraft} loadingDraft={draftStatus === 'loading'} draftStatus={draftStatus} onDiscard={() => { void confirm({ title: '放弃修改', message: '确认放弃当前未保存修改？', danger: true, confirmLabel: '放弃修改' }).then(ok => { if (ok) void discard() }) }} onModeChange={setEditorMode} onInstructionChange={setInstruction} onAlignChange={value => revisionOptions.patch({ alignFramework: value })} onCountChange={value => revisionOptions.patch({ count: value })} onSave={() => void saveManual()} onRevise={() => void revise()} onLock={() => void toggleLock()} onRemove={() => void remove()} onRestore={(versionId) => void restore(versionId)} onRenameVersion={(versionId, label) => void renameVersion(versionId, label)} revising={revising} onExport={(format) => void exportAs(format)} /> : <div className="article-empty"><LibraryBig size={40} /><h3>{articles.length ? '没有匹配的文章' : '还没有文章'}</h3></div>}
+        revisionModelControl={<label className="field"><span>改稿模型</span><Select ariaLabel="改稿模型" value={revisionTarget} onChange={setRevisionTarget} options={models.map(({provider,model}) => ({value: encodeModelTarget(provider.id, model.modelId),label:model.displayName,hint:provider.displayName}))} /></label>} revisionTarget={revisionTarget} hasModels={models.length > 0} showToast={showToast} article={selected} draft={draft} dirty={dirty} editorMode={editorMode} imageAssets={imageAssets} onAssetImported={asset => setImageAssets(current => [...current, asset])} instruction={instruction} alignFramework={alignFramework} count={revisionCount} revisionMode={revisionMode} onRevisionModeChange={value => revisionOptions.patch({ revisionMode: value })} onDraftChange={setDraft} loadingDraft={draftStatus === 'loading'} draftStatus={draftStatus} onDiscard={() => { void confirm({ title: '放弃修改', message: '确认放弃当前未保存修改？', danger: true, confirmLabel: '放弃修改' }).then(ok => { if (ok) void discard() }) }} onModeChange={setEditorMode} onInstructionChange={setInstruction} onAlignChange={value => revisionOptions.patch({ alignFramework: value })} onCountChange={value => revisionOptions.patch({ count: value })} onSave={() => void saveManual()} onRevise={() => void revise()} onLock={() => void toggleLock()} onRemove={() => void remove()} onRestore={(versionId) => void restore(versionId)} onRenameVersion={(versionId, label) => void renameVersion(versionId, label)} revising={revising} onExport={(format) => void exportAs(format)} /> : (
+        <div className="article-empty" role="status">
+          {!listLoading && !(compactLibrary && libraryOpen) && <>
+            <LibraryBig size={28} aria-hidden="true" />
+            <h3>{articles.length ? '选择一篇文章' : emptyLabel}</h3>
+          </>}
+        </div>
+      )}
     </section>
     <ImportDraftDialog open={importOpen} busy={importing} onClose={() => setImportOpen(false)} onImport={(markdown, label) => void importArticle(markdown, label)} />
     <ImportDialog
@@ -857,7 +866,7 @@ function ArticleEditor({ reviewTaskId, onCloseNotes, revisionModelControl, revis
       <ModalBase open={Boolean(compareVersion)} onClose={() => setCompareId('')} titleId="article-diff-title" scrollBody className="version-diff-dialog article-diff-dialog">
         {compareVersion && <>
           <h2 id="article-diff-title">{compareVersion.label || `第 ${compareVersion.versionNumber} 版`} ↔ 屏幕上的正文</h2>
-          <p className="micro-copy">{addedCount || removedCount ? `新增 ${addedCount} 行、删除 ${removedCount} 行。` : '两边逐字相同。'}比较不会改动内容，要换回去点「恢复此版本」。</p>
+          {!addedCount && !removedCount && <p className="micro-copy">两版内容相同</p>}
           <div className="version-comparison"><section><h3>{compareVersion.label || `第 ${compareVersion.versionNumber} 版`}</h3><pre>{compareVersion.rawMarkdown}</pre></section><section><h3>屏幕上的正文</h3><pre>{draft}</pre></section></div>
           <details className="comparison-changes"><summary>逐行差异 · 新增 {addedCount} 行 / 删除 {removedCount} 行</summary><div className="article-diff">{diffRows.map((row, index) => <span key={`${row.kind}:${index}`} className={`article-diff-row ${row.kind}`}><em>{row.kind === 'added' ? '+' : row.kind === 'removed' ? '-' : ''}</em>{row.text || ' '}</span>)}</div></details>
           <div className="modal-actions">
@@ -868,7 +877,7 @@ function ArticleEditor({ reviewTaskId, onCloseNotes, revisionModelControl, revis
       </ModalBase>
       <ModalBase open={selectionDialogOpen} onClose={() => { if (!selectionBusy) setSelectionDialogOpen(false) }} titleId="selection-revise-title" scrollBody className="selection-revise-dialog">
         <header className="article-composer-heading">
-          <div><h2 id="selection-revise-title">局部选区 AI 改写</h2><p>只改写选中片段，保留文章其余部分不动。</p></div>
+          <h2 id="selection-revise-title">局部选区 AI 改写</h2>
           <button className="icon-button" disabled={selectionBusy} aria-label="关闭" onClick={() => setSelectionDialogOpen(false)}><X size={20} /></button>
         </header>
         <div className="selection-revise-body">
@@ -896,7 +905,7 @@ function ArticleEditor({ reviewTaskId, onCloseNotes, revisionModelControl, revis
       </ModalBase>
       <ModalBase open={titleDialogOpen} onClose={() => { if (!titleBusy) setTitleDialogOpen(false) }} titleId="title-workshop-title" scrollBody className="title-workshop-dialog">
         <header className="article-composer-heading">
-          <div><h2 id="title-workshop-title">标题与摘要工坊</h2><p>AI 根据当前正文生成候选标题。点击「设为标题」才会更新草稿。</p></div>
+          <h2 id="title-workshop-title">标题与摘要工坊</h2>
           <button className="icon-button" disabled={titleBusy} aria-label="关闭" onClick={() => setTitleDialogOpen(false)}><X size={20} /></button>
         </header>
         <div className="title-workshop-body">
@@ -1035,7 +1044,7 @@ function WechatLivePreview({ articleId, markdown, themeId }: { articleId?: strin
         </div>
       </div>
       <p className="live-preview-foot micro-copy">
-        预览与实际发布使用同一套排版结果；微信客户端的字体渲染可能有细微差异。
+        微信客户端的字体显示可能略有差异。
       </p>
     </section>
   )

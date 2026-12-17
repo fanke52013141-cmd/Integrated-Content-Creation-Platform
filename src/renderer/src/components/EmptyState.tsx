@@ -1,4 +1,4 @@
-﻿import type { LucideIcon } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { Inbox } from 'lucide-react'
 
 export interface EmptyStateProps {
@@ -19,7 +19,7 @@ export function EmptyState({
   return (
     <div className="empty-state">
       <div className="empty-state-icon">
-        <Icon size={28} />
+        <Icon size={22} aria-hidden="true" />
       </div>
       <div className="empty-state-title">{title}</div>
       {description && <div className="empty-state-desc">{description}</div>}

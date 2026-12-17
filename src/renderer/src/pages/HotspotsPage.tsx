@@ -705,9 +705,6 @@ export function HotspotsPage({
         <>
           <section className="hotspot-radar-layout">
             <aside className="hotspot-source-rail">
-              <div className="hotspot-source-width" aria-hidden="true">
-                {visibleSources.map(source => <strong key={source.id}>{source.displayName}</strong>)}
-              </div>
               <header><strong>信号源</strong></header>
               <label className="search-field hotspot-source-search"><Search size={16} aria-hidden="true" /><input name="hotspotSourceQuery" value={sourceQuery} onChange={event => setSourceQuery(event.target.value)} aria-label="查找信号源" placeholder="筛选来源…" /></label>
               <div>
@@ -816,7 +813,6 @@ export function HotspotsPage({
             <>
               <div className="filter-results-toolbar">
                 <div>
-                  <span className="eyebrow">AI SCREENING DRAFT</span>
                   <h3>筛选结果 · 待人工采纳</h3>
                   <p>
                     已评估 {filterResult.assessments.length} 条 · 未评估 {filterResult.unassessed.length} 条
@@ -844,7 +840,7 @@ export function HotspotsPage({
                   <header>
                     <div>
                       <h4 id="hotspot-unassessed-title">未评估 · {filterResult.unassessed.length} 条</h4>
-                      <p>未评估不等于低契合。可核对来源后手动收藏，不必等待 AI。</p>
+                      <p>未评估不等于低契合，核对来源后可手动收藏。</p>
                     </div>
                     {!screening.showingPrevious && (!filtering
                       ? <button className="button secondary" disabled={!retryModelReady || bulkAdopting} onClick={() => void retryUnassessed()}>
@@ -943,7 +939,7 @@ export function HotspotsPage({
           ) : (
             <div className="favorite-empty">
               <Funnel aria-hidden="true" size={30} />
-              <h3>还没有筛选结果</h3>
+              <h3>暂无筛选结果</h3>
               <button className="button primary" onClick={() => openFilterDialog('wall')}><Funnel size={16} aria-hidden="true" />开始智能筛选</button>
             </div>
           )}
@@ -1093,7 +1089,6 @@ export function HotspotsPage({
         <ModalBase open onClose={() => { if (!filtering) setFilterDialogOpen(false) }} titleId="hotspot-filter-title" bare scrollBody className="hotspot-filter-dialog">
             <header>
               <div>
-                <span className="eyebrow">AI HOTSPOT SCREENING</span>
                 <h2 id="hotspot-filter-title">{filterScope === 'favorites' ? '筛选收藏热点' : '配置热点筛选'}</h2>
               </div>
               <button
@@ -1178,7 +1173,7 @@ export function HotspotsPage({
 
             <fieldset className="filter-item-picker" disabled={filtering}>
               <legend>选择热点</legend>
-              <p className="micro-copy">筛选发送所选热点的标题、来源和已有摘要等字段，不读取链接正文。输出缺项时，可只补评未评估的条目，或手动收藏。</p>
+              <p className="micro-copy">仅发送所选热点的标题、来源、摘要等信息，不读取链接正文。缺项可补评或手动收藏。</p>
               {selectableFilterItems.map(item => {
                 const key = hotItemKey(item)
                 return <label key={key}>

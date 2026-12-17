@@ -108,7 +108,6 @@ export function IndependentVisualPanel({active, providers, onConfigure, onManage
     <div className="independent-grid">
       <section className="independent-card" aria-labelledby="independent-create">
         <h2 className="workspace-panel-title" id="independent-create">生成设置</h2>
-        <p className="independent-intro">只生成图片，不需要选择文章。</p>
         <label className="field"><span>生图提示词</span><textarea maxLength={6000} rows={4} disabled={busy} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="例如：一只戴银色耳机的橘猫在阅读，奶油鹅黄背景，柔和的晨光" /></label>
         <label className="field independent-style"><span>风格模板</span><Select ariaLabel="风格模板" disabled={busy} value={style?.versionId ?? ''} onChange={setStyleVersionId} options={[{value:'',label:'不使用模板'},...styles.map(item => ({value:item.versionId,label:`${item.name} · V${item.version}`}))]} /></label>
         <div className="independent-options">
@@ -122,14 +121,14 @@ export function IndependentVisualPanel({active, providers, onConfigure, onManage
             : <button className="button primary" disabled={busy || Boolean(blockedReason)} onClick={start}><ImagePlus size={15} />生成一张图片</button>}
           <button className="button ghost compact" disabled={busy} onClick={onManageStyles}>管理风格模板</button>
         </div>
-        <p className="independent-context-hint" aria-live="polite">{blockedReason || (imageModel?.model.pricePerImage === undefined ? '费用以供应商账单为准。' : `单张预计 $${imageModel.model.pricePerImage.toFixed(3)}`)}</p>
+        {(pendingJob || matchingUnknown || prompt.trim()) && models.length > 0 && <p className="independent-context-hint" aria-live="polite">{blockedReason || (imageModel?.model.pricePerImage === undefined ? '费用以供应商账单为准。' : `单张预计 $${imageModel.model.pricePerImage.toFixed(3)}`)}</p>}
       </section>
       <section className="independent-card" aria-labelledby="independent-result">
         <header className="independent-result-heading"><h2 className="workspace-panel-title" id="independent-result" ref={resultHeading} tabIndex={-1}>图片预览</h2>{selected && <span className="independent-state-badge" data-status={selected.status}>{statusLabel[selected.status]}</span>}</header>
         {shownImage ? <img className="independent-preview" src={shownImage.url} alt={selected!.input.prompt.slice(0,100)} onError={() => setMissingImageId(selected!.id)} /> : <div className="independent-empty" data-status={selected?.status ?? 'empty'} role="status">
           {selected?.status === 'running' ? <LoaderCircle size={26} aria-hidden="true" /> : selected ? <CircleAlert size={24} aria-hidden="true" /> : <Images size={24} aria-hidden="true" />}
           <strong>{!selected ? '还没有生成图片' : selected.status === 'running' ? '正在生成本张图片' : selected.status === 'unknown' ? '需要核对原任务' : selected.status === 'failed' ? '本次未生成图片' : '无法打开本地图片'}</strong>
-          <p>{!selected ? '填写提示词并确认生成后，图片会显示在这里。' : selected.status === 'running' ? '可以先离开此页，返回后查看结果。' : selected.status === 'unknown' ? '先核对结果，不会再次提交或扣费。' : selected.status === 'failed' ? '请查看下方原因，再决定是否重新生成。' : '请检查文件是否被移动或删除。系统不会自动重画。'}</p>
+          {selected && <p>{selected.status === 'running' ? '可以先离开此页，返回后查看结果。' : selected.status === 'unknown' ? '先核对结果，不会再次提交或扣费。' : selected.status === 'failed' ? '请查看下方原因，再决定是否重新生成。' : '请检查文件是否被移动或删除。系统不会自动重画。'}</p>}
         </div>}
         {selected && <div className="independent-result-info">
           <p className="independent-prompt">{selected.input.prompt}</p>

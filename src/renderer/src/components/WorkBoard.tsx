@@ -68,8 +68,8 @@ export function WorkBoard({ accounts, onNavigate }: { accounts: AccountProfileSu
           event.currentTarget.querySelector('summary')?.focus()
         }}
       ><summary aria-label={`${item.draftTitle || item.title}的更多操作`}><MoreHorizontal size={18} aria-hidden="true" /></summary><div><button onClick={() => onNavigate('reviews', { articleId: item.id })}>评审</button><button onClick={() => onNavigate('layouts', { articleId: item.id })}>排版</button></div></details></div>
-    </article>)}</div> : (query || accountId) ? <p className="micro-copy">没有找到匹配的作品。</p> :
-      <EmptyState title="还没有作品" actionLabel="新建空白稿" onAction={() => onNavigate('articles', { blank: '1' })} />}
+    </article>)}</div> : (query || accountId) ? <p className="micro-copy">无匹配作品</p> :
+      <EmptyState title="暂无作品" actionLabel="新建空白稿" onAction={() => onNavigate('articles', { blank: '1' })} />}
     {!loading && !error && <Pagination className="home-board-pages" page={page} pageSize={12} total={total} onPageChange={setPage} />}
   </section>
 }

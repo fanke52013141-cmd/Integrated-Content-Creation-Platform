@@ -180,7 +180,6 @@ export function PromptsPage({ showToast, focusPromptKey, onReturnToLayouts }: {
           {selected ? (
             <>
               <div className="editor-heading">
-                <span />
                 <div className="editor-title">
                   <div>
                     <h2>{selected.title}</h2>
@@ -202,8 +201,8 @@ export function PromptsPage({ showToast, focusPromptKey, onReturnToLayouts }: {
                     ? [{ value: bindingTarget, label: '绑定的模型已不可用，请重新选择' }] : [])
                 ]} />
                 {selected.key === 'layout.plan' && <small className="micro-copy">{models.length
-                  ? '排版方案只使用这里绑定的模型。选择后请保存为新版本。'
-                  : '请先在「模型配置」启用文本模型；未绑定时仍可手动排版。'}</small>}
+                  ? '仅使用此处绑定的模型。'
+                  : '未启用文本模型，仍可手动排版。'}</small>}
               </label>
               <label className="field prompt-textarea">
                 <span>{selected.key === 'article.generate' ? '写作 Agent 系统提示词' : '生成要求'}</span>
@@ -224,8 +223,7 @@ export function PromptsPage({ showToast, focusPromptKey, onReturnToLayouts }: {
               {selected.key === 'article.generate' && <WritingSkills showToast={showToast} />}
               {selected.protocol && (
                 <details className="prompt-advanced">
-                  <summary>输出格式（只读）</summary>
-                  <p className="micro-copy">生成时会自动附加以下格式要求，不需要手动修改。</p>
+                  <summary>自动附加的输出格式（只读）</summary>
                   <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, margin: '8px 0 0', color: 'var(--text-secondary)' }}>{selected.protocol}</pre>
                 </details>
               )}
@@ -256,7 +254,6 @@ export function PromptsPage({ showToast, focusPromptKey, onReturnToLayouts }: {
             <div className="provider-empty">
               <Braces size={28} />
               <strong>暂无提示词</strong>
-              <p>选择一个左侧提示词进行编辑</p>
             </div>
           )}
         </section>
