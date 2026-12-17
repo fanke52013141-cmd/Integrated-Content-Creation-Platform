@@ -10,6 +10,7 @@ import { Segmented } from './Segmented'
 import { useConfirm } from './useConfirm'
 import { availableModels, availableImageModels, decodeModelTarget, encodeModelTarget, useModelTarget, DEFAULT_IMAGE_MODEL_KEY, STUDIO_IMAGE_MODEL_KEY } from '../lib/models'
 import { errorMessage, sanitizeHtml } from '../lib'
+import { currentVisualApplication, type VisualApplication } from '../../../shared/visual-application'
 import '../styles/visual-studio.css'
 
 const api = () => window.moliu.visuals.studio
@@ -58,8 +59,10 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
   // PRD §4.2「数量」：一次生成的候选张数，队列串行产出
   const [candidateCounts, setCandidateCounts] = useState<Record<string, number>>({})
   const candidateCount = (picture: PictureBrief) => candidateCounts[picture.id] ?? 1
-  const [preview, setPreview] = useState<ApplyVisualPreview | null>(null), [previewHtml, setPreviewHtml] = useState('')
-  const [lastAppliedVersion, setLastAppliedVersion] = useState('')
+  const [pendingPreview, setPreview] = useState<(VisualApplication & ApplyVisualPreview & { html: string }) | null>(null)
+  const [lastApplied, setLastApplied] = useState<VisualApplication | null>(null)
+  const preview = currentVisualApplication(pendingPreview, articleId, article, plan)
+  const applied = dirty ? null : currentVisualApplication(lastApplied, articleId, article, plan)
   const [samples,setSamples]=useState<StyleSampleTask[]>([])
   const [history, setHistory] = useState<VisualStyle[]>([])
   const [jobs,setJobs] = useState<VisualImageJob[]>([]), [assetStates,setAssetStates] = useState<VisualAssetState[]>([])
@@ -91,7 +94,7 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
   const [promptTarget, setPromptTarget] = useModelTarget(textModels, 'moliu:visual-prompt-model', 'visual-studio.prompts')
   // 智能配图的生图默认独立于配图页：两个生图环节可以各用各的厂商，旧全局键仅作回落
   const [imageTarget, setImageTarget] = useModelTarget(imageModels, STUDIO_IMAGE_MODEL_KEY, undefined, [DEFAULT_IMAGE_MODEL_KEY])
-  const run = async (name: string, action: () => Promise<void>): Promise<void> => {
+  const run = async (name: string, action: () => Promise<void>, allowRetry = true): Promise<void> => {
     if (operationActive.current) return
     operationActive.current = true
     setBusy(name); setError(''); setNotice('')
@@ -100,7 +103,7 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
       lastRun.current = null
     } catch (e) {
       // 记住失败的操作，错误提示旁提供一键重试，用户不必找回原按钮
-      lastRun.current = { name, action }
+      lastRun.current = allowRetry ? { name, action } : null
       setError(errorMessage(e))
     } finally { setBusy(''); operationActive.current = false }
   }
@@ -125,7 +128,9 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
     setStyles(nextStyles); setPlans(nextPlans); setDefaultId(defaultStyle?.id ?? '')
     let cached: VisualPlan | null = null
     try { cached = JSON.parse(sessionStorage.getItem(`visual-studio-draft:${articleId}`) ?? 'null') } catch { /* storage unavailable */ }
-    let current: VisualPlan | null = nextPlans.find(p => p.id === (keepId ?? cached?.id)) ?? nextPlans[0] ?? null
+    // 刷新正文会短暂清空文章。优先保留选中的方案，不能自动跳回最新的一份。
+    let current: VisualPlan | null = nextPlans.find(p => p.id === (keepId ?? viewPlanId.current))
+      ?? nextPlans.find(p => p.id === cached?.id) ?? nextPlans[0] ?? null
     const serverDraft = current ? await api().getDraft(current.id) : null
     if (sequence !== loadSequence.current) return
     if (serverDraft) draftVersions.current.set(serverDraft.planId,serverDraft.revision)
@@ -139,6 +144,9 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
     if (current) await refreshProgress(current.id)
     else { setAssets([]);setJobs([]);setAssetStates([]) }
   }
+  useEffect(() => {
+    setNotice(''); setError(''); setPreview(null); lastRun.current = null
+  }, [articleId])
   useEffect(() => { void reload().catch(e => setError(errorMessage(e))); return () => { loadSequence.current++ } }, [articleId, article?.accountId])
   // 开关开启时惰性清理超期未选用候选（PRD §7：定稿后 30 天自动清理，可开关；主进程侧只删未引用且未选中的）
   useEffect(() => {
@@ -300,12 +308,53 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
   const readyCount = plan?.pictures.filter(p => pictureIncluded(p) && p.prompt.trim() && !(p.promptStale ?? plan.promptsStale)).length ?? 0
   const blockedPlan = !article ? '先从文章库选择一篇已保存的正文。' : !textTarget ? '先在模型配置中启用文本模型，或导入已有配图方案。' : ''
   const unavailable = Boolean(busy || dirty)
+  const previewPlan = async (source: VisualPlan) => {
+    if (!article || article.id !== articleId || source.articleId !== articleId) return
+    const next = await api().preview(source.id)
+    if (next.baseVersionId !== article.currentVersionId) {
+      setPreview(null)
+      await onApplied()
+      setNotice('正文已变化，请重新预览插图位置。')
+      return
+    }
+    const layout = await window.moliu.layouts.renderPreview({articleId, markdown:next.markdown, platform:'wechat'})
+    setPreview({ ...next, articleId, planId: source.id, planRevision: source.revision, versionId: next.baseVersionId, html: layout.html })
+  }
   const openApply = () => void run('预览配图', async () => {
+    if (!plan) return
     setStage('apply')
-    const next = await api().preview(plan!.id)
-    const layout = await window.moliu.layouts.renderPreview({articleId:plan!.articleId,markdown:next.markdown,platform:'wechat'})
-    setPreview(next);setPreviewHtml(layout.html)
+    await previewPlan(plan)
   })
+  const refreshAfterSave = async (message: string) => {
+    // 写入已提交，列表刷新失败不能把“重试”指向写入动作。
+    try { await onApplied(); setNotice(message) }
+    catch { setNotice(message + '。列表刷新失败，请重新打开配图页核对。') }
+  }
+  const applyPreview = async () => {
+    if (!preview) return
+    const result = await api().apply({ planId: preview.planId, expectedRevision: preview.planRevision, baseVersionId: preview.baseVersionId })
+    setLastApplied({ articleId: result.id, planId: preview.planId, planRevision: preview.planRevision, versionId: result.currentVersionId })
+    setPreview(null)
+    await refreshAfterSave(result.currentVersionId === preview.baseVersionId ? '公众号封面已更新' : '图片已应用并保存为文章新版本')
+  }
+  const handleAppliedResult = (action: 'preview' | 'undo') => void run(action === 'preview' ? '核对配图版本' : '撤销应用', async () => {
+    if (!applied) return
+    // 其他入口也能更新稿件和方案，动作执行前再读一次，不能只依赖页面快照。
+    const sequence = loadSequence.current
+    const [latest, latestPlans] = await Promise.all([window.moliu.articles.getSummary(articleId), api().plans(articleId)])
+    if (sequence !== loadSequence.current) return
+    if (!currentVisualApplication(applied, articleId, latest, latestPlans.find(item => item.id === applied.planId))) {
+      setLastApplied(null)
+      await onApplied()
+      await reload(applied.planId)
+      setNotice('正文或配图方案已变化，请重新预览后再操作。')
+      return
+    }
+    if (action === 'preview') { onPreviewApplied?.(applied.versionId); return }
+    await api().undo({ planId: applied.planId, expectedVersionId: applied.versionId })
+    setLastApplied(null)
+    await refreshAfterSave('已撤销本次配图，文章保留历史版本')
+  }, false)
   const selectedImageModel = imageModels.find(m => encodeModelTarget(m.provider.id, m.model.modelId) === imageTarget)?.model
   return <section className="visual-studio-workflow page-workspace" data-stage={stage} aria-label="分步配图">
     <div className="studio-config-column">
@@ -398,21 +447,21 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
     {plans.length > 0 && <label className="field"><span>配图方案</span><Select ariaLabel="配图方案" disabled={Boolean(busy)} value={plan?.id ?? ''} onChange={id => void run('切换方案', async () => { if (await canDiscard()) await reload(id) })} options={plans.map(p => ({value:p.id,label:`${p.title} · ${new Date(p.createdAt).toLocaleString()} · ${p.pictures.length} 张`}))} /></label>}
     {stage === 'style' && !plan && <p className="studio-empty">还没有正文配图方案。可以在这里管理风格，或先<button type="button" className="text-button" onClick={() => setStage('plan')}>返回方案</button>选择文章。</p>}
     {plan && <>
-      {article && article.rawMarkdown !== plan.sourceMarkdown && article.currentVersionId !== plan.articleVersionId && article.currentVersionId !== lastAppliedVersion && <p className="inline-alert">当前正文与方案来源不同。生成新提示词和图片请回到第 1 步重新规划；已有正文图可在应用预览中逐张确认位置。</p>}
+      {article && article.rawMarkdown !== plan.sourceMarkdown && article.currentVersionId !== plan.articleVersionId && !applied && <p className="inline-alert">当前正文与方案来源不同。生成新提示词和图片请回到第 1 步重新规划；已有正文图可在应用预览中逐张确认位置。</p>}
 
       {stage === 'style' && <div className="studio-actions"><button className="button secondary" disabled={unavailable} onClick={() => setStage('images')}>下一步：生成与选图</button></div>}
       {stage === 'images' && <div className="studio-action-band">
         <span><strong>已采用 {adoptedCount} / {includedCount}</strong><small>{!imageTarget ? '未选择生图模型，可先导入候选。' : !includedCount ? '先到第 1 步勾选要用的图位。' : !readyCount ? '可导入候选，或先到第 2 步准备生图提示词。' : `有 ${readyCount} 个图位的提示词已就绪。`}</small></span>
         <div className="studio-actions">
           <button className="button primary studio-image-section" disabled={unavailable || !imageTarget || !readyCount} onClick={() => void run('批量生成', () => generateCandidates())}>生成剩余图片／更新旧图</button>
-          <button className="button secondary" disabled={unavailable} onClick={openApply}>预览并应用文章</button>
+          <button className="button secondary" disabled={unavailable || !article || plan.articleId !== articleId} onClick={openApply}>预览并应用文章</button>
         </div>
       </div>}
       {stage === 'apply' && <div className="studio-action-band">
-        <span><strong>{lastAppliedVersion ? '配图已保存' : '应用前检查'}</strong><small>{lastAppliedVersion ? '可以继续查看新版本的手机排版。' : `已采用 ${adoptedCount} / ${includedCount} 个图位。先预览插图位置与封面。`}</small></span>
-        <div className="studio-actions"><button className="button secondary" disabled={unavailable} onClick={() => setStage('images')}>返回选图</button><button className="button secondary" disabled={unavailable} onClick={openApply}>预览并应用文章</button></div>
+        <span><strong>{applied ? '配图已保存' : '应用前检查'}</strong><small>{applied ? '可以继续查看新版本的手机排版。' : `已采用 ${adoptedCount} / ${includedCount} 个图位。先预览插图位置与封面。`}</small></span>
+        <div className="studio-actions"><button className="button secondary" disabled={unavailable} onClick={() => setStage('images')}>返回选图</button><button className="button secondary" disabled={unavailable || !article || plan.articleId !== articleId} onClick={openApply}>预览并应用文章</button></div>
       </div>}
-      {stage === 'apply' && lastAppliedVersion && onPreviewApplied && <button className="button primary" disabled={unavailable} onClick={() => onPreviewApplied(lastAppliedVersion)}>预览已应用的图文</button>}
+      {stage === 'apply' && applied && onPreviewApplied && <button className="button primary" disabled={unavailable} onClick={() => handleAppliedResult('preview')}>预览已应用的图文</button>}
       <fieldset disabled={Boolean(busy)} className="studio-controls studio-style-controls">
         <label className="field studio-style-section"><span>提示词模型</span><Select ariaLabel="配图提示词模型" value={promptTarget} onChange={setPromptTarget} options={textModels.map(({provider,model})=>({value:encodeModelTarget(provider.id,model.modelId),label:model.displayName,hint:provider.displayName}))} /></label>
         <label className="field"><span>本篇配图风格{plan.style ? ` · V${plan.style.version}` : ''}</span><Select ariaLabel="本篇配图风格" value={plan.style?.id ?? ''} onChange={value => change({ ...plan, style: styles.find(s => s.id === value) })} options={[{value:'',label:'简洁通用风格'},...styles.filter(s => !s.archived || s.id === plan.style?.id).map(s => ({value:s.id,label:s.name}))]} /></label>
@@ -458,7 +507,7 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
       })}
       {/* 批量按钮在未选生图模型时会被禁用：就近解释原因，并给一键回第 1 步的路径 */}
       {!imageTarget && <p className="inline-alert studio-image-section" role="status">还没有选择生图模型，无法批量生成。<button className="text-button" onClick={() => setStage('plan')}>回到第 1 步选择</button></p>}
-      {stage === 'apply' && lastAppliedVersion && <div className="studio-actions"><button className="button ghost" disabled={unavailable} onClick={() => void run('撤销应用',async () => {await api().undo({planId:plan.id,expectedVersionId:lastAppliedVersion});setLastAppliedVersion('');await onApplied();setNotice('已撤销本次配图，文章保留历史版本') })}>撤销本次应用</button></div>}
+      {stage === 'apply' && applied && <div className="studio-actions"><button className="button ghost" disabled={unavailable} onClick={() => handleAppliedResult('undo')}>撤销本次应用</button></div>}
     </>}
 
     </div>
@@ -500,7 +549,7 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
           })}>添加为候选</button></figcaption>
         </figure>)}</div>}
     </ModalBase>}
-    {preview && <ModalBase open titleId="visual-application-preview" className="studio-dialog studio-apply-dialog" scrollBody onClose={()=>{if(!busy)setPreview(null)}}><header><h2 id="visual-application-preview">配图应用预览</h2><button className="icon-button" aria-label="关闭" disabled={Boolean(busy)} onClick={()=>setPreview(null)}><X size={20} /></button></header><p>插入 {preview.inserted} 张正文图片{preview.coverAssetId ? '，并设置公众号封面' : ''}。{preview.hasChanges ? '确认后保存配图改动。' : '与当前已保存内容无差异，不会生成新版本。'}</p>{preview.conflicts.filter(c=>!preview.suggestions?.some(s=>{const picture=plan?.pictures.find(p=>p.id===s.pictureId);return picture && c===`「${picture.subject}」的位置需要重新确认`})).map(c=><p className="inline-alert" key={c}>{c}</p>)}<div className="studio-anchor-suggestions">{preview.suggestions?.map((suggestion,i)=><div className="studio-anchor-suggestion" key={i}><strong className="studio-anchor-warning" title={`原位置：${suggestion.previousBlock}`}>⚠ 「{plan?.pictures.find(p=>p.id===suggestion.pictureId)?.subject ?? suggestion.previousBlock.slice(0,80)}」的位置需要重新确认</strong><p>建议位置：{suggestion.anchor.block.slice(0,180)}（文本相似度 {Math.round(suggestion.score*100)}%）</p><button className="button secondary" disabled={Boolean(busy)} onClick={()=>void run('确认插图位置',async()=>{const saved=await api().savePlan({...plan!,pictures:plan!.pictures.map(p=>p.id===suggestion.pictureId?{...p,anchor:suggestion.anchor}:p)});setPlan(saved);const next=await api().preview(saved.id);setPreview(next);const layout=await window.moliu.layouts.renderPreview({articleId:saved.articleId,markdown:next.markdown,platform:'wechat'});setPreviewHtml(layout.html)})}>确认此位置并重新预览</button></div>)}</div>{preview.coverAssetId && <figure className="studio-preview-cover">{assets.find(item => item.id === preview.coverAssetId) && <img src={assets.find(item => item.id === preview.coverAssetId)?.url} alt="已选的公众号封面" />}<figcaption>公众号封面（不会插入正文）</figcaption></figure>}<div className="studio-article-preview-wrap"><article className="layout-html studio-article-preview" dangerouslySetInnerHTML={{__html:sanitizeHtml(previewHtml)}} /></div>{error&&<p role="alert" className="inline-alert">{error}</p>}<footer className="studio-actions"><button className="button primary" disabled={Boolean(busy)||!preview.hasChanges||preview.conflicts.length>0} onClick={()=>void run('应用配图',async()=>{const result=await api().apply({planId:plan!.id,expectedRevision:plan!.revision,baseVersionId:preview.baseVersionId});setLastAppliedVersion(result.currentVersionId);setPreview(null);await onApplied();setNotice(result.currentVersionId === preview.baseVersionId ? '公众号封面已更新' : '图片已应用并保存为文章新版本')})}><Check size={16} />确认应用并保存版本</button><button className="button secondary" disabled={Boolean(busy)} onClick={()=>setPreview(null)}>返回调整</button></footer></ModalBase>}
+    {preview && <ModalBase open titleId="visual-application-preview" className="studio-dialog studio-apply-dialog" scrollBody onClose={()=>{if(!busy)setPreview(null)}}><header><h2 id="visual-application-preview">配图应用预览</h2><button className="icon-button" aria-label="关闭" disabled={Boolean(busy)} onClick={()=>setPreview(null)}><X size={20} /></button></header><p>插入 {preview.inserted} 张正文图片{preview.coverAssetId ? '，并设置公众号封面' : ''}。{preview.hasChanges ? '确认后保存配图改动。' : '与当前已保存内容无差异，不会生成新版本。'}</p>{preview.conflicts.filter(c=>!preview.suggestions?.some(s=>{const picture=plan?.pictures.find(p=>p.id===s.pictureId);return picture && c===`「${picture.subject}」的位置需要重新确认`})).map(c=><p className="inline-alert" key={c}>{c}</p>)}<div className="studio-anchor-suggestions">{preview.suggestions?.map((suggestion,i)=><div className="studio-anchor-suggestion" key={i}><strong className="studio-anchor-warning" title={`原位置：${suggestion.previousBlock}`}>⚠ 「{plan?.pictures.find(p=>p.id===suggestion.pictureId)?.subject ?? suggestion.previousBlock.slice(0,80)}」的位置需要重新确认</strong><p>建议位置：{suggestion.anchor.block.slice(0,180)}（文本相似度 {Math.round(suggestion.score*100)}%）</p><button className="button secondary" disabled={Boolean(busy)} onClick={()=>void run('确认插图位置',async()=>{const saved=await api().savePlan({...plan!,pictures:plan!.pictures.map(p=>p.id===suggestion.pictureId?{...p,anchor:suggestion.anchor}:p)});setPlan(saved);await previewPlan(saved)})}>确认此位置并重新预览</button></div>)}</div>{preview.coverAssetId && <figure className="studio-preview-cover">{assets.find(item => item.id === preview.coverAssetId) && <img src={assets.find(item => item.id === preview.coverAssetId)?.url} alt="已选的公众号封面" />}<figcaption>公众号封面（不会插入正文）</figcaption></figure>}<div className="studio-article-preview-wrap"><article className="layout-html studio-article-preview" dangerouslySetInnerHTML={{__html:sanitizeHtml(preview.html)}} /></div>{error&&<p role="alert" className="inline-alert">{error}</p>}<footer className="studio-actions"><button className="button primary" disabled={Boolean(busy)||!preview.hasChanges||preview.conflicts.length>0} onClick={()=>void run('应用配图',applyPreview,false)}><Check size={16} />确认应用并保存版本</button><button className="button secondary" disabled={Boolean(busy)} onClick={()=>setPreview(null)}>返回调整</button></footer></ModalBase>}
     {ConfirmPortal}
   </section>
 }

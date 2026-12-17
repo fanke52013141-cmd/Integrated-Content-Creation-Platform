@@ -5,14 +5,7 @@ import type { GenerateVisualAssetInput, EditVisualAssetInput, VisualAsset, Visua
 import type { AppDatabase } from '../database.js'
 import type { ModelGateway } from '../gateway/model-gateway.js'
 import { pixelSizeForRatio } from '../gateway/image-sizing.js'
-import { GatewayError, isCancelledError } from '../gateway/types.js'
-
-/** A restart must never turn an inconclusive provider lookup into permission to pay again. */
-function isConfirmedResumeFailure(error: unknown): boolean {
-  // An authentication, configuration, parse, or HTTP error describes the lookup,
-  // not the remote job. Only an explicit provider task failure is conclusive.
-  return error instanceof GatewayError && error.kind === 'ProviderError' && error.message.startsWith('生图任务失败：')
-}
+import { ImageGatewayError, isCancelledError, isConfirmedImageFailure } from '../gateway/types.js'
 
 /** 从二进制头部嗅探图片扩展名（生图接口可能返回 png 或 jpeg） */
 function sniffImageExt(bytes: Uint8Array): string {
@@ -58,6 +51,12 @@ export class VisualAssetService {
     await mkdir(this.imagesDir, { recursive: true })
   }
 
+  private recordImageTaskError(id: string, error: unknown): void {
+    const message = error instanceof Error ? error.message : '未能从供应商取回图片，请续查原任务'
+    if (isConfirmedImageFailure(error)) this.database.failImageTask(id, message)
+    else this.database.noteImageTaskIssue(id, message)
+  }
+
   async generate(input: GenerateVisualAssetInput, signal?: AbortSignal, onTaskCreated?: (id: string) => void): Promise<VisualAsset> {
     const pack = this.database.listVisualPacks().find((item) => item.id === input.packId)
     if (!pack) throw new Error('配图方案不存在，请先创建手动配图或生成方案')
@@ -100,10 +99,9 @@ export class VisualAssetService {
         }
       })
     } catch (error) {
-      // 用户取消/关闭应用时不要把任务标记为失败：任务可能仍在供应商侧生成，
-      // 保留 pending 状态，下次启动由 resumePendingTasks 续查
-      if (taskId && isConfirmedResumeFailure(error)) {
-        this.database.failImageTask(taskId, error instanceof Error ? error.message : '生图失败')
+      // 查询/下载出错并不代表远端生成失败，保留原任务和具体原因以便续查。
+      if (taskId && !isCancelledError(error) && !signal?.aborted) {
+        this.recordImageTaskError(taskId, error)
       }
       throw error
     }
@@ -114,14 +112,7 @@ export class VisualAssetService {
       prompt,
       requestedSize: input.size,
       background: input.background
-    }, result).catch(() => {
-      const error = new GatewayError('ParseError', result.taskId
-        ? '供应商已返回图片，本地保存未完成，可续查原任务'
-        : '供应商已返回图片，本地保存未完成，请核对供应商结果，不要重复提交')
-      error.imageResultPending = true
-      error.retryable = false
-      throw error
-    })
+    }, result)
   }
 
   /**
@@ -252,8 +243,8 @@ export class VisualAssetService {
         }
       })
     } catch (error) {
-      if (taskId && isConfirmedResumeFailure(error)) {
-        this.database.failImageTask(taskId, error instanceof Error ? error.message : '改图失败')
+      if (taskId && !isCancelledError(error) && !signal?.aborted) {
+        this.recordImageTaskError(taskId, error)
       }
       throw error
     }
@@ -264,14 +255,7 @@ export class VisualAssetService {
       prompt,
       requestedSize: pixelSizeForRatio(input.ratio ?? '1:1'),
       background: input.background
-    }, result).catch(() => {
-      const error = new GatewayError('ParseError', result.taskId
-        ? '供应商已返回图片，本地保存未完成，可续查原任务'
-        : '供应商已返回图片，本地保存未完成，请核对供应商结果，不要重复提交')
-      error.imageResultPending = true
-      error.retryable = false
-      throw error
-    })
+    }, result)
   }
 
   /** 把网关返回的图片数据落盘、登记资产，并把生图任务标记完成 */
@@ -279,36 +263,45 @@ export class VisualAssetService {
     context: { packId: string; kind: VisualAssetKind; slot?: number; prompt: string; requestedSize?: string; background?: 'transparent' },
     result: { base64: string; providerId: string; model: string; costUsd?: number; remoteUrl?: string; taskId?: string }
   ): Promise<VisualAsset> {
-    const bytes = Buffer.from(result.base64, 'base64')
-    const fileName = `${randomUUID()}${sniffImageExt(bytes)}`
-    await writeFile(join(this.imagesDir, fileName), bytes)
-    // 供应商回传账单时用实际费用；不回传时回落到模型配置的单张成本（标注为估算）
-    const configuredPrice = this.database.getProvider(result.providerId)?.models
-      .find((model) => model.modelId === result.model)?.pricePerImage
-    const costUsd = result.costUsd ?? configuredPrice
-    const costEstimated = result.costUsd === undefined && configuredPrice !== undefined
+    let writtenPath: string | undefined
     try {
-      const asset = this.database.saveVisualAsset({
-        packId: context.packId,
-        kind: context.kind,
-        slot: context.slot ?? 0,
-        prompt: context.prompt,
-        fileName,
-        source: 'generated',
-        providerId: result.providerId,
-        model: result.model,
-        // 记录实际输出尺寸（比例制供应商按 ratio 出图，尺寸由它决定）
-        size: readImageSize(bytes) ?? context.requestedSize,
-        costUsd,
-        costEstimated,
-        remoteUrl: result.remoteUrl,
-        background: context.background
+      const bytes = Buffer.from(result.base64, 'base64')
+      const fileName = `${randomUUID()}${sniffImageExt(bytes)}`
+      const localPath = join(this.imagesDir, fileName)
+      await writeFile(localPath, bytes, { flag: 'wx' })
+      writtenPath = localPath
+      // 供应商回传账单时用实际费用；不回传时回落到模型配置的单张成本（标注为估算）
+      const configuredPrice = this.database.getProvider(result.providerId)?.models
+        .find((model) => model.modelId === result.model)?.pricePerImage
+      const costUsd = result.costUsd ?? configuredPrice
+      const costEstimated = result.costUsd === undefined && configuredPrice !== undefined
+      return this.database.atomic(() => {
+        const asset = this.database.saveVisualAsset({
+          packId: context.packId,
+          kind: context.kind,
+          slot: context.slot ?? 0,
+          prompt: context.prompt,
+          fileName,
+          source: 'generated',
+          providerId: result.providerId,
+          model: result.model,
+          // 记录实际输出尺寸（比例制供应商按 ratio 出图，尺寸由它决定）
+          size: readImageSize(bytes) ?? context.requestedSize,
+          costUsd,
+          costEstimated,
+          remoteUrl: result.remoteUrl,
+          background: context.background
+        })
+        if (result.taskId) this.database.completeImageTask(result.taskId, asset.id, result.costUsd)
+        return asset
       })
-      if (result.taskId) this.database.completeImageTask(result.taskId, asset.id, result.costUsd)
-      return asset
-    } catch (error) {
-      await unlink(join(this.imagesDir, fileName)).catch(() => undefined)
-      throw error
+    } catch {
+      if (writtenPath) await unlink(writtenPath).catch(() => undefined)
+      const localError = new ImageGatewayError('ParseError', result.taskId
+        ? '供应商已返回图片，本地保存未完成，可续查原任务'
+        : '供应商已返回图片，本地保存未完成，请核对供应商结果，不要重复提交', 'unknown')
+      if (result.taskId) this.database.noteImageTaskIssue(result.taskId, localError.message)
+      throw localError
     }
   }
 
@@ -316,8 +309,8 @@ export class VisualAssetService {
    * 应用启动后补查上次没跑完的生图任务：只依赖任务 id 与供应商配置，
    * 完成的直接落成图片资产，失败的写回错误，避免「钱花了图没了」。
    */
-  async resumePendingTasks(signal?: AbortSignal, taskId?: string): Promise<number> {
-    const tasks = this.database.listPendingImageTasks(undefined, taskId)
+  async resumePendingTasks(signal?: AbortSignal, taskId?: string, skipIds?: Set<string>): Promise<number> {
+    const tasks = this.database.listPendingImageTasks(undefined, taskId).filter(task => !skipIds?.has(task.id))
     if (!tasks.length) return 0
     await this.ensureDir()
     let restored = 0
@@ -339,9 +332,7 @@ export class VisualAssetService {
         }, { ...result, providerId: task.providerId, model: task.model })
         restored += 1
       } catch (error) {
-        // Connectivity, rate limiting and unexpected provider responses leave the task pending.
-        // It can then be queried again without creating a second paid image request.
-        if (isConfirmedResumeFailure(error)) this.database.failImageTask(task.id, error instanceof Error ? error.message : '供应商明确拒绝续查')
+        if (!signal?.aborted && !isCancelledError(error)) this.recordImageTaskError(task.id, error)
       }
     }
     return restored

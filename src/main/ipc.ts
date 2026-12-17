@@ -489,66 +489,45 @@ export function registerIpc(container: AppContainer): void {
     if (!provider) throw new Error('供应商不存在')
     const startedAt = performance.now()
     try {
-      let message: string
-      let responseModel: string
-      try {
-        const result = await gateway.chat({
-          providerId,
-          temperature: 0,
-          maxTokens: 16,
-          messages: [
-            {
-              role: 'user',
-              content: '只回复 OK'
-            }
-          ]
-        })
-        message = `连接成功 · 模型 ${result.model} 正常响应`
+      const notes: string[] = []
+      let responseModel = provider.defaultModel
+      const enabled = provider.models.filter(model => model.enabled)
+      const image = enabled.find(model => model.kind === 'image' && model.isDefault)
+        ?? enabled.find(model => model.kind === 'image')
+      // 一个通道只探测一次。不能把文本失败回退到生图再报成功，或在纯生图连接上二次提交空提示词。
+      if (provider.accessMode === 'dreamina-cli') {
+        const result = await gateway.testDraft({ providerId, baseUrl: '', model: provider.defaultModel, mode: 'cli' })
+        notes.push(result.message)
         responseModel = result.model
-      } catch (chatError) {
-        // 无对话端点的供应商按接入方式回退：CLI 状态 / 生图端点探测 / 搜索端点探测
-        if (provider.accessMode === 'dreamina-cli') {
-          const fallback = await gateway.testDraft({ providerId, baseUrl: '', model: provider.defaultModel, mode: 'cli' })
-          message = fallback.message
-          responseModel = fallback.model
-        } else if (provider.capabilities.image) {
-          const fallback = await gateway.testDraft({
-            providerId,
-            baseUrl: provider.baseUrl,
-            model: provider.defaultModel,
-            mode: 'image'
-          })
-          message = fallback.message
-          responseModel = fallback.model
-        } else if (provider.models.some((model) => model.enabled && (model.kind ?? 'text') === 'search')) {
-          const fallback = await gateway.testDraft({
-            providerId,
-            baseUrl: provider.baseUrl,
-            model: provider.defaultModel,
-            mode: 'search'
-          })
-          message = fallback.message
-          responseModel = fallback.model
-        } else throw chatError
-      }
-      const latencyMs = Math.round(performance.now() - startedAt)
-      // 双能力供应商补测生图端点（HANDOFF-2026-11-03 已知限制 2 收口）：
-      // 文本成功不等于生图配置可用；生图失败只附注不判死——文本端点仍是主要可用性依据
-      const imageModel = provider.models.find((model) => model.enabled && model.kind === 'image')
-      if (provider.capabilities.image && imageModel) {
-        try {
-          await gateway.testDraft({ providerId, baseUrl: provider.baseUrl, model: imageModel.modelId, mode: 'image' })
-          message += '；生图端点正常'
-        } catch (imageError) {
-          message += `；生图端点测试失败：${imageError instanceof Error ? imageError.message : '未知错误'}`
+      } else {
+        if (provider.capabilities.chat) {
+          const result = await gateway.chat({ providerId, temperature: 0, maxTokens: 16, messages: [{ role: 'user', content: '只回复 OK' }] }, { singleAttempt: true })
+          notes.push(`文本模型 ${result.model} 正常响应`)
+          responseModel = result.model
+        }
+        if (provider.capabilities.image && image) {
+          try {
+            const result = await gateway.testDraft({ providerId, baseUrl: provider.baseUrl, model: image.modelId, mode: 'image' })
+            notes.push(result.message)
+            if (!provider.capabilities.chat) responseModel = result.model
+          } catch (error) {
+            throw new Error([...notes, `生图端点测试失败：${error instanceof Error ? error.message : '未知错误'}`].join('；'))
+          }
+        }
+        // 只在纯搜索连接上做一次最小查询，不为混合连接新增收费搜索请求。
+        if (!notes.length && enabled.some(model => model.kind === 'search')) {
+          const result = await gateway.testDraft({ providerId, baseUrl: provider.baseUrl, model: provider.defaultModel, mode: 'search' })
+          notes.push(result.message)
+          responseModel = result.model
         }
       }
+      if (!notes.length) throw new Error('没有可验证的已启用模型')
       database.recordProviderTest(providerId, 'success')
       return {
         ok: true,
-        latencyMs,
+        latencyMs: Math.round(performance.now() - startedAt),
         model: responseModel,
-        message
+        message: notes.join('；')
       }
     } catch (error) {
       // 失败同样落库：让"已保存"与"验证失败"在界面上可区分，而不是静默回到未验证
