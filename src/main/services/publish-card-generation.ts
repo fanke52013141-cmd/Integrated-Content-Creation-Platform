@@ -1,3 +1,4 @@
+import { CARD_SOURCE_AI_MAX_LENGTH } from '../../shared/publish-cards.js'
 import type { CardAngle, CardPage, CardPublishForm } from '../../shared/publish-cards.js'
 import type { ModelGateway } from '../gateway/model-gateway.js'
 import { GatewayError } from '../gateway/types.js'
@@ -44,7 +45,8 @@ export class PublishCardGenerationService {
     const markdown = input.markdown.trim()
     if (!markdown) throw new Error('文章正文为空，无法生成图文卡片')
     if (input.angle === 'custom' && !input.customAngle?.trim()) throw new Error('自定义切入点不能为空')
-    const body = markdown.length > 20_000 ? markdown.slice(0, 20_000) + '\n\n（正文后半部分因长度限制未提供）' : markdown
+    if (markdown.length > CARD_SOURCE_AI_MAX_LENGTH) throw new Error('AI 提炼最多处理 20,000 字符，未向模型发送或截断正文。请分篇后再试')
+    const body = markdown
     const response = await this.gateway.chat({
       providerId: input.providerId,
       model: input.model,

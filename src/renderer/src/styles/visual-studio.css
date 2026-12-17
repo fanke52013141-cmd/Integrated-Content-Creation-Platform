@@ -47,7 +47,7 @@
 .studio-anchor-suggestion p { margin: 0 0 8px; font-size: 16px; line-height: 24px; }
 .studio-anchor-suggestion .button { min-block-size: 32px; min-inline-size: 0; padding: 5px 8px; font-size: 12px; }
 .studio-article-preview-wrap { max-height: 400px; overflow-y: auto; padding: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
-.studio-article-preview { max-width: 520px; width: 100%; margin: auto; padding: 24px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-solid); overflow-wrap: anywhere; }
+.studio-article-preview { box-sizing: border-box; max-width: 375px; width: 100%; margin: auto; padding: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-solid); overflow-wrap: anywhere; }
 .studio-article-preview.layout-html :is(h2, h3):not([style]) {
   margin: 16px 0 8px;
   padding-inline-start: 12px;
@@ -175,3 +175,29 @@
 .studio-style-card { border-radius: var(--radius-md); }
 .studio-candidates figure { border-radius: var(--radius-md); }
 .studio-extra-title { font-family: var(--font-brand); }
+
+.studio-image-prompt { margin-block: 0.75rem; }
+.studio-image-prompt p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.studio-preview-cover { max-width: 375px; margin: 0 auto 1rem; }
+.studio-preview-cover img { display: block; max-width: 100%; max-height: 130px; margin-inline: auto; object-fit: contain; }
+.studio-preview-cover figcaption { text-align: center; margin-top: 0.25rem; }
+
+/* 状态与动作与内容同行，不让窄窗口用户在图位列表末尾寻找下一步。 */
+.visual-studio-workflow .studio-running, .visual-studio-workflow .studio-action-band {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;
+  min-width:0; padding:12px 14px; border:1px solid var(--border-subtle); border-radius:var(--radius-md); background:var(--surface-subtle);
+}
+.visual-studio-workflow .studio-action-band small { display:block; margin-top:3px; color:var(--text-secondary); line-height:1.45; }
+.visual-studio-workflow .studio-field-hint { grid-column:1 / -1; margin:0; line-height:1.5; }
+.visual-studio-workflow .studio-slot-state { color:var(--text-secondary); font-size:12px; }
+.visual-studio-workflow .studio-slot-state.is-adopted { color:var(--text); font-weight:600; }
+.visual-studio-workflow .studio-candidate-adopted { border-color:var(--primary); box-shadow:inset 0 0 0 1px var(--primary); background:var(--surface-subtle); }
+.visual-studio-workflow .studio-step-title strong { min-width:0; overflow-wrap:anywhere; }
+.visual-studio-workflow .studio-candidates { grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr)); }
+.visual-studio-workflow .studio-style-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr)); }
+.visual-studio-workflow .studio-plan-outline { grid-column:1 / -1; }
+.visual-studio-workflow .studio-plan-outline ol:empty { display:none; }
+.visual-studio-workflow .studio-plan-preview { scroll-margin-top:16px; }
+.visual-studio-workflow .studio-plan-preview .workspace-panel-title { scroll-margin-top:16px; }
+.visual-studio-workflow .studio-plan-preview .workspace-panel-title:focus { outline:2px solid var(--primary); outline-offset:4px; border-radius:2px; }

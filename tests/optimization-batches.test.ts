@@ -148,7 +148,7 @@ describe('C/D：输入交接、依据与可携带备份', () => {
     const result = await new ReviewService(db, gateway, articles).start({ articleId: original.id, roleIds: [role.id], fallbackProviderId: p.id, fallbackModel: 'mock' })
     expect(result.task.opinions.filter((opinion) => opinion.roleId)[0]!.problems[0]).toMatchObject({ adopted: true, reviewKind: 'fact', evidence: { status: 'unverified' } })
     db.setReviewTaskProblemsAdopted(result.task.id, false)
-    await expect(new ReviewService(db, gateway, articles).apply(result.task.id, p.id, 'mock')).rejects.toThrow('至少采纳')
+    await expect(new ReviewService(db, gateway, articles).apply(result.task.id, p.id, 'mock')).rejects.toThrow('至少选择')
   })
   it('可追溯的事实意见绑定原文与冻结来源，默认采纳仍由作者决定是否保留', async () => {
     const db = database(), p = provider(db), original = article(db)

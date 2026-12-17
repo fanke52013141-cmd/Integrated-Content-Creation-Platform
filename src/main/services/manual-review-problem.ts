@@ -7,6 +7,7 @@ const manualReviewProblem = z.object({
   articleId: z.string().uuid().optional(),
   articleVersionId: z.string().uuid().optional(),
   position: z.string().trim().min(1).max(200),
+  anchor: z.string().trim().min(1).max(500).optional(),
   severity: z.enum(['high', 'medium', 'low']),
   issue: z.string().trim().min(1).max(5000),
   suggestion: z.string().trim().min(1).max(5000)
@@ -34,6 +35,8 @@ export function addManualReviewProblem(database: AppDatabase, raw: AddManualRevi
       (existing.status === 'running' && existing.roleIds.length))) {
       throw new Error('该评审当前不可追加问题，请从页面顶部重新添加')
     }
+    database.workflow.assertSaved(article.id)
+    if (problem.anchor && !article.rawMarkdown.includes(problem.anchor)) throw new Error('原文摘录与当前文章不符，请粘贴准确片段或留空')
     const task = existing ?? database.createReviewTask({
       articleId: article.id, articleVersionId: article.currentVersionId,
       articleVersionNumber: article.versionCount, roleIds: []

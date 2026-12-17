@@ -27,6 +27,7 @@ import { contentCompletion, completionMessage } from './content-completion.js'
 import { polishMarkdown } from './article-polisher.js'
 
 interface PreparedArticleRequest {
+  reviewTaskId?: string
   maxTokens?: number
   input: GenerateArticlesInput | ReviseArticleInput
   article?: Article
@@ -79,7 +80,7 @@ ${escapeXml(skill.content)}
     return { ...await collect(work), requestId }
   }
 
-  async revise(input: ReviseArticleInput, onStream?: (event: StreamEvent) => void, signal?: AbortSignal): Promise<ReviseArticleResult> {
+  async revise(input: ReviseArticleInput, onStream?: (event: StreamEvent) => void, signal?: AbortSignal, reviewTaskId?: string): Promise<ReviseArticleResult> {
     const article = this.database.getArticle(input.articleId)
     if (!article) throw new Error('待修改成稿不存在')
     if (input.expectedVersionId && input.expectedVersionId !== article.currentVersionId) throw new Error('文章已有新版本，请重新加载后改稿')
@@ -103,6 +104,7 @@ ${escapeXml(skill.content)}
       : ''
     contextBudget(this.database, input.providerId, input.model, this.prompts.render('article.revise') + (input.baseMarkdown?.trim() || article.rawMarkdown) + instruction + outline + accountXml + evidence.text)
     const requestId = this.database.workflow.createRequest('revise', {
+      reviewTaskId,
       maxTokens: modelOutputTokens(this.database, input.providerId, input.model, 16_000), evidence, references: this.referenceSnapshot(framework, account, this.resolveMaterials(article.materialIds)),
       input, article, save: { frameworkId: article.frameworkId, accountId: article.accountId, materialIds: article.materialIds, manualOutline: article.manualOutline, status: 'draft', source: 'revise', instruction, rawMarkdown: '' },
       messages: [{ role: 'system', content: this.prompts.render('article.revise') }, { role: 'user', content: [accountXml || '<账号定位>未选择</账号定位>', `<原稿>\n${escapeXml(input.baseMarkdown?.trim() || article.rawMarkdown)}\n</原稿>`, `<修改指令>\n${escapeXml(instruction)}\n</修改指令>`, outline || '<框架>未要求对齐</框架>', evidence.text].join('\n\n') }]
@@ -200,6 +202,7 @@ ${escapeXml(skill.content)}
     // 人工确认只另存，绝不将部分生成结果写回原稿。
     return this.database.atomic(() => {
       const article = this.database.saveArticle({ ...snapshot.save, rawMarkdown: markdown, source: 'manual' })
+      if (snapshot.reviewTaskId) this.database.workflow.linkReviewCandidate(article.id, snapshot.reviewTaskId)
       if (snapshot.evidence) this.database.workflow.saveEvidence(article.currentVersionId, snapshot.evidence)
       for (const reference of snapshot.references ?? []) this.database.createArtifactReference({ ...reference, targetId: article.id })
       const original = snapshot.article
@@ -232,6 +235,15 @@ ${escapeXml(skill.content)}
     onStream?.({ phase: 'start', index: index - 1, total })
     let lastPersisted = 0
     try {
+      // 重试、续写沿用原评审快照，不在新版本上套用旧建议。
+      if (prepared.reviewTaskId) {
+        const task = this.database.getReviewTask(prepared.reviewTaskId)
+        const source = prepared.article
+        if (!task || !source || task.articleId !== source.id || task.articleVersionId !== source.currentVersionId ||
+            !['completed', 'partial'].includes(task.status) || this.database.getArticle(source.id)?.currentVersionId !== source.currentVersionId)
+          throw new Error('评审基线已变化，请对当前版本重新评审')
+        this.database.workflow.assertSaved(source.id)
+      }
       const response = await callModelWithFallback(this.gateway, {
         providerId: prepared.input.providerId, model: prepared.input.model, maxTokens: prepared.maxTokens ?? 16_000,
         temperature: prepared.article ? 0.45 : 0.7, jsonMode: false, signal,
@@ -268,6 +280,7 @@ ${escapeXml(skill.content)}
       const article = this.database.atomic(() => {
         const article = this.database.saveArticle({ ...prepared.save, id: targetId, rawMarkdown: markdown, providerId: response.providerId, model: response.model,
           expectedVersionId: targetId ? original?.currentVersionId : undefined, draftRevision: targetId ? revise?.draftRevision : undefined })
+        if (prepared.reviewTaskId) this.database.workflow.linkReviewCandidate(article.id, prepared.reviewTaskId)
         if (prepared.evidence) this.database.workflow.saveEvidence(article.currentVersionId, prepared.evidence)
         for (const reference of prepared.references ?? []) this.database.createArtifactReference({ ...reference, targetId: article.id })
         if (original && !targetId) this.database.createArtifactReference({ sourceType: 'article', sourceId: original.id, sourceVersionId: original.currentVersionId, sourceStatusSnapshot: original.status, targetType: 'article', targetId: article.id })

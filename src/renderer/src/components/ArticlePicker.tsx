@@ -49,7 +49,7 @@ export function ArticlePicker({ value, onChange, disabled }: { value: string; on
 function toOption(item: ArticleSummary) {
   return {
     value: item.id,
-    label: item.title,
+    label: item.reviewCandidateOf ? `[评审备选] ${item.title}` : item.title,
     hint: `${item.status === 'locked' ? '已锁定' : '草稿'} · 第 ${item.versionCount} 版 · ${formatTimedDate(item.updatedAt)} · ${item.id.slice(0, 8)}`
   }
 }

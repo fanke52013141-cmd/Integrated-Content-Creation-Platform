@@ -28,8 +28,8 @@ export class VisualStudioQueue {
       this.reconcile()
     } finally { this.ready = true; this.recovering = false; void this.drain() }
   }
-  private reconcile(): void {
-    for (const job of this.store.jobs().filter(j => j.status === 'recovering' || (j.status === 'unknown' && j.remoteTaskId))) {
+  private reconcile(jobId?: string): void {
+    for (const job of this.store.jobs().filter(j => (!jobId || j.id === jobId) && (j.status === 'recovering' || (j.status === 'unknown' && j.remoteTaskId)))) {
       const task = job.remoteTaskId ? this.database.getImageTask(job.remoteTaskId) : null
       if (task?.status === 'completed' && task.assetId && this.database.getVisualAsset(task.assetId)) {
         this.store.stampAsset(task.assetId,job.signature)
@@ -108,16 +108,14 @@ export class VisualStudioQueue {
     if (action === 'confirm-not-submitted' && job.status !== 'unknown') throw new Error('仅结果待核对的任务需要人工确认')
     if (action === 'check-result') {
       if (!job.remoteTaskId) throw new Error('此任务没有供应商任务标识，请到供应商后台核对')
-      this.database.recheckImageTask(job.remoteTaskId)
-      this.store.saveJob({...job,status:'recovering',error:'正在续查已知任务，不重新生图'})
-      await this.initialize();return
+      if (!['unknown', 'recovering'].includes(job.status)) throw new Error('仅可续查结果待核对的任务')
+      await this.recheck(job, job.remoteTaskId); return
     }
     if (job.status === 'unknown' && action !== 'confirm-not-submitted') throw new Error('请先核对供应商结果，确认没有可用图片后再提交')
     if (action === 'retry' && job.status !== 'failed') throw new Error('只能重试明确失败的任务')
     if (action === 'resume' && !['paused','recovering'].includes(job.status)) throw new Error('当前任务不可继续')
     if (action !== 'confirm-not-submitted' && job.remoteTaskId) {
-      this.store.saveJob({ ...job,status:'recovering',error:'正在续查已提交任务' })
-      await this.initialize()
+      await this.recheck(job, job.remoteTaskId)
       return
     }
     const plan = this.store.plan(job.planId), picture = plan.pictures.find(p => p.id === job.pictureId)
@@ -125,6 +123,17 @@ export class VisualStudioQueue {
     this.store.saveJob({ ...job,status:'queued',remoteTaskId:undefined,error:undefined,input:{...job.input,expectedRevision:plan.revision} })
     this.database.resumeGenerationTask(id)
     void this.drain()
+  }
+  private async recheck(job: VisualImageJob, remoteTaskId: string): Promise<void> {
+    if (this.recovering) throw new Error('正在恢复供应商任务，请稍后再查')
+    const controller = new AbortController()
+    this.controllers.set(job.id, controller)
+    try {
+      this.database.recheckImageTask(remoteTaskId)
+      this.store.saveJob({...job,status:'recovering',error:'正在续查已知任务，不重新生图'})
+      try { await this.assets.resumePendingTasks(controller.signal, remoteTaskId) }
+      finally { this.reconcile(job.id) }
+    } finally { this.controllers.delete(job.id) }
   }
   private async drain(): Promise<void> {
     if (!this.ready || this.draining) return
@@ -153,7 +162,7 @@ export class VisualStudioQueue {
           const latest = this.store.job(job.id)
           if (latest.status !== 'paused') {
             // With a known remote task (or a cancelled submission), an error is not proof of non-delivery.
-            const uncertain = error && typeof error === 'object' && 'kind' in error && ['NetworkError','TimeoutError','CancelledError'].includes(String(error.kind))
+            const uncertain = error && typeof error === 'object' && (('imageResultPending' in error && error.imageResultPending === true) || ('kind' in error && ['NetworkError','TimeoutError','CancelledError'].includes(String(error.kind))))
             const status = latest.remoteTaskId || controller.signal.aborted || uncertain ? 'unknown' : 'failed'
             const message = error instanceof Error ? error.message : String(error)
             this.store.saveJob({ ...latest,status,error:message })

@@ -1,3 +1,4 @@
+import electronPath from 'electron'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
@@ -6,7 +7,7 @@ import { capture } from './lib/evidence.mjs'
 
 const artifactDir = resolve('artifacts')
 const root = await mkdtemp(join(tmpdir(), 'moliu-layout-smoke-'))
-const executablePath = process.env.MOLIU_EXECUTABLE ? resolve(process.env.MOLIU_EXECUTABLE) : resolve('node_modules/electron/dist/electron.exe')
+const executablePath = process.env.MOLIU_EXECUTABLE ? resolve(process.env.MOLIU_EXECUTABLE) : electronPath
 await mkdir(artifactDir, { recursive: true })
 const app = await electron.launch({
   executablePath,
@@ -95,24 +96,17 @@ try {
   }
   await capture(page, { path: resolve(artifactDir, 'layout-narrow-width.png'), animations: 'disabled' })
 
-  // 787px 单列模式：设置面板要按内容撑开，底部入口不能被排版预览盖住。
-  const advanced = page.locator('summary').filter({ hasText: '高级排版设置' })
-  const fixedStyle = page.locator('summary').filter({ hasText: '固定版式设计' })
-  await advanced.click()
-  await fixedStyle.click()
-  await page.getByRole('button', { name: '导出当前参数', exact: true }).click({ trial: true })
-  if (await page.locator('.layout-setup').evaluate(el => el.scrollWidth > el.clientWidth + 1)) throw new Error('固定版式设置出现横向滚动')
-  await fixedStyle.click()
-  await advanced.click()
-  await page.getByRole('button', { name: '预览完整组件样稿' }).click()
-  await page.getByRole('button', { name: '兼容样稿', exact: true }).click()
-  await page.getByRole('option', { name: '兼容样稿 · 图表长文' }).click()
-  await page.frameLocator('iframe[title="固定版式组件样稿预览"]').locator('table').first().waitFor()
-  await page.waitForFunction(() => {
-    const doc = document.querySelector('iframe[title="固定版式组件样稿预览"]')?.contentDocument
-    return doc?.body?.clientWidth === 375 && doc.documentElement.scrollHeight <= doc.documentElement.clientHeight + 1
+  // 787px 单列模式：只显示成品入口，窄屏也能找到并关闭模板菜单。
+  const picker = page.getByRole('button', { name: '排版模板', exact: true })
+  await picker.click()
+  await page.getByRole('option', { name: '柠檬实验室', exact: true }).waitFor({ state: 'attached' })
+  const fits = await page.locator('.select-popover').evaluate(el => {
+    const r = el.getBoundingClientRect()
+    return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight
   })
-  await page.getByRole('button', { name: '返回文章预览' }).click()
+  if (!fits || await page.locator('.layout-setup').evaluate(el => el.scrollWidth > el.clientWidth + 1)) throw new Error('模板菜单超出窗口')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '生成排版稿', exact: true }).click({ trial: true })
   await page.setViewportSize(originalViewport)
 
   // F12：一键复制带格式正文，供直接粘贴进公众号编辑器

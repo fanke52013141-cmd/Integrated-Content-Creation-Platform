@@ -11,6 +11,9 @@ import { makePromptRegistryStub } from './helpers/prompt-registry-stub.js'
 import { ModelGateway } from '../src/main/gateway/model-gateway.js'
 import type { KeyStore } from '../src/main/security/key-store.js'
 import type { LayoutPlan } from '../src/shared/contracts.js'
+import { semanticCandidates } from '../src/main/services/layout-semantics.js'
+import { generationOutcome } from '../src/main/services/generation-outcome.js'
+import { editLayoutAnnotations, mergeLayoutSuggestions } from '../src/shared/layout-annotations.js'
 
 const ASSETS = [
   { fileName: 'cover-a.png', kind: 'cover' as const, alt: '封面主视觉' },
@@ -356,5 +359,195 @@ describe('LayoutPlanService 全链路（mock 网关）', () => {
     } })).toThrow('段落标注已失效')
     db.saveArticle({ ...article, source: 'manual', rawMarkdown: ARTICLE.replace('第二段讲注意力机制。', '改写后的第二段。') })
     expect(() => service.create({ articleId: article.id, platform: 'wechat', plan })).toThrow('正文已有新版本')
+  })
+
+  describe('快捷智能标注', () => {
+    const kinds = ['lead', 'key', 'tip', 'warn', 'note', 'ok', 'hero'] as const
+    const paras = ['开头。', '样本 **17** 人。', '试两遍。', '不要上传隐私。', '样本 **17** 人。', '结论。', '记住，也要验证。']
+    const example = ['# 观察 AI', ...paras, '## 有明确语法的部分', '::: tip 现成提示\n\n第二行。\n:::',
+      '> 一段引用', '- 清单一\n- 清单二', '| A | B |\n|---|---|\n| 13 | 8 |', '~~~js\nconst x = 123\n~~~',
+      '![第一张图](moliu-asset://assets/inline-b.png)', '图注和行内图 ![乙](moliu-asset://assets/second.png)'].join('\n\n')
+    const setupLabels = (markdown = example) => {
+      const env = setup(markdown)
+      const gateway = new ModelGateway(env.db, { read: () => 'mock' } as unknown as KeyStore)
+      const service = new LayoutPlanService(env.db, gateway, makePromptRegistryStub())
+      const layout = new ArticleLayoutService(env.db)
+      const input = {
+        articleId: env.article.id, expectedArticleVersionId: env.article.currentVersionId,
+        providerId: env.provider.id, model: 'mock', semanticOnly: true
+      }
+      const base = {
+        articleId: env.article.id, expectedArticleVersionId: env.article.currentVersionId,
+        platform: 'wechat' as const, themeId: 'goose-paper'
+      }
+      return { ...env, service, layout, input, base }
+    }
+
+    const mockLabels = (respond: (rows: Array<{ id: string; text: string }>) => string, finishReason = 'stop') => {
+      const fetch = vi.fn(async (_url: string, init: { body: string }) => {
+        const { messages } = JSON.parse(init.body)
+        expect(messages[0].content).toContain('段落分类员')
+        expect(JSON.stringify(messages)).not.toContain('封面主视觉')
+        const content = respond(JSON.parse(messages[1].content))
+        return Response.json({ model: 'mock', choices: [{ finish_reason: finishReason, message: { content } }] })
+      })
+      vi.stubGlobal('fetch', fetch)
+      return fetch
+    }
+
+    it('仅发普通段落，跨 7 类在真实预览和快照一致；不带出配图池或补写任何文本', async () => {
+      const { db, layout, input, base, service } = setupLabels()
+      const fetch = mockLabels(rows => {
+        expect(rows.map(row => row.text)).toEqual(paras)
+        expect(rows[4].id).not.toBe(rows[1].id)
+        return rows.map((row, i) => row.id + ' ｜ ' + kinds[i]).join('\n')
+      })
+      const original = layout.create(base)
+      expect(fetch).not.toHaveBeenCalled()
+      const result = await service.generate(input)
+      expect(result).toMatchObject({ semanticOnly: true, extractionMatched: true, warnings: [], assetOptions: [] })
+      expect(result.plan).toEqual({ insertions: [] })
+      const annotations = result.suggestedAnnotations!
+      expect(annotations.items.map(x => x.kind)).toEqual(kinds)
+      expect(annotations.items.every(x => x.anchor?.startsWith('P'))).toBe(true)
+      const plan = { insertions: [], annotations }
+      const preview = layout.previewArticle({ ...base, plan })
+      const saved = layout.create({ ...base, plan })
+      expect(preview.html).toBe(saved.html)
+      expect(preview.plainText).toBe(original.plainText)
+      expect(saved.html).toContain('inline-b.png')
+      expect(saved.html.indexOf('inline-b.png')).toBeLessThan(saved.html.indexOf('second.png'))
+      expect(saved.layoutConfigSnapshot?.structure?.blocks.filter(x => ['callout', 'lead', 'hero'].includes(x.kind)).map(x => x.role ?? x.kind))
+        .toEqual([...kinds, 'tip'])
+      expect(db.getArticleLayout(saved.id)?.layoutConfigSnapshot?.plan).toEqual(plan)
+      const swapped = layout.create({ ...base, themeId: 'modern', plan })
+      expect(swapped.plainText).toBe(original.plainText)
+      expect(swapped.layoutConfigSnapshot?.plan).toEqual(plan)
+      expect(layout.create(base).html).toBe(original.html)
+      expect(db.getArticle(input.articleId)).toMatchObject({ currentVersionId: input.expectedArticleVersionId, rawMarkdown: example, versionCount: 1 })
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('明确标记、跨行组件、嵌套清单、纯代码不标；相邻正文不需要空行', () => {
+      const md = '开头\r\n::: warn 风险\r\n\r\n~~~text\r\n:::\r\n~~~\r\n\r\n仍在卡内\r\n:::\r\n紧随其后\r\n\r\n[[toc]]\r\n\r\n- 第一点\r\n  - 子项\r\n\r\n' + '\u0060x\u0060'
+      const rows = semanticCandidates(md, 'v')
+      expect(rows.map(row => row.text)).toEqual(['开头', '紧随其后'])
+      expect(semanticCandidates(md, 'v', [0])).toEqual([rows[1]])
+    })
+
+    it('混杂回复只取当前稿完整、不冲突的类型；越界、假定位码、改写、HTML 等均不能生效', async () => {
+      const { input, service, base, layout } = setupLabels()
+      mockLabels(rows => [
+        rows[0].id + ' | lead', rows[1].id + ' | unsupported', rows[2].id + ' | warn', rows[2].id + ' | key',
+        rows[3].id + ' | note', 'P999-000000000000 | hero', 'P3-000000000000 | warn',
+        rows[4].id + ' | key | 改写', '导读：伪造的开头', '结尾互动语：伪造的结尾',
+        '<style>p { color: red }</style>', '<img src="bad">', 'P'
+      ].join('\n'), 'length')
+      const result = await service.generate(input)
+      expect(result.suggestedAnnotations?.items.map(x => x.kind)).toEqual(['lead', 'note'])
+      expect(result.warnings.join('')).toContain('截断')
+      expect(generationOutcome(result, false).status).toBe('partial')
+      expect(result.plan).toEqual({ insertions: [] })
+      const doc = layout.create({ ...base, plan: { insertions: [], annotations: result.suggestedAnnotations } })
+      expect(doc.plainText).toBe(layout.previewArticle(base).plainText)
+      expect(doc.html).not.toMatch(/伪造的|改写|src="bad"/)
+    })
+
+    it('全无效、明确不需要、未剩正文三种情况均保留原预览；最后一种不请求模型', async () => {
+      const { service, input, layout, base, db } = setupLabels(ARTICLE)
+      const saved = layout.create(base)
+      const fetch = mockLabels(() => '未知\nP0-999988887777 | warning')
+      const result = await service.generate(input)
+      expect(result.extractionMatched).toBe(false)
+      expect(result.suggestedAnnotations).toBeUndefined()
+      expect(generationOutcome(result, false).status).toBe('failed')
+      expect(fetch).toHaveBeenCalledTimes(1)
+      const skip = mockLabels(() => '无')
+      expect(await service.generate(input)).toMatchObject({ extractionMatched: true, warnings: [] })
+      expect(await service.generate({ ...input, excludeStartLines: [2, 4, 6] })).toMatchObject({ paragraphCount: 0 })
+      expect(skip).toHaveBeenCalledTimes(1)
+      expect(db.listArticleLayouts(input.articleId).map(x => x.id)).toEqual([saved.id])
+      expect(layout.previewArticle(base).html).toBe(saved.html)
+    })
+
+    it('手动类型、单条移除优先；再请求只发未处理的剩余段落', async () => {
+      const { input, service, layout, base, db } = setupLabels(ARTICLE)
+      const current = editLayoutAnnotations({
+        articleVersionId: input.expectedArticleVersionId, items: [{ startLine: 2, kind: 'key' }, { startLine: 4, kind: 'tip' }]
+      }, [{ startLine: 2, kind: 'hero' }])
+      expect(current.ignoredStartLines).toEqual([4])
+      mockLabels(rows => {
+        expect(rows.map(x => x.text)).toEqual(['第三段收尾。'])
+        return rows[0].id + ' | ok'
+      })
+      const labels = await service.generate({ ...input, excludeStartLines: [2, 4] })
+      const suggestions = labels.suggestedAnnotations!
+      suggestions.items.push({ startLine: 2, kind: 'key' }, { startLine: 4, kind: 'tip' })
+      const updated = mergeLayoutSuggestions(input.expectedArticleVersionId, current, suggestions)
+      expect(updated.items.map(x => x.kind)).toEqual(['hero', 'ok'])
+      const saved = layout.create({ ...base, plan: { insertions: [], annotations: updated } })
+      expect(db.getArticleLayout(saved.id)?.layoutConfigSnapshot?.plan?.annotations?.ignoredStartLines).toEqual([4])
+      expect(() => mergeLayoutSuggestions('other', undefined, updated)).toThrow('新版本')
+      const full = { ...current, items: Array.from({ length: 50 }, (_, i) => ({ kind: 'key' as const, startLine: 100 + i })) }
+      expect(mergeLayoutSuggestions(input.expectedArticleVersionId, full, suggestions).items).toEqual(full.items)
+    })
+
+    it('版本必传；禁止跨平台、隐式多轮和过期请求；处理中换稿后不交还旧建议', async () => {
+      const { input, article, service, db } = setupLabels()
+      const fetch = mockLabels(rows => {
+        db.saveArticle({ ...article, source: 'manual', rawMarkdown: example + '已改稿' })
+        return rows[0].id + ' | lead'
+      })
+      await expect(service.generate({ ...input, expectedArticleVersionId: undefined })).rejects.toThrow('已保存')
+      await expect(service.generate({ ...input, expectedArticleVersionId: 'stale' })).rejects.toThrow('新版本')
+      await expect(service.generate({ ...input, platform: 'web' })).rejects.toThrow('公众号')
+      await expect(service.generate({ ...input, useSkill: true })).rejects.toThrow('额外')
+      expect(fetch).not.toHaveBeenCalled()
+      await expect(service.generate(input)).rejects.toThrow('新版本')
+      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(db.listArticleLayouts(input.articleId)).toHaveLength(0)
+    })
+
+    it('保存时再次核对类型、版本、原文、行号；相同文本换位置也不可错套', async () => {
+      const { input, service, layout, base } = setupLabels()
+      mockLabels(rows => rows[1].id + ' | key')
+      const annotations = (await service.generate(input)).suggestedAnnotations!
+      const plan = { insertions: [], annotations }
+      expect(() => applyLayoutPlan(example.replace('17', '16'), plan)).toThrow('原文')
+      expect(() => applyLayoutPlan(example, { ...plan, annotations: { ...annotations, articleVersionId: 'new' } })).toThrow('原文')
+      const item = annotations.items[0]
+      expect(() => layout.create({ ...base, plan: { ...plan, annotations: { ...annotations, items: [{ ...item, startLine: 10 }] } } })).toThrow('位置')
+      expect(() => applyLayoutPlan(example, { ...plan, annotations: { ...annotations, items: [{ ...item, kind: 'bad' as 'key' }] } })).toThrow('已失效')
+      expect(() => layout.previewArticle({ ...base, plan: { ...plan, annotations: { ...annotations, articleVersionId: 'past' } } })).toThrow('新版本')
+    })
+
+    it('单次超时不重扣、不改已保存排版；模型解绑后基础预览仍可用', async () => {
+      const { db, service, layout, base, input } = setupLabels()
+      const saved = layout.create(base)
+      const timeout = new AbortController()
+      const clock = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal)
+      try {
+        const fetch = vi.fn(async () => {
+          timeout.abort()
+          throw new Error('deadline')
+        })
+        vi.stubGlobal('fetch', fetch)
+        await expect(service.generate(input)).rejects.toThrow('超时')
+        db.updatePrompt('layout.plan', '排版', '', null)
+        await expect(service.generate(input)).rejects.toThrow('绑定')
+        expect(fetch).toHaveBeenCalledTimes(1)
+        expect(layout.previewArticle(base).html).toBe(saved.html)
+        expect(db.listArticleLayouts(input.articleId)).toHaveLength(1)
+      } finally { clock.mockRestore() }
+    })
+
+    it('高级编排同样识别七种类型，仍需要用户确认后载入', async () => {
+      const { db, input } = setupLabels()
+      const advanced = new LayoutPlanService(db, gatewayResponse(kinds.map((kind, index) =>
+        '- 标注：' + (index + 1) + ' ｜ ' + kind).join('\n'), true) as unknown as ModelGateway, makePromptRegistryStub())
+      const result = await advanced.generate({ ...input, semanticOnly: false })
+      expect(result.suggestedAnnotations?.items.map(item => item.kind)).toEqual(kinds)
+      expect(result.plan.annotations).toBeUndefined()
+    })
   })
 })

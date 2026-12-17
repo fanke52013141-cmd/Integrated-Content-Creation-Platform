@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check, CircleCheckBig, FileText, FileUp, MoreHorizontal, Plus, RotateCcw, UsersRound, Sparkles, X
 } from 'lucide-react'
@@ -12,7 +12,7 @@ import { ModalBase } from '../components/ModalBase'
 import { useSelectedArticle } from '../hooks/useSelectedArticle'
 import { ArticlePicker } from '../components/ArticlePicker'
 import { Select } from '../components/Select'
-import { PageHeader, NextStepBar } from '../components/PageHeader'
+import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../components/EmptyState'
 import { StreamingPreview } from '../components/StreamingPreview'
 import { useConfirm } from '../components/useConfirm'
@@ -23,12 +23,15 @@ import { useReportWork } from '../active-work'
 import { useWorkDraft } from '../hooks/useWorkDraft'
 import { SavedVersionGate } from '../components/SavedVersionGate'
 import { SourceBadge } from '../components/SourceBadge'
+import { CandidateComparisonDialog, readCandidatePair, type CandidatePair } from '../components/CandidateComparisonDialog'
+import { selectedReviewProblems } from '../../../shared/review-revision'
 import { isReviewBaselineStale } from '../../../shared/creation-state'
 
 interface ReviewsPageProps {
   providers: ProviderSummary[]
-  onNavigate(route: RouteId, params?: Record<string, string>): void
+  onNavigate(route: RouteId, params?: Record<string, string>, options?: { replace: boolean }): void
   focusArticleId?: string
+  compareCandidateId?: string
   showToast(toast: ToastState): void
 }
 
@@ -40,7 +43,7 @@ const severityLabels: Record<string, { label: string; badge: string }> = {
 
 const statusLabels: Record<ReviewTaskStatus, string> = {
   running: '评审中',
-  completed: '待应用',
+  completed: '评审完成',
   partial: '部分角色失败',
   failed: '评审失败',
   applied: '已应用改稿'
@@ -62,7 +65,7 @@ function reviewStatusOf(task: ReviewTask, live: boolean): { label: string; badge
   return { label: statusLabels.completed, badge: 'success' }
 }
 
-export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }: ReviewsPageProps): React.JSX.Element {
+export function ReviewsPage({ providers, onNavigate, focusArticleId, compareCandidateId, showToast }: ReviewsPageProps): React.JSX.Element {
   const { confirm, ConfirmPortal } = useConfirm()
   const stream = useGenerationStream('reviews')
   const [articles, setArticles] = useState<ArticleSummary[]>([])
@@ -78,6 +81,15 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
   const [importOpen, setImportOpen] = useState(false)
   const [retrying, setRetrying] = useState(false)
   const [reviewRunning, setReviewRunning] = useState(false)
+  const [comparison, setComparison] = useState<{ pair: CandidatePair; task: ReviewTask }>()
+  const [changingSelection, setChangingSelection] = useState(false)
+  const [revising, setRevising] = useState(false)
+  const currentArticle = useRef('')
+  const listSequence = useRef(0)
+  useEffect(() => {
+    currentArticle.current = articleId
+    return () => { currentArticle.current = ''; listSequence.current++ }
+  }, [articleId])
 
   const models = useMemo(() => availableModels(providers), [providers])
   const { article: selectedArticle, error: selectionError } = useSelectedArticle(articleId, articles)
@@ -85,6 +97,8 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
     () => tasks.filter((task) => task.articleId === articleId),
     [tasks, articleId]
   )
+  const comparedTask = comparison && articleTasks.find(task => task.id === comparison.task.id)
+  const origin = selectedArticle?.reviewCandidateOf
   const workDraft = useWorkDraft(selectedArticle?.id ?? '', selectedArticle?.rawMarkdown ?? '', selectedArticle?.currentVersionId ?? '')
   const needsSavedVersion = workDraft.dirty || workDraft.status !== 'saved'
   useReportWork(selectedArticle ? {
@@ -100,16 +114,20 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
     setArticles(nextArticles)
     setRoles(nextRoles)
     setArticleId((current) => {
-      if (focusArticleId) return focusArticleId
       if (current) return current
-      const locked = nextArticles.find((article) => article.status === 'locked')
-      return locked?.id ?? (focusArticleId && nextArticles.some(item => item.id === focusArticleId) ? focusArticleId : nextArticles[0]?.id) ?? ''
+      if (focusArticleId) return focusArticleId
+      const originals = nextArticles.filter(article => !article.reviewCandidateOf)
+      return originals.find(article => article.status === 'locked')?.id ?? originals[0]?.id ??
+        nextArticles[0]?.reviewCandidateOf?.articleId ?? ''
     })
   }
 
   const refreshTasks = async (article = articleId): Promise<void> => {
     if (!article) return
-    setTasks(await window.moliu.reviews.listTasks(article))
+    if (article !== currentArticle.current) return
+    const sequence = ++listSequence.current
+    const latest = await window.moliu.reviews.listTasks(article)
+    if (sequence === listSequence.current && article === currentArticle.current) setTasks(latest)
   }
 
   const refreshRunning = async (): Promise<void> => {
@@ -180,30 +198,51 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
     }
   }
 
+  const compare = async (task: ReviewTask, candidateId: string): Promise<void> => {
+    try {
+      const pair = await readCandidatePair(task.articleId, candidateId)
+      if (currentArticle.current === task.articleId) setComparison({ pair, task })
+      else showToast({ type: 'info', message: '备选稿已保留，可回原文评审页继续对比。' })
+    } catch (error) {
+      showToast({ type: 'error', message: `未能打开对比：${errorMessage(error)}` })
+    }
+  }
+
+  // 从文章库或发布预览返回时，只打开确实归属当前原文的那份备选。
+  const linkedTask = compareCandidateId && articleId === focusArticleId
+    ? articleTasks.find(task => task.candidateIds?.includes(compareCandidateId)) : undefined
+  useEffect(() => {
+    if (!linkedTask || !compareCandidateId) return
+    onNavigate('reviews', { articleId: linkedTask.articleId }, { replace: true })
+    void compare(linkedTask, compareCandidateId)
+  }, [linkedTask, compareCandidateId])
+
   const apply = async (task: ReviewTask): Promise<void> => {
+    const chosen = selectedReviewProblems(task)
+    if (!chosen.length || changingSelection || needsSavedVersion || task.articleId !== selectedArticle?.id ||
+        isReviewBaselineStale(task, selectedArticle)) return
     const target = availableModelTarget(modelTarget)
     if (!target) {
       showToast({ type: 'warning', message: MISSING_MODEL_MESSAGE })
       return
     }
-    const stale = isReviewBaselineStale(task, selectedArticle)
     if (!(await confirm({
-      title: stale ? '评审基线已过期' : '生成评审备选稿？',
-      message: stale
-        ? `这次评审针对的是第 ${task.articleVersionNumber} 版，当前正文已改到第 ${selectedArticle?.versionCount ?? '?'} 版。旧意见的位置可能已不适用，确认后将按当前正文生成新候选，原有版本仍保留在历史里。`
-        : '将按采纳的问题生成独立备选稿。请到文章页比较并采纳，原文章暂不改变。',
-      danger: stale,
-      confirmLabel: stale ? '仍要应用' : '生成改稿'
+      title: '生成评审备选稿？',
+      message: `仅按所选 ${chosen.length} 条意见修改第 ${task.articleVersionNumber} 版。核对差异并采纳后，才会保存为原文章的新版本。`,
+      confirmLabel: '生成备选稿'
     }))) return
+    setRevising(true)
     try {
-      const article = await stream.run(() => window.moliu.reviews.apply(task.id, target.providerId, target.modelId, stale))
-      await Promise.all([refreshTasks(), refreshRunning()])
-      showToast({ type: 'success', message: '改稿备选稿已生成，请到文章页比较并采纳' })
-      if (article) onNavigate('articles', { articleId: article.id })
+      const article = await stream.run(() => window.moliu.reviews.apply(task.id, target.providerId, target.modelId, chosen.map(problem => problem.id)))
+      await compare(task, article.id)
     } catch (error) {
       showToast(isCancelError(error) ? { type: 'info', message: '已取消改稿' } : { type: 'error', message: errorMessage(error) })
     } finally {
-      await refreshRunning().catch((ledgerError) => showToast({ type: 'error', message: `任务状态刷新失败：${errorMessage(ledgerError)}` }))
+      setRevising(false)
+      if (currentArticle.current === task.articleId) {
+        await Promise.all([refreshTasks(task.articleId), refreshRunning(), refresh()])
+          .catch(reason => showToast({ type: 'error', message: `刷新评审失败：${errorMessage(reason)}` }))
+      }
     }
   }
 
@@ -253,14 +292,15 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
   const allProblemsCount = (task: ReviewTask): number => task.opinions.reduce((sum, opinion) => sum + opinion.problems.length, 0)
 
   const setTaskAdopted = async (task: ReviewTask, adopted: boolean): Promise<void> => {
+    setChangingSelection(true)
     try {
       await window.moliu.reviews.setProblemsAdopted(task.id, adopted)
       await refreshTasks(task.articleId)
-      showToast({ type: 'success', message: adopted ? '已全部采纳' : '已全部忽略，应用改稿时不会带上这些意见' })
+      showToast({ type: 'success', message: adopted ? '已全部选择，原文未改动' : '已全部忽略，改稿时不会带上这些意见' })
     } catch (error) {
       await refreshTasks(task.articleId).catch((reloadError) => showToast({ type: 'error', message: `评审结果刷新失败：${errorMessage(reloadError)}` }))
       showToast({ type: 'error', message: `批量操作未生效：${errorMessage(error)}` })
-    }
+    } finally { setChangingSelection(false) }
   }
 
   return <div className="page reviews-page">
@@ -272,23 +312,23 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
           void refresh().then(() => refreshTasks(articleId)).catch(error => showToast({ type: 'error', message: errorMessage(error) }))
         }} />
         <button className="button secondary" onClick={() => setRoleDialogOpen(true)}><UsersRound size={16} aria-hidden="true" />评审角色</button>
-        <button className="button secondary" disabled={!selectedArticle || needsSavedVersion} onClick={() => openManualProblem()} title={!selectedArticle ? '先选择一篇文章' : needsSavedVersion ? '请先保存正文' : undefined}><Plus size={16} />手动加问题</button>
+        <button className="button secondary" disabled={!selectedArticle || Boolean(origin) || needsSavedVersion} onClick={() => openManualProblem()} title={!selectedArticle ? '先选择一篇文章' : origin ? '请到原文添加评审意见' : needsSavedVersion ? '请先保存正文' : undefined}><Plus size={16} />手动加问题</button>
         <details className="review-more-actions" onBlur={(event) => { const next = event.relatedTarget as HTMLElement | null; if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); event.currentTarget.open = false; event.currentTarget.querySelector('summary')?.focus() } }}>
           <summary className="button secondary" aria-label="更多评审操作"><MoreHorizontal size={16} /></summary>
           <div>
-            <button className="button ghost" disabled={!selectedArticle} onClick={() => setImportOpen(true)} title={selectedArticle ? undefined : '先选择一篇文章'}><FileUp size={16} />导入评审</button>
+            <button className="button ghost" disabled={!selectedArticle || Boolean(origin)} onClick={() => setImportOpen(true)} title={selectedArticle ? undefined : '先选择一篇文章'}><FileUp size={16} />导入评审</button>
             <button className="button ghost" disabled={!roles.length} onClick={() => void exportRoles()} title={!roles.length ? '还没有评审角色' : '导出全部角色为 JSON，可跨机导入'}>导出角色</button>
             <button className="button ghost" onClick={() => void importRoles()} title="导入角色集 JSON，同名角色并排保留">导入角色</button>
           </div>
         </details>
         {stream.active ? (
-          <button className="button danger" onClick={stream.cancel}><X size={16} />取消评审</button>
+          <button className="button danger" onClick={stream.cancel}><X size={16} />{revising ? '取消改稿' : '取消评审'}</button>
         ) : (
           <button
             className="button primary"
-            disabled={!selectedArticle || !selectedRoles.size || retrying || needsSavedVersion}
+            disabled={!selectedArticle || Boolean(origin) || !selectedRoles.size || retrying || needsSavedVersion}
             onClick={() => void start()}
-            title={!selectedArticle ? '先选择一篇文章' : !selectedRoles.size ? '请先勾选至少一个评审角色' : undefined}
+            title={!selectedArticle ? '先选择一篇文章' : origin ? '请先回原文对比备选稿' : !selectedRoles.size ? '请先勾选至少一个评审角色' : undefined}
           >
             <Sparkles size={16} />{retrying ? '重跑失败角色中…' : '开始评审'}
           </button>
@@ -329,18 +369,27 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
 
         <section className="review-output" aria-labelledby="review-output-title">
         <header className={articleTasks.length ? 'visually-hidden' : undefined}><h2 id="review-output-title">评审结果</h2></header>
-        {stream.active && <StreamingPreview progress={stream.progress} content={stream.content} label="正在评审…" />}
+        {stream.active && <StreamingPreview progress={stream.progress} content={stream.content} label={revising ? '正在生成备选稿…' : '正在评审…'} />}
 
         {lastFailed.length > 0 && !stream.active && (
           <p className="inline-alert">评审失败角色：{lastFailed.map((item) => `${item.roleName || '未知角色'}（${item.message.slice(0, 60)}）`).join('；')}<button className="text-button" disabled={retrying} onClick={() => void retryFailed(lastFailed)}>{retrying ? '重跑中…' : `只重跑失败的 ${lastFailed.length} 个角色`}</button></p>
         )}
 
-        {selectedArticle?.status === 'locked' && articleTasks.some((task) => task.status === 'completed' && canAppendProblem(task)) && (
-          <NextStepBar text="评审完成，可继续配图" actionLabel="去配图" onAction={() => onNavigate('visuals', { articleId: selectedArticle.id })} />
-        )}
+        {origin && <div className="review-direct-preview">
+          <span>这是独立的备选稿。先回原文对比，采纳后再评审或发布。</span>
+          <button className="button secondary compact" disabled={stream.active}
+            onClick={() => onNavigate('reviews', { articleId: origin.articleId, compareCandidateId: articleId })}>回原文对比</button>
+        </div>}
+        {selectedArticle && !origin && articleTasks.length > 0 && <div className="review-direct-preview">
+          <span>原文 V{selectedArticle.versionCount} · 勾选只影响改稿，不会直接修改正文。</span>
+          {selectedArticle.status === 'locked' && <button className="button ghost compact" disabled={stream.active || needsSavedVersion}
+            onClick={() => onNavigate('visuals', { articleId: selectedArticle.id })}>去配图</button>}
+          <button className="button secondary compact" disabled={stream.active || needsSavedVersion}
+            onClick={() => onNavigate('publishing', { articleId: selectedArticle.id })}>无需改，预览发布</button>
+        </div>}
 
         <section className="review-results">
-          {!articleTasks.length && !stream.active ? (
+          {!origin && !articleTasks.length && !stream.active ? (
             <EmptyState
               icon={CircleCheckBig}
               title="这篇文章还没有评审记录"
@@ -348,7 +397,10 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
             />
           ) : articleTasks.map((task) => {
             const status = reviewStatusOf(task, reviewRunning)
-            const editable = canAppendProblem(task) && !needsSavedVersion
+            const selectedCount = allAdoptedCount(task)
+            const editable = !origin && canAppendProblem(task) && !needsSavedVersion
+            const blocked = stream.active || changingSelection
+            const candidateIds = task.candidateIds ?? []
             const historical = isReviewBaselineStale(task, selectedArticle) && task.status !== 'applied'
             return <article className="review-task" data-review-task-id={task.id} key={task.id}>
               <header className="review-task-head">
@@ -361,7 +413,7 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
                   )}
                   <small>{formatDate(task.createdAt)} · 基于第 {task.articleVersionNumber} 版
                     {task.roleIds.length > 0 && ` · ${task.opinions.filter(opinion => opinion.roleId && task.roleIds.includes(opinion.roleId)).length}/${task.roleIds.length} 个角色有效`}
-                    {' · '}采纳 {allAdoptedCount(task)} 条问题{highSeverityCount(task) > 0 ? ` · 高严重度 ${highSeverityCount(task)} 条` : ''}
+                    {' · '}已选 {selectedCount}/{allProblemsCount(task)} 条{highSeverityCount(task) > 0 ? ` · 高严重度 ${highSeverityCount(task)} 条` : ''}
                   </small>
                   {task.failures.length > 0 && (
                     <small className="review-task-failures">失败：{task.failures.map((item) => `${item.roleName || '未知角色'} ${item.message.slice(0, 40)}`).join('；')}</small>
@@ -377,21 +429,36 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
                     <summary className="button secondary compact" aria-label="更多本次评审操作"><MoreHorizontal size={16} /></summary>
                     <div>
                       <button className="button ghost compact" onClick={() => openManualProblem(task)}><Plus size={16} />手动加问题</button>
-                      {allProblemsCount(task) > 0 && <button className="button ghost compact" disabled={stream.active || allAdoptedCount(task) === 0} onClick={() => void setTaskAdopted(task, false)}>全部忽略</button>}
+                      {allProblemsCount(task) > 0 && <button className="button ghost compact" disabled={blocked || selectedCount === 0} onClick={() => void setTaskAdopted(task, false)}>全部忽略</button>}
                     </div>
                   </details>
                 )}
                 {editable && allProblemsCount(task) > 0 && (
-                  <button className="button secondary compact" disabled={stream.active || allAdoptedCount(task) === allProblemsCount(task)} onClick={() => void setTaskAdopted(task, true)}>
-                    全部采纳
-                  </button>
-                )}
-                {task.status !== 'applied' && (
-                  <button className="button secondary compact" onClick={() => void apply(task)} disabled={stream.active || !task.opinions.length || task.status === 'failed' || task.status === 'running'} title={task.status === 'failed' ? '评审失败，请先重跑失败角色' : task.status === 'running' ? '评审进行中，请等待完成' : undefined}>
-                    <Check size={16} />生成备选稿
+                  <button className="button secondary compact" disabled={blocked || selectedCount === allProblemsCount(task)} onClick={() => void setTaskAdopted(task, true)}>
+                    全部选择
                   </button>
                 )}
               </header>
+              <div className="review-revision-actions">
+                {candidateIds.length > 0 && <button className="button secondary compact" disabled={blocked}
+                  onClick={() => void compare(task, candidateIds[0])}>继续对比</button>}
+                {candidateIds.length > 1 && <details className="review-more-actions">
+                  <summary className="button ghost compact">历史备选稿 · {candidateIds.length - 1}</summary>
+                  <div>{candidateIds.slice(1).map((id, index) => <button key={id} className="button ghost compact"
+                    disabled={blocked} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void compare(task, id) }}>
+                    对比第 {candidateIds.length - index - 1} 份备选稿</button>)}</div>
+                </details>}
+                {selectedArticle && task.status !== 'running' && <button className="button secondary compact"
+                  disabled={blocked} onClick={() => onNavigate('articles', { articleId: task.articleId, reviewTaskId: task.id })}>
+                  对照意见手动改
+                </button>}
+                {task.status !== 'applied' && <button className="button primary compact" onClick={() => void apply(task)}
+                  disabled={!editable || blocked || !selectedCount || task.status === 'running'}
+                  title={historical ? '旧意见仅供参考，请对当前版本重新评审' : task.status === 'failed' ? '评审失败，请先重跑失败角色'
+                    : task.status === 'running' ? '评审进行中，请等待完成' : !selectedCount ? '至少勾选一条意见，或直接手动修改' : undefined}>
+                  <Check size={16} />按所选 {selectedCount} 条改稿
+                </button>}
+              </div>
               {task.opinions.map((opinion) => (
                 <div className="review-opinion" key={opinion.id}>
                   <h3>{opinion.roleName}{!opinion.extractionMatched && <span className="badge warning">解析未命中，仅保留原文</span>}</h3>
@@ -399,16 +466,17 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
                   {opinion.overallSuggestion && <p className="review-overall">{opinion.overallSuggestion}</p>}
                   {opinion.problems.length ? opinion.problems.map((problem) => (
                     <label className={`review-problem ${problem.adopted ? 'adopted' : ''}`} key={problem.id}>
-                      <input type="checkbox" name="problemAdopted" autoComplete="off" disabled={!editable} checked={problem.adopted} onChange={async (event) => {
+                      <input type="checkbox" name="problemAdopted" autoComplete="off" disabled={!editable || blocked} checked={problem.adopted} onChange={async (event) => {
                         const adopted = event.target.checked
+                        setChangingSelection(true)
                         try {
                           await window.moliu.reviews.updateProblem({ ...problem, adopted })
                           await refreshTasks(task.articleId)
-                          showToast({ type: 'success', message: adopted ? '已采纳，应用改稿时会带上这条' : '已取消采纳' })
+                          showToast({ type: 'success', message: adopted ? '已选择，改稿时会带上这条' : '已取消选择' })
                         } catch (error) {
                           await refreshTasks(task.articleId).catch((reloadError) => showToast({ type: 'error', message: `评审结果刷新失败：${errorMessage(reloadError)}` }))
-                          showToast({ type: 'error', message: `${adopted ? '采纳' : '取消采纳'}未生效：${errorMessage(error)}` })
-                        }
+                          showToast({ type: 'error', message: `${adopted ? '选择' : '取消选择'}未生效：${errorMessage(error)}` })
+                        } finally { setChangingSelection(false) }
                       }} />
                       <div className="review-problem-body">
                         <div className="review-problem-meta">
@@ -433,6 +501,19 @@ export function ReviewsPage({ providers, onNavigate, focusArticleId, showToast }
       </div>
     )}
 
+    {comparison && <CandidateComparisonDialog pair={comparison.pair} showToast={showToast}
+      openArticle={id => onNavigate('articles', { articleId: id })}
+      onClose={() => {
+        setComparison(undefined)
+        void Promise.all([refresh(), refreshTasks()]).catch(reason => showToast({ type: 'error', message: errorMessage(reason) }))
+      }}
+      onRetry={comparedTask && canAppendProblem(comparedTask) && allAdoptedCount(comparedTask) && !needsSavedVersion
+        ? () => void apply(comparedTask) : undefined}
+      onAdopted={saved => {
+        setComparison(undefined)
+        showToast({ type: 'success', message: `已采纳为原文章第 ${saved.versionCount} 版，旧版可在版本历史中查看` })
+        onNavigate('articles', { articleId: saved.id })
+      }} />}
     {roleDialogOpen && <RoleDialog roles={roles} providers={providers} onClose={() => setRoleDialogOpen(false)} onSaved={async () => { setRoleDialogOpen(false); await refresh() }} showToast={showToast} />}
     {manualTarget && manualTarget.articleId === articleId && (
       <ManualReviewProblemDialog

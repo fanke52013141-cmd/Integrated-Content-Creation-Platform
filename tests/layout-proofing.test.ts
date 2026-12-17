@@ -27,9 +27,30 @@ const matrix = LAYOUT_THEMES.flatMap(({ id }) => variants.flatMap(calloutVariant
   fixtures.map(([sample, markdown]) => ({ id, sample, markdown, calloutVariant }))))
 
 describe('排版校样：读取最终内联 CSS，而非模板声明', () => {
-  it('矩阵覆盖全部 10 个主题、3 种卡片和 3 类兼容样稿', () => {
-    expect(matrix).toHaveLength(90)
+  it('矩阵覆盖全部主题、3 种卡片和 3 类兼容样稿', () => {
+    expect(LAYOUT_THEMES.map(theme => theme.id)).toContain('lemon-lab')
+    expect(LAYOUT_THEMES.length).toBeGreaterThanOrEqual(11)
+    expect(matrix).toHaveLength(LAYOUT_THEMES.length * 9)
   })
+  it('柠檬实验室：卡片靠文字区分语义，全部已实现组件及代码块仅用三种浅底和纸墨色', () => {
+    const source = [localSample(STANDARD_LAYOUT_SAMPLE), '*强调* 和 ~~删改~~', '```js\nconst a = "hello" // 示例\nconsole.log(42)\n```'].join('\n\n')
+    const result = renderLayoutMarkdown(source, 'wechat', 'lemon-lab', undefined, { showTitleInBody: true, brandHeaderText: '刊头', brandFooterText: '刊尾' })
+    const $ = load(result.html)
+    const surfaces = { 提示: '#E6F1F2', 旁注: '#F4F5F4', 注意: '#F4F5F4', 重点: '#FFF5CE', 结论: '#FFF5CE' }
+    for (const [label, color] of Object.entries(surfaces)) {
+      const tag = $('p').filter((_, el) => $(el).text() === label)
+      expect(tag).toHaveLength(1)
+      expect(css(tag.parent().attr('style')).background).toBe(color)
+      expect(contrastRatio(css(tag.attr('style')).color, color)).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio('#43524E', color)).toBeGreaterThanOrEqual(4.5)
+    }
+    const colors = new Set($('[style]').toArray().flatMap(el => $(el).attr('style')?.match(/#[a-f0-9]{6}/gi) ?? []))
+    expect([...colors].sort()).toEqual(['#34433F', '#43524E', '#E8EFDA', '#FFF5CE', '#E6F1F2', '#F4F5F4'].sort())
+    expect(result.html).not.toMatch(/<style\b/i)
+    expect(css($('em').first().attr('style')).background).toBeUndefined()
+    expect($('article').text()).toContain('hello')
+  })
+
   it.each(matrix)('$id · $sample · $calloutVariant', ({ id, markdown, calloutVariant }) => {
     const output = renderLayoutMarkdown(localSample(markdown), 'wechat', id, undefined, normalizeStyleConfig({ calloutVariant }), 'fixed')
     const $ = load(output.html)

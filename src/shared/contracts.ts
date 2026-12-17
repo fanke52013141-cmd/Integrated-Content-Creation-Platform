@@ -833,7 +833,7 @@ export interface SaveFrameworkTemplateInput { id?: string; name: string; section
 export type ArticleStatus = 'draft' | 'locked'
 export type ArticleVersionSource = 'generate' | 'revise' | 'manual' | 'restore'
 export interface ArticleVersion { id: string; articleId: string; versionNumber: number; source: ArticleVersionSource; instruction?: string; providerId?: string; model?: string; label?: string; rawMarkdown: string; createdAt: string }
-export interface Article { id: string; frameworkId?: string; accountId?: string; materialIds: string[]; manualOutline: string; status: ArticleStatus; currentVersionId: string; versionCount: number; rawMarkdown: string; providerId?: string; model?: string; importSource?: ContentImportSource; createdAt: string; updatedAt: string; versions: ArticleVersion[]; references: ArtifactReference[] }
+export interface Article { id: string; reviewCandidateOf?: { articleId: string; taskId: string }; frameworkId?: string; accountId?: string; materialIds: string[]; manualOutline: string; status: ArticleStatus; currentVersionId: string; versionCount: number; rawMarkdown: string; providerId?: string; model?: string; importSource?: ContentImportSource; createdAt: string; updatedAt: string; versions: ArticleVersion[]; references: ArtifactReference[] }
 export type AccountSelection = { mode: 'inherit' } | { mode: 'none' } | { mode: 'specific'; accountId: string }
 export interface GenerateArticlesInput { frameworkId?: string; accountId?: string; accountSelection?: AccountSelection; materialIds: string[]; manualOutline?: string; providerId: string; model: string; count: number; /** 文风体检自动修正：候选生成后执行"体检→按意见改写→复检"循环（上限 2 轮，防退化），轨迹写入生成结果消息 */ polish?: boolean }
 export interface GenerateArticlesResult { articles: Article[]; failed: Array<{ index: number; message: string }>; requestId?: string }
@@ -861,7 +861,7 @@ export interface ReviewProblem { id: string; position: string; severity: ReviewS
 export interface ReviewOpinion { id: string; taskId: string; roleId?: string; roleName: string; providerId?: string; model?: string; dimensions: string[]; problems: ReviewProblem[]; overallSuggestion: string; rawXml: string; extractionMatched: boolean; createdAt: string }
 export type ReviewTaskStatus = 'running' | 'completed' | 'partial' | 'failed' | 'applied'
 export interface ReviewFailure { roleId: string; roleName: string; message: string }
-export interface ReviewTask { id: string; articleId: string; articleVersionId: string; articleVersionNumber: number; roleIds: string[]; status: ReviewTaskStatus; failures: ReviewFailure[]; importSource?: ContentImportSource; createdAt: string; updatedAt: string; opinions: ReviewOpinion[] }
+export interface ReviewTask { id: string; articleId: string; candidateIds?: string[]; articleVersionId: string; articleVersionNumber: number; roleIds: string[]; status: ReviewTaskStatus; failures: ReviewFailure[]; importSource?: ContentImportSource; createdAt: string; updatedAt: string; opinions: ReviewOpinion[] }
 export interface SaveReviewRoleInput { id?: string; name: string; systemPrompt: string; providerId?: string; model?: string; extractionTag: string; extractionOccurrence: 'first' | 'last'; dimensions: string[]; sortOrder: number }
 export interface StartReviewInput { articleId: string; roleIds: string[]; fallbackProviderId: string; fallbackModel: string }
 export interface StartReviewResult { task: ReviewTask; failed: ReviewFailure[] }
@@ -870,7 +870,7 @@ export type ManualReviewTarget =
   | { articleId: string; articleVersionId: string; taskId?: string }
   | { taskId: string; articleId?: never; articleVersionId?: never }
 export type AddManualReviewProblemInput = ManualReviewTarget & {
-  position: string; severity: ReviewSeverity; issue: string; suggestion: string
+  position: string; severity: ReviewSeverity; issue: string; suggestion: string; anchor?: string
 }
 
 export interface VisualCover { visual: string; prompt: string; overlayText: string }
@@ -1014,9 +1014,12 @@ export interface LayoutPlanInsertion {
 }
 
 /** AI 排版方案（PRD-排版AI §4.1 轻编排产物）。各字段均可缺省：缺什么就当「无此项」处理 */
+export const LAYOUT_ANNOTATION_KINDS = ['lead', 'key', 'tip', 'warn', 'note', 'ok', 'hero'] as const
 export interface LayoutParagraphAnnotation {
   startLine: number
-  kind: 'lead' | 'key' | 'ok'
+  kind: typeof LAYOUT_ANNOTATION_KINDS[number]
+  /** 智能标注随原稿版本、行号、段落内容产生的定位码。旧版/手工项可省略。 */
+  anchor?: string
 }
 
 export interface LayoutPlan {
@@ -1028,11 +1031,20 @@ export interface LayoutPlan {
   leadIn?: string
   /** 文末互动语（渲染为普通段落） */
   closing?: string
-  annotations?: { articleVersionId: string; items: LayoutParagraphAnnotation[] }
+  annotations?: {
+    articleVersionId: string
+    items: LayoutParagraphAnnotation[]
+    /** 用户明确恢复为正文的段落，同版再次请求时不重新标注。 */
+    ignoredStartLines?: number[]
+  }
 }
 
 export interface GenerateLayoutPlanInput {
   articleId: string
+  /** 公众号快捷预览：只提议现有段落的类型，不生成插图、文案或模板。 */
+  semanticOnly?: boolean
+  /** 只需发送未处理的普通段落。 */
+  excludeStartLines?: number[]
   expectedArticleVersionId?: string
   platform?: 'wechat' | 'web'
   /** 工作台显示的唯一绑定。主进程必须重新核对，不能回退到其他供应商。 */
@@ -1044,6 +1056,7 @@ export interface GenerateLayoutPlanInput {
 }
 /** 生成排版方案的结果：extractionMatched=false 时 plan 为空方案，界面提示人工模式 */
 export interface GenerateLayoutPlanResult {
+  semanticOnly?: true
   suggestedAnnotations?: LayoutPlan['annotations']
   plan: LayoutPlan
   extractionMatched: boolean
@@ -1136,12 +1149,12 @@ export interface WechatPublishChannel { id: 'wechat-official'; displayName: stri
 export interface SaveWechatPublishChannelInput { appId: string; appSecret?: string; enabled: boolean }
 export type PublicationStatus = 'draft' | 'published' | 'failed' | 'unknown'
 /** 人工核对结论（resolveUnknown）；publishTask 是 freepublish 进行中任务的登记（publishId 供续查） */
-export interface PublicationResolution { decision: 'received' | 'not-received' | 'unresolved'; note: string; checkedAt: string; remoteId?: string; kind?: 'manual'; publishTask?: { publishId: string; checkedAt: string } }
-export interface PublicationSnapshot { retryOf?: string; appId: string; html: string; input: PushWechatDraftInput }
+export interface PublicationResolution { decision: 'received' | 'not-received' | 'unresolved' | 'not-published'; note: string; checkedAt: string; remoteId?: string; kind?: 'manual'; publishTask?: { publishId: string; checkedAt: string } }
+export interface PublicationSnapshot { retryOf?: string; formBound?: boolean; appId: string; html: string; input: PushWechatDraftInput }
 export interface Publication { id: string; articleId: string; articleVersionId: string; layoutId: string; channelId: 'wechat-official'; externalDraftId?: string; status: PublicationStatus; title: string; thumbMediaId: string; publishedUrl?: string; errorMessage?: string; retro?: PublicationRetro; /** 发表态消息 ID（msgid）：数据统计的键；当前链路只到草稿箱，待「发表」能力上线后回填 */ publishMsgid?: string; createdAt: string; updatedAt: string; snapshot?: PublicationSnapshot; resolution?: PublicationResolution; retryOf?: string }
 export interface PublishDigestVersion { digestSource?: 'auto' | 'manual'; digestVersionId?: string }
-export interface PushWechatDraftInput extends PublishDigestVersion { articleId: string; layoutId: string; thumbMediaId?: string; coverAssetId?: string; author?: string; digest?: string; contentSourceUrl?: string; appId?: string; publishTitle?: string }
-export interface PublishFormDraft extends PublishDigestVersion { articleId: string; layoutId: string; appId: string; coverAssetId: string; thumbMediaId: string; author: string; digest: string; contentSourceUrl: string; importSource?: ContentImportSource; publishTitle?: string }
+export interface PushWechatDraftInput extends PublishDigestVersion { articleId: string; layoutId: string; thumbMediaId?: string; coverAssetId?: string; author?: string; digest?: string; contentSourceUrl?: string; appId?: string; publishTitle?: string; publishTitleVersionId?: string }
+export interface PublishFormDraft extends PublishDigestVersion { articleId: string; layoutId: string; appId: string; coverAssetId: string; thumbMediaId: string; author: string; digest: string; contentSourceUrl: string; importSource?: ContentImportSource; publishTitle?: string; publishTitleVersionId?: string }
 export interface DeliveryCheck { ready: boolean; issues: string[]; localImageCount: number; title: string; articleVersionNumber: number; appId: string }
 export interface UpdatePublicationInput { id: string; status: 'published'; publishedUrl: string }
 /** 发布复盘：人工记录「目标 / 结果 / 经验」，用来喂给账号记忆 */
@@ -1530,6 +1543,7 @@ export interface MoliuApi {
     revise(input: ReviseArticleInput): Promise<ReviseArticleResult>
     reviseSelection(input: ReviseSelectionInput): Promise<ReviseSelectionResult>
     generateTitles(input: GenerateTitlesDigestInput): Promise<GenerateTitlesDigestResult>
+    applyPublishTitle(input: { articleId: string; expectedVersionId: string; title: string }): Promise<Article>
     listRequests(): Promise<CreationRequest[]>
     retryRequest(requestId: string): Promise<GenerateArticlesResult>
     continueResult(requestId: string, index: number): Promise<GenerateArticlesResult>
@@ -1560,7 +1574,7 @@ export interface MoliuApi {
     /** 批量设置一次评审任务内全部问题的采纳态（全部采纳 / 全部忽略） */
     setProblemsAdopted(taskId: string, adopted: boolean): Promise<void>
     addManualProblem(input: AddManualReviewProblemInput): Promise<ReviewProblem>
-    apply(taskId: string, providerId: string, model: string, force?: boolean): Promise<Article>
+    apply(taskId: string, providerId: string, model: string, selectedProblemIds?: string[]): Promise<Article>
     onStream(callback: (event: StreamEvent) => void): () => void
   }
   visuals: {
@@ -1612,11 +1626,11 @@ export interface MoliuApi {
     saveForm(input: PublishFormDraft): Promise<void>
     preflight(input: PushWechatDraftInput): Promise<DeliveryCheck>
     retry(publicationId: string): Promise<Publication>
-    resolveUnknown(input: { id: string; decision: 'received' | 'not-received' | 'unresolved'; note: string; expectedUpdatedAt: string; remoteId?: string }): Promise<Publication>
+    resolveUnknown(input: { id: string; decision: 'received' | 'not-received' | 'unresolved' | 'not-published'; note: string; expectedUpdatedAt: string; remoteId?: string }): Promise<Publication>
     list(): Promise<Publication[]>
     pushWechatDraft(input: PushWechatDraftInput): Promise<Publication>
     /** 发表（freepublish）：把已推送草稿箱的记录提交发布，成功回填 msgid/URL；发表不可撤回，UI 需先确认 */
-    publish(input: { publicationId: string }): Promise<Publication>
+    publish(input: { publicationId: string; expected: PushWechatDraftInput }): Promise<Publication>
     /** 续查进行中的发表任务（unknown 记录的「核对发表结果」） */
     checkPublish(input: { publicationId: string }): Promise<Publication>
     /** 上传公众号正文图片并返回可用于粘贴的 HTML；不创建草稿 */

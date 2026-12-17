@@ -125,6 +125,17 @@ describe('配图可靠性和增量更新',()=>{
     await vi.waitFor(()=>expect(s.db.visualStudio.job(job.id).status).toBe('unknown'))
     expect(s.generate).toHaveBeenCalledOnce()
   })
+  it('无图片的异常回包是待核对，不将新点击变成第二次提交',async()=>{
+    const s=setup()
+    const error=new GatewayError('ParseError','供应商结果待核对')
+    error.imageResultPending=true
+    s.generate.mockRejectedValueOnce(error)
+    const job=s.queue.enqueue(s.input());await s.queue.initialize()
+    await vi.waitFor(()=>expect(s.db.visualStudio.job(job.id).status).toBe('unknown'))
+    expect(s.queue.enqueue(s.input()).addedCount).toBe(0)
+    await expect(s.queue.control(job.id,'retry')).rejects.toThrow('核对')
+    expect(s.generate).toHaveBeenCalledOnce()
+  })
   it('排队后修改内容会阻止旧任务生成，图注和位置调整不影响图片签名',async()=>{
     const s=setup(),job=s.queue.enqueue(s.input())
     const p=s.plan.pictures[0]

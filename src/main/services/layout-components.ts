@@ -1,4 +1,5 @@
-import type { MarkdownIt, Token } from 'markdown-it'
+import type { MarkdownIt } from 'markdown-it'
+import { installLayoutBlockRules } from '../../shared/layout-block-rules.js'
 
 /**
  * 版式组件：把 Markdown 语法映射为适合公众号的版式块。
@@ -48,65 +49,11 @@ const CALLOUT_LABELS: Record<string, string> = {
   note: '旁注'
 }
 
-const OPEN = /^:::[ \t]*(tip|warn|key|ok|note|lead|hero)(?:[ \t]+(.*))?$/i
-const DIRECTIVE = /^\[\[(toc|secnum)\]\]$/i
 const TOC_MARKER = '<!--mly-toc-->'
 
 /** 只识别独立块，不在代码围栏或缩进代码中展开组件。html:false 会转义用户输入的同名注释。 */
 export function installLayoutComponents(md: MarkdownIt): void {
-  md.block.ruler.before('table', 'layout_component', (state, start, end, silent) => {
-    if (state.sCount[start] - state.blkIndent >= 4 || state.level !== 0) return false
-    const lineAt = (line: number) => state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]).trimEnd()
-    const text = lineAt(start)
-    const directive = DIRECTIVE.exec(text)
-    if (directive) {
-      if (!silent) {
-        state.push('layout_' + directive[1].toLowerCase(), '', 0).map = [start, start + 1]
-        state.line = start + 1
-      }
-      return true
-    }
-    const open = OPEN.exec(text)
-    if (!open) return false
-
-    // 不跨越另一个开标签寻找闭标签；围栏示例里的 ::: 不能提前关卡。
-    let close = start + 1
-    let fence = ''
-    for (; close < end; close++) {
-      const line = lineAt(close)
-      if (fence) {
-        if (line.length >= fence.length && line[0] === fence[0] && /^(?:`+|~+)$/.test(line)) fence = ''
-        continue
-      }
-      if (state.sCount[close] >= 4) continue
-      fence = /^(`{3,}|~{3,})/.exec(line)?.[0] ?? ''
-      if (line === ':::') break
-      if (OPEN.test(line)) return false
-    }
-    if (close >= end) return false
-    if (silent) return true
-
-    const inline = open[2] ?? ''
-    const first = inline ? start : start + 1
-    const rest = state.getLines(start + 1, close, 0, false)
-    const body = inline ? inline + '\n' + rest : rest
-    if (body.trim()) {
-      const token = state.push('layout_component_open', 'section', 1)
-      token.map = [start, close + 1]
-      token.info = open[1].toLowerCase()
-      // 只切块，不提前解析行内语法；正文和组件由同一轮 inline 规则解析，链接定义能跨块引用。
-      const inner: Token[] = []
-      state.md.block.parse(body, state.md, state.env, inner)
-      for (const child of inner) {
-        child.level += 1
-        if (child.map) child.map = [child.map[0] + first, child.map[1] + first]
-        state.tokens.push(child)
-      }
-      state.push('layout_component_close', 'section', -1)
-    }
-    state.line = close + 1
-    return true
-  }, { alt: ['paragraph', 'blockquote'] })
+  installLayoutBlockRules(md)
 
   // 卡片常把报名、缴费等不同事项分行列出。只在卡片内保留可见换行，普通段落仍遵守 Markdown。
   md.core.ruler.after('inline', 'layout_card_breaks', state => {
@@ -120,10 +67,12 @@ export function installLayoutComponents(md: MarkdownIt): void {
     }
   })
 
-  md.renderer.rules.layout_component_open = (tokens, index) => {
+  md.renderer.rules.layout_component_open = (tokens, index, _options, env) => {
     const kind = tokens[index].info
     if (kind === 'lead' || kind === 'hero') return `<section class="mly-${kind}">`
-    return `<section class="mly-callout"><p class="mly-callout-tag"><span leaf="">${CALLOUT_LABELS[kind]}</span></p>`
+    // 样式按语义着色，在内联后移除类名；不改变旧主题的导出结构。
+    const modifier = env?.themeId === 'lemon-lab' || env?.themeId === 'goose-paper' ? ` mly-callout-${kind}` : ''
+    return `<section class="mly-callout${modifier}"><p class="mly-callout-tag"><span leaf="">${CALLOUT_LABELS[kind]}</span></p>`
   }
   md.renderer.rules.layout_component_close = () => '</section>\n'
   md.renderer.rules.layout_toc = () => '\n' + TOC_MARKER + '\n'
@@ -169,7 +118,7 @@ export function injectSectionNumbers(html: string): string {
  * 微信不支持锚点跳转，但目录仍能起到"结构概览"的作用——
  * 告诉读者这篇文章分几部分、各叫什么，比能否跳转更有价值。
  */
-export function injectToc(html: string): string {
+export function injectToc(html: string, compact = false): string {
   if (!html.includes(TOC_MARKER)) return html
 
   // 抽取二、三级标题。h2 是主章节，h3 是子节，都值得进目录
@@ -186,7 +135,8 @@ export function injectToc(html: string): string {
     return html.replaceAll(TOC_MARKER, '')
   }
 
-  const items = entries
+  const chapters = entries.filter(item => item.level === 2)
+  const items = (compact && chapters.length >= 2 ? chapters : entries)
     .map((entry) => {
       const indent = entry.level === 3 ? 'padding-left:16px;' : ''
       return `<p class="mly-toc-item" style="${indent}"><span leaf="">${entry.text}</span></p>`

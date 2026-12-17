@@ -587,6 +587,7 @@ function createMockBridge(): MoliuApi {
         const text = (input.baseMarkdown ?? '').slice(input.selectionStart, input.selectionEnd)
         return Promise.resolve({ originalText: text, revisedText: `${text}（演示改写）`, providerId: 'demo', model: 'demo-model', latencyMs: 120 })
       },
+      applyPublishTitle: () => Promise.reject(new Error('请在桌面应用中同步正文标题')),
       generateTitles: () => Promise.resolve({
         titles: [
           { text: '把 AI 当写作搭档：一套更稳的公众号共创流程', style: '克制专业', reason: '清晰传达人机共创价值' },
@@ -633,6 +634,12 @@ function createMockBridge(): MoliuApi {
     },
     visuals: {
       studio: {
+        listIndependent: () => emptyArray(),
+        startIndependent: () => Promise.reject(new Error('请在桌面应用中生成图片')),
+        recheckIndependent: () => Promise.reject(new Error('请在桌面应用中查询生图任务')),
+        confirmIndependentNotSubmitted: () => Promise.reject(new Error('请在桌面应用中处理生图任务')),
+        reuseIndependent: () => Promise.reject(new Error('请在桌面应用中复用图片')),
+        downloadIndependent: () => Promise.reject(new Error('请在桌面应用中保存图片')),
         samples: () => emptyArray(), recheckSamples: () => void_(),
         getDraft: () => Promise.resolve(null), saveDraft: () => void_(), discardDraft: () => void_(),
         assetStates: () => emptyArray(), jobs: () => emptyArray(), enqueue: () => void_(), controlJob: () => void_(),
@@ -710,6 +717,7 @@ function createMockBridge(): MoliuApi {
       importPackage: async () => { throw new Error('请在桌面应用中导入发布包') },
       exportEditable: async () => { throw new Error('请在桌面应用中导出卡片组') },
       generate: async () => { throw new Error('请在桌面应用中连接模型后生成') },
+      paginateArticle: async () => { throw new Error('请在桌面应用中使用原文分页') },
       fromArticleImages: async () => { throw new Error('请在桌面应用中使用文章配图') },
       deliver: async () => { throw new Error('请在桌面应用中交付图文') },
       resolve: async () => { throw new Error('请在桌面应用中更新交付记录') }

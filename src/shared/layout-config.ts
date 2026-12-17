@@ -2,6 +2,18 @@ import type { LayoutPlatform, LayoutPresetPackage, LayoutStyleConfig, LayoutTemp
 
 export const LAYOUT_ENGINE = 'mly-layout-v8'
 
+/** 柠檬实验室：纸张与墨色之外，只用三种浅底。卡片含义由文字标明，不靠颜色猜测。 */
+export const LEMON_PALETTE = {
+  ink: '#34433F', body: '#43524E', paper: '#F9FAF8', grey: '#F4F5F4',
+  goose: '#FFF5CE', avocado: '#E8EFDA', mist: '#E6F1F2'
+} as const
+
+/** 文章内容使用的单色纸墨；仅用于模板和选择器色样，不覆盖软件界面令牌。 */
+export const GOOSE_PALETTE = {
+  ink: '#292720', muted: '#625D52', paper: '#FFFEFB', line: '#E9E2D1',
+  mark: '#FFE486', highlight: '#FFF0B3', neutral: '#F5F2EB'
+} as const
+
 export const DEFAULT_LAYOUT_SECTION_ORDER = ['brandHeader', 'title', 'body', 'references', 'brandFooter'] as const satisfies readonly LayoutTemplateSection[]
 
 export function resolveLayoutSectionOrder(order?: readonly LayoutTemplateSection[]): readonly LayoutTemplateSection[] {
@@ -28,7 +40,9 @@ const inheritedControls: Record<string, Partial<typeof base>> = {
   'tech-blue': { textColor: '#2d3748' },
   'warm-paper': { textColor: '#3f3a34' },
   minimal: { textColor: '#111111' },
-  'ai-explainer': { textColor: '#223247' }
+  'ai-explainer': { textColor: '#223247' },
+  'goose-paper': { bodyLineHeight: 1.75, paragraphSpacing: 12, textColor: GOOSE_PALETTE.ink, heading2FontSize: 21, heading3FontSize: 17, imageRadius: 16, imageCaptionFontSize: 13 },
+  'lemon-lab': { bodyLineHeight: 1.82, paragraphSpacing: 13, textColor: LEMON_PALETTE.body, heading2FontSize: 22, heading3FontSize: 18, imageRadius: 20, imageCaptionFontSize: 13 }
 }
 
 export function themeControlDefaults(themeId: string): typeof base {

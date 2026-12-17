@@ -1,3 +1,4 @@
+import electronPath from 'electron'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -5,13 +6,13 @@ import { electron } from './lib/electron-test.mjs'
 import { capture } from './lib/evidence.mjs'
 
 const root = await mkdtemp(join(tmpdir(), 'moliu-layout-theme-smoke-'))
-const app = await electron.launch({ executablePath: resolve('node_modules/electron/dist/electron.exe'), args: ['.'], env: { ...process.env, MOLIU_USER_DATA_DIR: root } })
+const app = await electron.launch({ executablePath: process.env.MOLIU_EXECUTABLE || electronPath, args: process.env.MOLIU_EXECUTABLE ? [] : ['.'], env: { ...process.env, MOLIU_USER_DATA_DIR: root } })
 try {
   const page = await app.firstWindow()
   page.setDefaultTimeout(30_000)
   page.on('pageerror', (error) => console.error('renderer:error:', error.message))
   await page.waitForLoadState('domcontentloaded')
-  await page.locator('.first-creation-modal').waitFor({ state: 'visible', timeout: 5_000 }).catch(() => {})
+  await page.evaluate(() => localStorage.setItem('moliu:first-creation-guide:v1', 'done'))
   const guide = page.getByRole('button', { name: /稍后再说|先随便看看/ }).first()
   if (await guide.isVisible().catch(() => false)) await guide.click()
   const article = await page.evaluate(async () => window.moliu.articles.save({
@@ -20,12 +21,16 @@ try {
   }))
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: '文章排版', exact: true }).click()
-  const picker = page.getByRole('button', { name: '排版主题', exact: true })
+  const picker = page.getByRole('button', { name: '排版模板', exact: true })
   await picker.waitFor()
   await picker.click()
   const selected = page.locator('[role="option"][aria-selected="true"] .select-option-label')
   if (await selected.textContent() !== '编辑部') throw new Error('默认主题不是编辑部')
-  if (await page.getByRole('option').count() !== 10) throw new Error('内置主题列表不完整')
+  const catalog = await page.evaluate(() => window.moliu.layouts.themes())
+  if (await page.getByRole('option').count() !== catalog.length || !catalog.some(t => t.id === 'lemon-lab')) throw new Error('成品模板列表不完整')
+  const text = await page.locator('.layout-setup').textContent()
+  if (/组件|样稿|固定版式设计|导出版式|导入版式|账号版式历史|导出当前参数|本篇模板|文章类型/.test(text)) throw new Error('普通用户仍可见内部设计入口')
+  if (await page.locator('.layout-setup [aria-label="排版模板"]').count() !== 1) throw new Error('应只有一个模板入口')
   const filter = page.locator('.select-search')
   await filter.fill('现代极简')
   await filter.evaluate(input => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true })))
@@ -51,30 +56,26 @@ try {
   await capture(page, { path: resolve('artifacts/journey-2026-11-26/layout-theme-gallery.png'), animations: 'disabled' })
 
   await picker.click()
-  await page.getByRole('option', { name: /^AI 科普/ }).click()
-  await page.getByRole('button', { name: '预览完整组件样稿' }).click()
-  const sample = page.frameLocator('iframe[title="固定版式组件样稿预览"]')
-  await sample.getByText('先用一句话说明读者能解决什么问题，再展开背景。').waitFor()
-  await sample.getByText('对比不同方案时，先说明判断依据，再给出建议。').waitFor()
-  await sample.getByText('读者可以从一个低风险的小任务开始，把效果和人工做法对比。').waitFor()
-  await capture(page, { path: resolve('artifacts/journey-2026-11-26/layout-ai-explainer.png'), animations: 'disabled' })
-  for (const [label, heading] of [
-    ['短科普', '先区分两件事'],
-    ['实操教程', '01 读取原始记录'],
-    ['图表长文', '先看整体数据']
-  ]) {
-    await page.getByRole('button', { name: '兼容样稿', exact: true }).click()
-    await page.getByRole('option', { name: `兼容样稿 · ${label}` }).click()
-    await sample.getByText(heading, { exact: true }).waitFor()
+  await page.getByRole('option', { name: '柠檬实验室', exact: true }).click()
+  await page.waitForFunction(() => {
+    const frame = document.querySelector('iframe[title="公众号实时预览"]')
+    return frame?.contentDocument?.querySelector('h2')?.style.fontSize === '22px'
+  })
+  await page.getByRole('button', { name: '生成排版稿' }).first().click()
+  await page.waitForFunction(async id => (await window.moliu.layouts.list(id)).some(item => item.themeId === 'lemon-lab'), article.id)
+  const lemon = await page.evaluate(async id => (await window.moliu.layouts.list(id)).find(item => item.themeId === 'lemon-lab'), article.id)
+  if (!lemon || !lemon.html.includes('border-radius: 19px') || /<style\b/i.test(lemon.html)) throw new Error('柠檬实验室未保留内联样式')
+  // 内部模拟样稿的渲染 API 保留，不经过公开界面。
+  for (const [sampleId, heading] of [['short-explainer', '先区分两件事'], ['step-tutorial','01 读取原始记录'], ['charts-analysis', '先看整体数据']]) {
+    const proof = await page.evaluate(sampleId => window.moliu.layouts.previewSample({ platform: 'wechat', themeId: 'lemon-lab', sampleId }), sampleId)
+    if (!proof.html.includes(heading) || proof.html.includes('src="https://sample.invalid')) throw new Error('内部校样内容不完整')
   }
-  await sample.locator('table').waitFor()
-  const unresolvedSampleImage = await sample.locator('img[src*="sample.invalid"]').count()
-  if (unresolvedSampleImage) throw new Error('兼容样稿包含未替换的图片地址')
-  await page.getByRole('button', { name: '返回文章预览' }).click()
+  await picker.click()
+  await page.getByRole('option', { name: /^AI 科普/ }).click()
   await page.locator('summary', { hasText: /^逐段标注/ }).click()
   await page.getByRole('button', { name: '选择正文段落', exact: true }).click()
   await page.getByRole('option', { name: /这是一段用于验证/ }).click()
-  await page.getByRole('button', { name: '排版组件', exact: true }).click()
+  await page.getByRole('button', { name: '标注类型', exact: true }).click()
   await page.getByRole('option', { name: '重点', exact: true }).click()
   await page.getByRole('button', { name: '添加标注', exact: true }).click()
   await page.getByRole('button', { name: '移除第 1 段标注', exact: true }).click()
@@ -92,7 +93,7 @@ try {
   await page.locator('summary', { hasText: /^逐段标注/ }).click()
   await page.getByRole('button', { name: '载入所选排版稿标注', exact: true }).click()
   await page.getByRole('button', { name: '移除第 1 段标注', exact: true }).waitFor()
-  console.log('Layout theme smoke passed: gallery, compatibility samples, paragraph annotation undo and saved WeChat output')
+  console.log('Layout template smoke passed: single picker, lemon-lab, compatibility samples, paragraph annotation undo and saved WeChat output')
 } finally {
   await app.close().catch(() => {})
   if (!root.startsWith(join(tmpdir(), 'moliu-layout-theme-smoke-'))) throw new Error('Refusing to clean unexpected directory')

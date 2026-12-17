@@ -545,6 +545,47 @@ describe('ModelGateway.generateImage - 比例制请求', () => {
     })).rejects.toThrow(/缺少必填参数/)
   })
 
+  it.each([503, 408, 429])('像素制接口 HTTP %s 只计一次提交与一次日志', async (status) => {
+    const { gateway, database } = makeGateway({ ...imageProvider(), baseUrl: 'https://api.999555999.com/v1' })
+    const fetchMock = vi.fn(async () => jsonResponse({ message: '供应商暂不可用' }, status))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(gateway.generateImage({ providerId: 'provider-1', model: 'gpt-image-2', prompt: 'p' }))
+      .rejects.toMatchObject({ status, ...(status === 429 ? {} : { imageResultPending: true, retryable: false }) })
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/images/generations'), expect.objectContaining({ method: 'POST', redirect: 'error' }))
+    expect(database.recordModelCall).toHaveBeenCalledOnce()
+  })
+
+  it('像素制提交超时不会重发', async () => {
+    const { gateway, database } = makeGateway({ ...imageProvider(), baseUrl: 'https://api.999555999.com/v1' })
+    const fetchMock = vi.fn(async () => { throw new DOMException('Timed out', 'AbortError') })
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(gateway.generateImage({ providerId: 'provider-1', model: 'gpt-image-2', prompt: 'p' }))
+      .rejects.toMatchObject({ kind: 'TimeoutError', imageResultPending: true })
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(database.recordModelCall).toHaveBeenCalledOnce()
+  })
+
+  it('仅返回 task_id 也登记原任务；续查异常后只读取原任务并恢复 base64', async () => {
+    const { gateway, database } = makeGateway(imageProvider())
+    const taskCreated = vi.fn()
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ task_id: 'id/a' }))
+      .mockResolvedValueOnce(jsonResponse({ message: 'lookup unavailable' }, 503))
+      .mockResolvedValueOnce(jsonResponse({ status: 'completed', result: { data: [{ b64_json: 'AAAA' }] } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const input = { providerId: 'provider-1', model: 'gpt-image-2', prompt: 'p' }
+    await expect(gateway.generateImage({ ...input, onTaskCreated: taskCreated }))
+      .rejects.toMatchObject({ imageResultPending: true, message: expect.stringContaining('续查原任务') })
+    expect(taskCreated).toHaveBeenCalledExactlyOnceWith('id/a')
+    expect(database.recordModelCall).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'id/a', success: false }))
+    await expect(gateway.resumeImageTask({ ...input, taskId: 'id/a' })).resolves.toMatchObject({ base64: 'AAAA', taskId: 'id/a' })
+    expect(fetchMock.mock.calls.map(([url, options]) => [String(url), options?.method ?? 'GET'])).toEqual([
+      [expect.stringMatching(/generations$/), 'POST'],
+      [expect.stringMatching(/generations\/id%2Fa$/), 'GET'],
+      [expect.stringMatching(/generations\/id%2Fa$/), 'GET']
+    ])
+  })
+
   it('异步任务完成时返回任务 id 与实际费用', async () => {
     const { gateway } = makeGateway(imageProvider())
     const fetchMock = vi.fn(async (url: string | URL | Request) => {

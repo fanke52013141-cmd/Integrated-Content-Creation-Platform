@@ -49,6 +49,7 @@ import { errorMessage, formatFullDate } from '../lib'
 import { accountDraftKey, clearWizardDraft, emptyWizardDraft, readAccountDraft, readWizardDraft, writeWizardDraft, type WizardDraft } from '../../../shared/account-draft'
 import { topicDraftKey } from '../../../shared/topic-composer'
 import { AccountLayoutPanel } from '../components/layout/AccountLayoutPanel'
+import { AccountTemplatePicker } from '../components/layout/AccountTemplatePicker'
 
 type AccountMode = 'list' | 'wizard'
 
@@ -652,6 +653,9 @@ function AccountEditor({
   const [dimension, setDimension] = useState<AccountDimension>('fields')
   const [viewVersionId, setViewVersionId] = useState<string>()
   const [layoutDirty, setLayoutDirty] = useState(false)
+  const leaveLayoutMessage = import.meta.env.RENDERER_VITE_LAYOUT_STUDIO === 'internal'
+    ? '当前参数尚未保存为草稿。本窗口会暂存编辑；保存草稿后可跨重启继续。'
+    : '尚未保存所选的默认模板，离开后仍使用原模板。'
 
   const editorAccountId = useRef<string | undefined>(undefined)
   useEffect(() => {
@@ -751,7 +755,7 @@ function AccountEditor({
     <div className="page account-editor-page">
       <div className="editor-heading page-intro">
         {!embedded && <div className="editor-back"><PageBackButton label="返回账号列表" onClick={async () => {
-          if (layoutDirty && !(await confirm({ title: '离开版式编辑？', message: '当前参数尚未保存为草稿。本窗口会暂存编辑；保存草稿后可跨重启继续。', confirmLabel: '返回账号列表' }))) return
+          if (layoutDirty && !(await confirm({ title: '离开版式编辑？', message: leaveLayoutMessage, confirmLabel: '返回账号列表' }))) return
           onBack()
         }} /></div>}
         <div className="editor-title">
@@ -795,7 +799,7 @@ function AccountEditor({
             className={dimension === tab.id ? 'active' : ''}
             onClick={async () => {
               if (tab.id === dimension) return
-              if (layoutDirty && !(await confirm({ title: '离开版式编辑？', message: '当前参数尚未保存为草稿。本窗口会暂存编辑；保存草稿后可跨重启继续。', confirmLabel: '切换页签' }))) return
+              if (layoutDirty && !(await confirm({ title: '离开版式编辑？', message: leaveLayoutMessage, confirmLabel: '切换页签' }))) return
               setDimension(tab.id)
             }}
           >
@@ -897,8 +901,9 @@ function AccountEditor({
       {dimension === 'memories' && (
         <AccountMemoriesPanel account={loadedAccount} onChanged={() => void reloadDimension()} showToast={showToast} />
       )}
-      {dimension === 'layout' && (
+      {dimension === 'layout' && (import.meta.env.RENDERER_VITE_LAYOUT_STUDIO === 'internal' ?
         <AccountLayoutPanel key={loadedAccount.id} accountId={loadedAccount.id} accountName={loadedAccount.name} showToast={showToast} onDirtyChange={setLayoutDirty} />
+        : <AccountTemplatePicker key={loadedAccount.id} accountId={loadedAccount.id} showToast={showToast} onDirtyChange={setLayoutDirty} />
       )}
 
       {ConfirmPortal}

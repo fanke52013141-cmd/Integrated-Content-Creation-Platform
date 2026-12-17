@@ -118,3 +118,12 @@
 .review-role-dialog h2 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
 /* 角色选中态：青瓷容器底 */
 .review-role-options label.selected { background: var(--primary-container); border-color: var(--border-strong); color: var(--on-primary-container); }
+
+.review-direct-preview, .review-revision-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.review-direct-preview { background: var(--surface-subtle); border-radius: var(--radius-md); padding: 8px 12px; font-size: 13px; color: var(--text-secondary); }
+.review-direct-preview > span { flex: 1 1 200px; }
+/* 长列表勾选到最后一条也能看到的是当前任务的动作，而非上一轮评审。 */
+.review-revision-actions { position: sticky; top: 0; z-index: 2; justify-content: flex-end; padding-block: 6px; background: var(--surface-solid); }
+.review-output { scroll-padding-block-start: 88px; }
+.review-revision-actions .review-more-actions > div { max-height: 200px; overflow: auto; }
+.review-task-head strong { overflow-wrap: anywhere; }

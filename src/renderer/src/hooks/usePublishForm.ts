@@ -44,24 +44,43 @@ export function usePublishForm(article: Article | undefined, appId: string, layo
     const digestVersion = patch.digest === undefined ? {} : {
       digestSource: patch.digestSource ?? 'manual' as const, digestVersionId: article.currentVersionId
     }
-    const next = { ...latest.current, ...patch, ...digestVersion, articleId: article.id, appId, layoutId }
+    const titleVersion = patch.publishTitle === undefined ? {} : {
+      publishTitleVersionId: patch.publishTitle.trim() ? article.currentVersionId : undefined
+    }
+    const next = { ...latest.current, ...patch, ...titleVersion, ...digestVersion, articleId: article.id, appId, layoutId }
     latest.current = next
-    setStored(next); setError('')
+    setStored(next)
+    // 允许完整粘贴，留在编辑框中精简；超长值不交给 IPC，也不静默截断。
+    if ((next.publishTitle?.trim().length ?? 0) > 32 || next.digest.length > 120) {
+      saveError.current = next.digest.length > 120 ? '摘要超过 120 字，精简后才能保存' : '标题超长，精简后才能保存'
+      setError(saveError.current)
+      return true
+    }
+    setError('')
     pending.current = pending.current.then(async () => {
       await window.moliu.publishing.saveForm(next)
-      if (active.current === key) { saveError.current = ''; setError('') }
+      if (active.current === key && latest.current === next) { saveError.current = ''; setError('') }
     }).catch(reason => {
-      if (active.current === key) {
+      if (active.current === key && latest.current === next) {
         saveError.current = '发布信息暂存失败：' + errorMessage(reason)
         setError(saveError.current)
       }
     })
     return true
   }
-  const flushForm = async (): Promise<void> => {
+  const flushForm = async (persistSnapshot = false): Promise<void> => {
     await pending.current
     if (!loaded || active.current !== key) throw new Error('文章、排版稿或公众号已变化，请重新确认交付预览')
     if (saveError.current) throw new Error(saveError.current)
+    // 仅换模板、账号或默认摘要时没有 input 事件，也要保存即将交付的完整字段。
+    if (persistSnapshot) {
+      if (form !== latest.current) throw new Error('交付资料已变化，请重新确认')
+      await window.moliu.publishing.saveForm(form)
+      if (active.current !== key || form !== latest.current) throw new Error('交付资料已变化，请重新确认')
+    }
   }
-  return { form, loaded, error, update, flushForm, reviewDigest: Boolean(article && loaded && digestNeedsReview(article, form)) }
+  const reviewTitle = Boolean(article && loaded && form.publishTitle?.trim() && (
+    form.publishTitleVersionId ? form.publishTitleVersionId !== article.currentVersionId : article.versionCount > 1
+  ))
+  return { form, loaded, error, update, flushForm, reviewTitle, reviewDigest: Boolean(article && loaded && digestNeedsReview(article, form)) }
 }

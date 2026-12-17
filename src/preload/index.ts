@@ -233,6 +233,7 @@ const api: MoliuApi = {
     revise: (input: ReviseArticleInput) => ipcRenderer.invoke('articles:revise', input),
     reviseSelection: (input: ReviseSelectionInput) => ipcRenderer.invoke('articles:revise-selection', input),
     generateTitles: (input: GenerateTitlesDigestInput) => ipcRenderer.invoke('articles:generate-titles', input),
+    applyPublishTitle: input => ipcRenderer.invoke('articles:apply-publish-title', input),
     listRequests: () => ipcRenderer.invoke('articles:requests'),
     retryRequest: (id) => ipcRenderer.invoke('articles:retry-request', id),
     continueResult: (id, index) => ipcRenderer.invoke('articles:continue-result', { id, index }),
@@ -261,7 +262,7 @@ const api: MoliuApi = {
     updateProblem: (input: UpdateReviewProblemInput) => ipcRenderer.invoke('reviews:problems:update', input),
     setProblemsAdopted: (taskId: string, adopted: boolean) => ipcRenderer.invoke('reviews:problems:set-adopted', { taskId, adopted }),
     addManualProblem: (input: AddManualReviewProblemInput) => ipcRenderer.invoke('reviews:problems:add', input),
-    apply: (taskId: string, providerId: string, model: string, force?: boolean) => ipcRenderer.invoke('reviews:apply', taskId, providerId, model, force),
+    apply: (taskId, providerId, model, selectedProblemIds) => ipcRenderer.invoke('reviews:apply', taskId, providerId, model, selectedProblemIds),
     onStream: (callback: (event: StreamEvent) => void): (() => void) => {
       const listener = (_e: Electron.IpcRendererEvent, data: StreamEvent): void => callback(data)
       ipcRenderer.on('reviews:stream', listener)
@@ -270,6 +271,12 @@ const api: MoliuApi = {
   },
   visuals: {
     studio: {
+      listIndependent: () => ipcRenderer.invoke('visual-studio:independent:list'),
+      startIndependent: input => ipcRenderer.invoke('visual-studio:independent:start', input),
+      recheckIndependent: id => ipcRenderer.invoke('visual-studio:independent:recheck', id),
+      confirmIndependentNotSubmitted: id => ipcRenderer.invoke('visual-studio:independent:confirm-not-submitted', id),
+      downloadIndependent: id => ipcRenderer.invoke('visual-studio:independent:download', id),
+      reuseIndependent: input => ipcRenderer.invoke('visual-studio:independent:reuse', input),
       styles: () => ipcRenderer.invoke('visual-studio:styles'),
       saveStyle: input => ipcRenderer.invoke('visual-studio:save-style', input),
       archiveStyle: (id, archived) => ipcRenderer.invoke('visual-studio:archive-style', { id, archived }),
@@ -340,6 +347,7 @@ const api: MoliuApi = {
     importPackage: () => ipcRenderer.invoke('publish-cards:import-package'),
     exportEditable: group => ipcRenderer.invoke('publish-cards:export-editable', group),
     generate: input => ipcRenderer.invoke('publish-cards:generate', input),
+    paginateArticle: (articleId, versionId) => ipcRenderer.invoke('publish-cards:paginate-article', articleId, versionId),
     fromArticleImages: (articleId, versionId) => ipcRenderer.invoke('publish-cards:from-article-images', articleId, versionId),
     deliver: input => ipcRenderer.invoke('publish-cards:deliver', input),
     resolve: input => ipcRenderer.invoke('publish-cards:resolve', input)

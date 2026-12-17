@@ -1,3 +1,4 @@
+import { selectedReviewProblems } from '../../shared/review-revision.js'
 import { readFile, writeFile } from 'node:fs/promises'
 import { buildMaterialContext, contextBudget, modelOutputTokens } from './material-context.js'
 import type { MaterialContext } from '../../shared/contracts.js'
@@ -200,14 +201,14 @@ export class ReviewService {
   }
 
   /**
-   * 应用改稿：根据采纳的问题生成新版本文章。
+   * 按勾选的问题创建独立备选稿，采纳之前不修改原文。
    * 走流式（复用 articles:generate 的通道模式），改前 onStream 发 start 事件让 UI 进入流式预览。
    */
   async apply(
     taskId: string,
     providerId: string,
     model: string,
-    options?: { force?: boolean },
+    options?: { selectedProblemIds?: string[] },
     onStream?: (event: StreamEvent) => void,
     signal?: AbortSignal
   ) {
@@ -217,20 +218,30 @@ export class ReviewService {
     if (task.status === 'failed') throw new Error('该次评审所有角色都失败，没有可用意见')
     const article = this.database.getArticle(task.articleId)
     if (!article) throw new Error('关联成稿不存在')
-    // 评审意见是针对某个版本给出的；正文变了就不能静默套用旧位置旧建议
-    if (!options?.force && task.articleVersionId && task.articleVersionId !== article.currentVersionId) {
-      throw new Error(`评审基线是第 ${task.articleVersionNumber} 版，文章已改到第 ${article.versionCount} 版。请重新评审，或确认按当前正文套用旧意见。`)
+    if (article.reviewCandidateOf) throw new Error('请回原文对比备选稿，采纳后再改稿')
+    if (task.status !== 'completed' && task.status !== 'partial') throw new Error('这次评审尚未结束或已采纳，请重新评审')
+    if (task.articleVersionId !== article.currentVersionId) {
+      throw new Error(`评审基线是第 ${task.articleVersionNumber} 版，文章已改到第 ${article.versionCount} 版。请重新评审，旧意见只可对照手改。`)
     }
-    const lines = task.opinions.flatMap(op => op.problems.filter(p => p.adopted).map(p => `位置：${p.position}\n问题：${p.issue}\n建议：${p.suggestion}`))
-    if (!lines.length) throw new Error('请至少采纳一条评审意见')
+    const problems = selectedReviewProblems(task)
+    if (!problems.length) throw new Error('请至少选择一条评审意见')
+    const expected = options?.selectedProblemIds
+    if (expected) {
+      const ids = new Set(expected)
+      if (expected.length !== problems.length || problems.some(problem => !ids.has(problem.id))) {
+        throw new Error('所选意见已变化，请刷新核对后再改稿')
+      }
+    }
+    const lines = problems.map(p => [`位置：${p.position}`,
+      p.anchor && article.rawMarkdown.includes(p.anchor) ? `原文：${p.anchor}` : '',
+      `问题：${p.issue}`, `建议：${p.suggestion}`].filter(Boolean).join('\n'))
     const result = await this.articles.revise({
-      articleId: article.id,
+      articleId: article.id, expectedVersionId: task.articleVersionId,
       revisionMode: 'new-candidates',
-      instruction: `<评审意见>\n${lines.join('\n\n')}\n</评审意见>`,
+      instruction: `只按下列 ${lines.length} 条意见修改，保留未涉及的正文、数据与素材引用，输出完整 Markdown。\n<评审意见>\n${lines.join('\n\n')}\n</评审意见>`,
       alignFramework: true, providerId, model, count: 1
-    }, onStream, signal)
+    }, onStream, signal, taskId)
     if (!result.articles.length) throw new Error(result.failed[0]?.message ?? '改稿失败')
-    this.database.workflow.linkReviewCandidate(result.articles[0].id, taskId)
     return result.articles[0]
   }
 }

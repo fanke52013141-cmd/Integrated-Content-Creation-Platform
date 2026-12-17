@@ -66,7 +66,7 @@ try {
   await page.getByRole('option').filter({ hasText: '作品 B' }).first().click()
   await page.waitForFunction(() => document.querySelector('input[name="author"]')?.value === '')
   assert.equal(await page.locator('input[name="thumbMediaId"]').inputValue(), '')
-  assert.notEqual(await page.locator('input[name="digest"]').inputValue(), '摘要 A')
+  assert.notEqual(await page.getByRole('textbox', { name: '摘要', exact: true }).inputValue(), '摘要 A')
   await page.screenshot({ path: join(screenshots, 'publish-work-B.png') })
   await page.getByRole('button', { name: '数据与备份', exact: true }).click()
   await page.getByRole('button', { name: '立即备份', exact: true }).click()

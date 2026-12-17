@@ -277,7 +277,7 @@ const seed = await page.evaluate(async ({ port }) => {
 
   await window.moliu.publishing.saveWechatChannel({ appId: 'wx-audit', appSecret: 'audit-secret', enabled: true })
   const draft = await window.moliu.publishing.pushWechatDraft({
-    articleId: article.id, layoutId: layout.id, thumbMediaId: 'thumb-audit', digest: '先搭框架，再写文章'
+    appId: 'wx-audit', articleId: article.id, layoutId: layout.id, thumbMediaId: 'thumb-audit', digest: '先搭框架，再写文章'
   })
   const published = await window.moliu.publishing.update({
     id: draft.id, status: 'published', publishedUrl: 'https://mp.weixin.qq.com/s/audit'
