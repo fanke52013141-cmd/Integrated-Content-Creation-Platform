@@ -23,6 +23,7 @@ import type {
   SaveArticleInput,
   GenerationDomain,
   GenerationTask,
+  FilterHotspotsInput,
   HotspotBootstrap,
   HotSourceResult,
   LayoutGenreInfo,
@@ -506,7 +507,11 @@ function createMockBridge(): MoliuApi {
       listLabels: () => Promise.resolve([{ id: 'label-default-0', name: '待选题', sortOrder: 0 }, { id: 'label-default-1', name: '已用', sortOrder: 1 }]),
       saveLabel: (input: { id?: string; name: string }) => Promise.resolve({ id: input.id ?? `label-${Date.now()}`, name: input.name, sortOrder: 99 }),
       removeLabel: () => void_(),
-      filter: () => Promise.resolve({ assessments: [], latencyMs: 0, model: 'demo-model' }),
+      filter: (input: FilterHotspotsInput) => Promise.resolve({
+        accountId: input.accountId, accountVersionId: input.expectedAccountVersionId ?? 'demo-account-version',
+        providerId: input.providerId, model: input.model, latencyMs: 0, assessments: [],
+        unassessed: input.items.map(hotItem => ({ hotItem, issue: 'not-run' as const }))
+      }),
       getWeiboStatus: () => Promise.resolve({ configured: false, updatedAt: undefined }),
       saveWeiboCookie: (cookie: string) => Promise.resolve({ configured: !!cookie, updatedAt: new Date().toISOString() }),
       weiboLogin: () => Promise.resolve({ configured: true, updatedAt: new Date().toISOString() }),

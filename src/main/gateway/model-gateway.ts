@@ -95,6 +95,8 @@ export interface ChatOptions {
 interface NonStreamingChatOptions extends ChatOptions {
   /** 对明确约定请求次数的操作，网络错误、限流及 JSON 降级均不隐式重发。 */
   singleAttempt?: boolean
+  /** 严格的结构化判断不能把供应商的推理草稿当作已交付的答案。 */
+  assistantContentOnly?: boolean
   /** 在实际获得供应商队列名额后再核对来源版本和绑定。 */
   beforeSend?(): void
 }
@@ -369,13 +371,18 @@ export class ModelGateway {
 
       const latencyMs = Math.round(performance.now() - startedAt)
       const finalMessage = result.choices?.[0]?.message
-      const finalReason = result.choices?.[0]?.finish_reason?.toLowerCase()
-      // 推理内容不是正文。预算耗尽时不能把未完成的思考当作有效回复。
-      if ((finalReason === 'length' || finalReason === 'max_tokens') && !finalMessage?.content?.trim()) {
-        throw new GatewayError('ParseError', '模型达到输出上限但未输出正文：请在「模型配置」调大该模型的输出上限，或改用输出上限更高的模型')
+      const finalReason = result.choices?.[0]?.finish_reason?.trim().toLowerCase()
+      const reportedIncomplete = ['length', 'max_tokens', 'content_filter', 'refusal'].includes(finalReason ?? '')
+      const assistantContent = typeof finalMessage?.content === 'string' ? finalMessage.content.trim() : ''
+      // 严格模式将明确的终止标记交还给调用方，但从不采用 reasoning_content。
+      if (!options?.assistantContentOnly && (finalReason === 'length' || finalReason === 'max_tokens') && !assistantContent) {
+        const error = new GatewayError('ParseError', '模型达到输出上限但未输出正文：请在「模型配置」调大该模型的输出上限，或改用输出上限更高的模型')
+        error.outputTruncated = true
+        error.retryable = false
+        throw error
       }
-      const content = extractReplyText(result.choices?.[0]?.message)
-      if (!content) {
+      const content = options?.assistantContentOnly ? assistantContent : extractReplyText(finalMessage)
+      if (!content && !(options?.assistantContentOnly && reportedIncomplete)) {
         // 推理型模型（GLM-5.3 等）会把输出预算耗在 reasoning 上：finish_reason=length 且正文为空
         const finishReason = result.choices?.[0]?.finish_reason
         throw new GatewayError('ParseError', finishReason === 'length'
@@ -1258,6 +1265,7 @@ export class ModelGateway {
       if (!content && ['length', 'max_tokens'].includes(finishReason?.toLowerCase() ?? '')) {
         // 同一预算回退非流式只会再次耗时和消耗额度，明确交给用户调整设置。
         const error = new GatewayError('ParseError', '模型在输出上限内未输出正文（被长度截断）：请调大模型输出上限或精简输入后重试')
+        error.outputTruncated = true
         error.retryable = false
         throw error
       }
