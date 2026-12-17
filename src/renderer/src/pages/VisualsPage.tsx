@@ -71,14 +71,14 @@ export function VisualsPage({ providers, onNavigate, focusArticleId, initialMode
         </>}
       />
       <nav className="visual-entry-grid" aria-label="配图与图文模式">
-        <button type="button" className="visual-entry" aria-pressed={mode === 'independent'} onClick={() => setMode('independent')}><Camera size={17} /><span><strong>独立生图</strong><small>直接生成，保存到图库</small></span></button>
-        <button type="button" className="visual-entry" aria-pressed={mode === 'article'} onClick={() => setMode('article')}><Images size={17} /><span><strong>文章配图</strong><small>按正文规划、生成和插图</small></span></button>
-        <button type="button" className="visual-entry" aria-label="文章转图文" onClick={() => onNavigate('publishing', { platform: 'xiaohongshu', cardIntent: 'article', ...(mode === 'article' && selected ? {articleId: selected.id, articleVersionId: selected.currentVersionId} : {}) })}><PanelsTopLeft size={17} /><span><strong>文章转图文</strong><small>前往图文卡片工作台</small></span><ArrowUpRight className="visual-entry-arrow" size={15} aria-hidden="true" /></button>
+        <button type="button" className="visual-entry" aria-pressed={mode === 'independent'} onClick={() => setMode('independent')}><Camera size={17} /><span><strong>独立生图</strong></span></button>
+        <button type="button" className="visual-entry" aria-pressed={mode === 'article'} onClick={() => setMode('article')}><Images size={17} /><span><strong>文章配图</strong></span></button>
+        <button type="button" className="visual-entry" aria-label="文章转图文" onClick={() => onNavigate('publishing', { platform: 'xiaohongshu', cardIntent: 'article', ...(mode === 'article' && selected ? {articleId: selected.id, articleVersionId: selected.currentVersionId} : {}) })}><PanelsTopLeft size={17} /><span><strong>文章转图文</strong></span><ArrowUpRight className="visual-entry-arrow" size={15} aria-hidden="true" /></button>
       </nav>
       <div hidden={mode !== 'independent'}><IndependentVisualPanel active={mode === 'independent'} onOpenArticle={(id,kind) => kind === 'cover'
         ? onNavigate('publishing', { articleId: id, platform: 'wechat' })
         : onNavigate('articles', { articleId: id })} providers={providers} onConfigure={() => onNavigate('providers')} onManageStyles={() => { setMode('article'); setStyleLibraryRequest(value => value + 1) }} /></div>
-      <div hidden={mode !== 'article'}>
+      <div className="visual-article-mode" hidden={mode !== 'article'}>
       {selectionError && <p className="inline-alert" role="alert">{selectionError}</p>}
       <SavedVersionGate article={selected} onSaved={refresh} onNavigate={onNavigate} />
       <VisualStudio styleLibraryRequest={styleLibraryRequest} article={selected ?? null} articleId={articleId} importedPlanId={importedPlanId} onArticleChange={setArticleId} providers={providers} onApplied={refresh} onPreviewApplied={versionId => onNavigate('publishing', { articleId, articleVersionId: versionId, platform: 'wechat' })} />

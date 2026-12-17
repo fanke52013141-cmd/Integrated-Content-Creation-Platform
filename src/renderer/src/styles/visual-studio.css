@@ -201,3 +201,47 @@
 .visual-studio-workflow .studio-plan-preview { scroll-margin-top:16px; }
 .visual-studio-workflow .studio-plan-preview .workspace-panel-title { scroll-margin-top:16px; }
 .visual-studio-workflow .studio-plan-preview .workspace-panel-title:focus { outline:2px solid var(--primary); outline-offset:4px; border-radius:2px; }
+
+/* 工作区有显隐外层：不能假定分步配图直接挂在 .page 下。 */
+.visuals-page .visual-article-mode > .visual-studio-workflow {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--workspace-card-gap);
+}
+.visuals-page { --visual-columns: minmax(270px, min(46%, 340px)) minmax(0, 1fr); }
+@media (min-width: 861px) {
+  .visuals-page .visual-article-mode > .visual-studio-workflow[data-stage="plan"] {
+    grid-template-columns: var(--visual-columns);
+  }
+}
+.visuals-page .visual-article-mode .studio-config-column {
+  padding: var(--workspace-card-inset);
+  border-radius: var(--workspace-card-radius);
+  overflow: visible;
+}
+.visuals-page .visual-article-mode .studio-config-column > nav { gap: var(--space-xs); }
+.visuals-page .visual-article-mode .studio-stage { min-height: var(--control-height-compact); padding: var(--space-xs); }
+.visuals-page .visual-article-mode .studio-plan-settings .studio-controls { grid-template-rows: none; }
+.visuals-page .visual-article-mode .studio-flow-content { gap: var(--workspace-card-gap); overflow: visible; }
+.visuals-page .visual-article-mode :is(.studio-plan-preview, .studio-plan-outline) {
+  flex: none;
+  min-height: 0;
+  padding: var(--workspace-card-inset);
+  border-radius: var(--workspace-card-radius);
+}
+.visuals-page .visual-article-mode .studio-plan-preview { display: grid; align-content: start; gap: var(--space-sm); }
+.visuals-page .visual-article-mode :is(.studio-plan-preview > header, .studio-plan-preview p, .studio-plan-preview .workspace-panel-title) { margin: 0; }
+.visuals-page .visual-article-mode .studio-plan-preview .button { justify-self: start; }
+.visuals-page .visual-article-mode .studio-plan-outline:not(:has(ol)) .studio-outline-header { margin-bottom: 0; }
+.visuals-page .visual-article-mode .studio-flow-content > :is(p, .field) { margin-block: 0; }
+.visual-studio-workflow :is(.studio-controls, .studio-picture-fields, .studio-generation-options) { gap: var(--space-md); }
+.visual-studio-workflow .field .field-label { margin-bottom: 0; }
+.visual-studio-workflow .studio-checkbox { min-height: var(--control-height-compact); }
+.visual-studio-workflow .studio-controls .segmented,
+.visual-studio-workflow .studio-generation-options .segmented { min-height: var(--control-height); }
+.visual-studio-workflow .studio-controls .segmented button,
+.visual-studio-workflow .studio-generation-options .segmented button { padding: var(--space-xs) var(--space-sm); }
+.visual-studio-workflow :is(.studio-step-title, .studio-actions) { gap: var(--space-sm); }
+.visual-studio-workflow :is(.studio-picture, .studio-style-library) { padding: var(--workspace-card-inset); }
+.visual-studio-workflow :is(.studio-candidates, .studio-style-grid, .studio-jobs, .studio-draft-conflict) { gap: var(--space-md); }
+.visual-studio-workflow :is(.studio-running, .studio-action-band) { gap: var(--space-md); padding: var(--space-md); }

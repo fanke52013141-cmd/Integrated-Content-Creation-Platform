@@ -11,7 +11,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  padding: 16px;
+  padding: var(--workspace-card-inset);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
   background: var(--surface);
@@ -21,23 +21,22 @@
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   align-items: start;
-  gap: 16px;
+  gap: var(--space-base);
 }
 .review-output > header.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-.review-role-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-.review-role-title { font-size: 13px; margin-bottom: 4px; }
-.review-role-options label { border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+.review-role-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
+.review-role-title { font-size: 13px; margin-bottom: var(--space-xs); }
+.review-role-options label { border-radius: var(--radius-md); padding: var(--space-sm) var(--space-md); font-size: 14px; }
 .review-role-options label.selected { border-color: var(--primary); }
 .review-role-options label input[type="checkbox"] { width: 16px; height: 16px; min-width: 16px; min-height: 16px; }
 .review-role-options label input[type="checkbox"]:checked::after { width: 8px; height: 4px; }
-.review-studio > .review-output { padding: 24px; }
-.review-output { display: flex; flex-direction: column; gap: 12px; }
-.review-output .next-step-bar { padding: 8px 16px; border-radius: 6px; background: var(--surface-subtle); border-color: var(--border); }
+.review-output { display: flex; flex-direction: column; gap: var(--space-md); }
+.review-output .next-step-bar { padding: var(--space-sm) var(--space-base); border-radius: 6px; background: var(--surface-subtle); border-color: var(--border); }
 .review-output .next-step-bar .button { background: var(--surface-solid); color: var(--primary); border-color: var(--border); }
 .review-output .next-step-bar .button:hover:not(:disabled) { background: var(--surface-graphite); color: var(--text-on-dark); }
 .review-output > * { flex: 0 0 auto; }
-.review-output > header { padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
-.review-results { gap: 12px; flex: 1 0 auto; }
+.review-output > header { padding-bottom: var(--space-md); border-bottom: 1px solid var(--border-subtle); }
+.review-results { gap: var(--space-md); flex: 1 0 auto; }
 .review-results > .empty-state {
   flex: 1 0 auto;
   min-height: 140px;
@@ -46,47 +45,44 @@
   background: transparent;
 }
 .review-task { padding: 0; border: 0; border-radius: 0; box-shadow: none; }
-.review-task + .review-task { padding-top: 16px; border-top: 1px solid var(--border); }
+.review-task + .review-task { padding-top: var(--space-base); border-top: 1px solid var(--border); }
 .review-task-head { flex-wrap: wrap; }
 .review-task-head > div { flex: 1 1 280px; }
 .review-task-head strong { color: var(--primary); font-size: 20px; font-weight: 400; }
 .review-task-head .badge.success { background: var(--surface-selected); color: var(--text-on-dark); }
-.review-opinion { padding-top: 16px; gap: 8px; border-top-style: solid; }
+.review-opinion { padding-top: var(--space-base); gap: var(--space-sm); border-top-style: solid; }
 .review-opinion h3 { font-size: 16px; color: var(--text-primary); }
-.review-overall { padding: 8px; font-size: 14px; line-height: 1.7; white-space: pre-line; }
+.review-overall { padding: var(--space-sm); font-size: 14px; line-height: 1.7; white-space: pre-line; }
 .review-budget-hint { color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
 .review-task-head .review-task-failures { color: var(--warning); overflow-wrap: anywhere; }
-.review-problem { align-items: center; padding: 16px; gap: 14px; }
+.review-problem { align-items: center; padding: var(--workspace-card-inset); gap: var(--space-md); }
 .review-problem.adopted { border-color: var(--primary); }
 .review-problem > input[type="checkbox"] { width: 16px; height: 16px; min-width: 16px; min-height: 16px; margin-top: 0; }
 .review-problem > input[type="checkbox"]:checked::after { width: 8px; height: 4px; }
-.review-problem-body { gap: 8px; overflow-wrap: anywhere; }
+.review-problem-body { gap: var(--space-sm); overflow-wrap: anywhere; }
 .review-problem-meta .badge { border-radius: 4px; }
 .review-problem-body strong { font-size: 14px; }
 .review-problem-body small { font-size: 13px; line-height: 1.7; }
 .review-more-actions { position: relative; }
-.review-more-actions > summary { min-inline-size: 36px; padding-inline: 8px; cursor: pointer; list-style: none; }
+.review-more-actions > summary { min-inline-size: 36px; padding-inline: var(--space-sm); cursor: pointer; list-style: none; }
 .review-more-actions > summary::-webkit-details-marker { display: none; }
-.review-more-actions > div { position: absolute; z-index: 8; top: calc(100% + 4px); right: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 170px; max-width: calc(100vw - 48px); padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-solid); box-shadow: var(--shadow-md); }
+.review-more-actions > div { position: absolute; z-index: 8; top: calc(100% + var(--space-xs)); right: 0; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-xs); width: 170px; max-width: calc(100vw - 48px); padding: var(--space-sm); border: 1px solid var(--border); border-radius: 8px; background: var(--surface-solid); box-shadow: var(--shadow-md); }
 .review-more-actions > div .button { justify-content: flex-start; max-inline-size: none; white-space: nowrap; }
-.review-role-dialog { width: min(640px, calc(100vw - 48px)); max-height: calc(100vh - 64px); overflow: auto; padding: 28px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); gap: 24px; }
+.review-role-dialog.modal { width: min(800px, calc(100vw - 48px)); max-height: calc(100dvh - 64px); border-radius: var(--radius-lg); background: var(--surface-solid); }
 .review-role-dialog h2 { margin: 0; font-size: 22px; }
-.review-role-dialog textarea { height: 148px; min-height: 148px; padding: 16px; font-size: 14px; line-height: 1.625; }
-.review-role-dialog .field { gap: 4px; }
-.review-role-dialog label.field > span:has(em) { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.review-role-dialog > footer { flex-wrap: wrap; padding-top: 20px; border-top: 1px solid var(--border); }
+.review-role-dialog textarea { height: 148px; min-height: 148px; padding: var(--space-base); font-size: 14px; line-height: 1.625; }
+.review-role-dialog > footer { flex-wrap: wrap; }
 .review-role-dialog > footer > .micro-copy { margin-right: auto; }
 /* 角色排序（上移/下移）与解析规则折叠区 */
-.role-manage-row { display: flex; gap: 8px; align-items: center; }
+.role-manage-row { display: flex; gap: var(--space-sm); align-items: center; }
 .role-manage-row .select { flex: 1; min-width: 0; }
-.role-move-controls { display: inline-flex; gap: 4px; }
-.role-extraction-rule { border: 1px solid var(--border-subtle); border-radius: 8px; padding: 9px 14px; background: var(--surface-subtle); }
-.role-extraction-rule > summary { cursor: pointer; color: var(--text-secondary); font-size: 12.5px; display: flex; gap: 8px; align-items: center; list-style: none; }
+.role-move-controls { display: inline-flex; gap: var(--space-xs); }
+.role-extraction-rule { border: 1px solid var(--border-subtle); border-radius: 8px; padding: var(--space-md); background: var(--surface-subtle); }
+.role-extraction-rule > summary { cursor: pointer; color: var(--text-secondary); font-size: 12.5px; display: flex; gap: var(--space-sm); align-items: center; list-style: none; }
 .role-extraction-rule > summary::-webkit-details-marker { display: none; }
 .role-extraction-rule > summary::before { content: '＋'; color: var(--primary); }
 .role-extraction-rule[open] > summary::before { content: '－'; }
-.role-extraction-rule > summary span { margin-left: auto; color: var(--text-tertiary); font-size: 11.5px; }
-.role-extraction-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.role-extraction-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); margin-top: var(--space-md); }
 @media (max-width: 850px) {
   .reviews-page > .review-studio {
     grid-template-columns: minmax(0, 1fr);
@@ -95,7 +91,6 @@
   }
   .review-studio > :is(.review-composer, .review-output) { overflow: visible; }
 }
-@media (max-width: 760px) { .review-role-dialog { width: calc(100vw - 24px); padding: 20px; } }
 
 .review-output .next-step-bar .next-step-text { color: var(--text-secondary); }
 
@@ -116,16 +111,15 @@
 .review-output .next-step-bar .button { background: var(--primary-container); border-color: var(--border); color: var(--on-primary-container); }
 .review-output .next-step-bar .button:hover:not(:disabled) { background: var(--primary); border-color: var(--primary); color: var(--text-on-dark); }
 /* 评审角色弹窗：800px 标准、纸面底 */
-.review-role-dialog { width: min(800px, calc(100vw - 48px)); background: var(--surface-solid); }
 .review-role-dialog h2 { font-family: var(--font-brand); font-size: 18px; font-weight: 600; line-height: 26px; }
 /* 角色选中态：青瓷容器底 */
 .review-role-options label.selected { background: var(--primary-container); border-color: var(--border-strong); color: var(--on-primary-container); }
 
-.review-direct-preview, .review-revision-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.review-direct-preview { background: var(--surface-subtle); border-radius: var(--radius-md); padding: 8px 12px; font-size: 13px; color: var(--text-secondary); }
+.review-direct-preview, .review-revision-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+.review-direct-preview { background: var(--surface-subtle); border-radius: var(--radius-md); padding: var(--space-sm) var(--space-md); font-size: 13px; color: var(--text-secondary); }
 .review-direct-preview > span { flex: 1 1 200px; }
 /* 长列表勾选到最后一条也能看到的是当前任务的动作，而非上一轮评审。 */
-.review-revision-actions { position: sticky; top: 0; z-index: 2; justify-content: flex-end; padding-block: 6px; background: var(--surface-solid); }
+.review-revision-actions { position: sticky; top: 0; z-index: 2; justify-content: flex-end; padding-block: var(--space-sm); background: var(--surface-solid); }
 .review-output { scroll-padding-block-start: 88px; }
 .review-revision-actions .review-more-actions > div { max-height: 200px; overflow: auto; }
 .review-task-head strong { overflow-wrap: anywhere; }

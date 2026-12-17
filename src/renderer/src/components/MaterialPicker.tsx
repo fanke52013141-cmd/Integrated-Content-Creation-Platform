@@ -64,7 +64,7 @@ export function MaterialPicker({ materials, selected, onToggle, onNavigate, maxH
           />
         </label>
       )}
-      <div className="material-picker-list" style={{ maxHeight: expanded ? 320 : maxHeight }}>
+      {materials.length > 0 && <div className="material-picker-list" style={{ maxHeight: expanded ? 320 : maxHeight }}>
         {visible.length ? visible.map((material) => (
           <label key={material.id} className={selected.has(material.id) ? 'selected' : ''}>
             <input
@@ -79,9 +79,9 @@ export function MaterialPicker({ materials, selected, onToggle, onNavigate, maxH
             <small>{material.kind === 'web' ? '网页' : material.kind === 'image' ? '图片' : '文字'}</small>
           </label>
         )) : (
-          <p className="material-picker-empty">{materials.length ? '没有匹配的素材' : '暂无素材，可先到素材库收集'}</p>
+          <p className="material-picker-empty" role="status">没有匹配的素材</p>
         )}
-      </div>
+      </div>}
       {visible.length > 6 && (
         <button className="button ghost tiny material-picker-expand" onClick={() => setExpanded((value) => !value)}>
           {expanded ? '收起' : `展开全部 ${visible.length} 条`}

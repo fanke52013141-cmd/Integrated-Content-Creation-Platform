@@ -2,7 +2,7 @@ import { MaterialContextPreview } from '../components/MaterialContextPreview'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, Check, ChevronDown, ChevronUp, FilePenLine, FileUp, LoaderCircle,
-  Lock, LockOpen, MoreHorizontal, Pencil, PenLine, Plus, Save, Sparkles, Trash2, WandSparkles, X
+  Lock, LockOpen, MoreHorizontal, Pencil, PenLine, Plus, Save, Sparkles, Trash2, X
 } from 'lucide-react'
 import type {
   AccountProfileSummary, Framework, FrameworkResearchStatus, FrameworkSection, FrameworkTemplate, FrameworkVersion, Material, ProviderSummary, SkillRoundTrace, Topic
@@ -208,13 +208,13 @@ export function FrameworksPage({
 
     <div className="framework-studio-layout page-workspace">
     <section className="framework-composer">
-      <header><div><h3>生成设置</h3></div><span>{selectedTemplate ? `${selectedTemplate.sections.length}\u00A0个章节` : '选择模板'}</span></header>
+      <header><div><h3>生成设置</h3></div>{selectedTemplate && <span>{selectedTemplate.sections.length}&nbsp;个章节</span>}</header>
       <div className="framework-compose-grid">
         <label className="field"><span>框架模板</span><Select value={templateId} onChange={value => settings.patch({ templateId: value })} placeholder="选择模板" options={templates.map((template) => ({ value: template.id, label: template.name, hint: template.isDefault ? '默认' : undefined }))} ariaLabel="框架模板" /></label>
         <label className="field"><span>账号定位（可选）</span><Select value={accountId} onChange={value => settings.patch({ accountId: value })} placeholder="不使用账号定位" options={[{ value: '', label: '不使用账号定位' }, ...accounts.map((account) => ({ value: account.id, label: account.name, hint: account.status === 'draft' ? '草稿' : undefined }))]} ariaLabel="账号定位" /></label>
         <label className="field"><span>选题（可选）</span><Select value={topicId} onChange={setTopicId} placeholder="不关联选题" options={[{ value: '', label: '不关联选题' }, ...topics.map((topic) => ({ value: topic.id, label: topic.fields['选题主题'] || topic.seedKeyword }))]} ariaLabel="选题" /></label>
       </div>
-      <label className="field framework-topic-field"><span>补充主题（未选选题时必填）</span><textarea name="manualTopic" autoComplete="off" rows={2} maxLength={2000} value={manualTopic} onChange={(event) => inputs.patch({ manualTopic: event.target.value })} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); void generate() } }} placeholder="例如：为什么创作者应该先写框架，再写正文？（Ctrl+Enter 直接生成）" /></label>
+      <label className="field framework-topic-field"><span>补充主题（未选选题时必填）</span><textarea name="manualTopic" autoComplete="off" rows={2} maxLength={2000} value={manualTopic} onChange={(event) => inputs.patch({ manualTopic: event.target.value })} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); void generate() } }} placeholder="输入主题（Ctrl+Enter 生成）" /></label>
       {topicId && <details className="editorial-input-summary"><summary>核对选题输入</summary>{Object.entries(topics.find(topic => topic.id === topicId)?.fields ?? {}).map(([name, value]) => <p key={name}><strong>{name}</strong>：{value}</p>)}</details>}
       <MaterialPicker
         materials={usableMaterials}
@@ -228,12 +228,12 @@ export function FrameworksPage({
       />
       <MaterialContextPreview ids={materialIds} query={topics.find(topic => topic.id === topicId)?.seedKeyword ?? manualTopic} baseText={manualTopic} providerId={decodeModelTarget(modelTarget)?.providerId} model={decodeModelTarget(modelTarget)?.modelId} />
       <details className="framework-advanced">
-        <summary>模型与生成选项 · {models.find(({ provider, model }) => encodeModelTarget(provider.id, model.modelId) === modelTarget)?.model.displayName ?? '未选择模型'} · {count} 个 · 预研{research ? '开启' : '关闭'}{useSkill ? ' · 多轮对抗开启' : ''}</summary>
+        <summary>生成选项 · {models.find(({ provider, model }) => encodeModelTarget(provider.id, model.modelId) === modelTarget)?.model.displayName ?? '未选择模型'} · {count} 个 · 预研{research ? '开启' : '关闭'}{useSkill ? ' · 多轮对抗开启' : ''}</summary>
         <label className="field"><span>连接与模型</span><Select value={modelTarget} onChange={setModelTarget} placeholder="选择模型" options={[{ value: '', label: '选择模型' }, ...models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))]} ariaLabel="连接与模型" /></label>
       <footer>
         <div className="field framework-count"><span className="field-label">数量</span><Segmented ariaLabel="生成数量" value={String(count)} onChange={(value) => settings.patch({ count: Number(value) })} options={[1, 2, 3].map((value) => ({ value: String(value), label: `${value} 个` }))} /></div>
-        <label className="field framework-research"><span className="field-label">深度预研</span><span className="check-line"><input type="checkbox" checked={research} onChange={(event) => settings.patch({ research: event.target.checked })} />先联网抓取选题相关资料再生成（未配搜索模型时自动跳过）</span></label>
-        <label className="field framework-research"><span className="field-label">多轮对抗 Skill</span><span className="check-line"><input type="checkbox" checked={useSkill} onChange={(event) => settings.patch({ useSkill: event.target.checked })} />初版骨架后自动挑刺并结合素材重构（更深更锋利，多耗 1~2 次调用）</span></label>
+        <label className="field framework-research"><span className="field-label">深度预研</span><span className="check-line"><input type="checkbox" checked={research} onChange={(event) => settings.patch({ research: event.target.checked })} />联网补充资料（未配置搜索模型时跳过）</span></label>
+        <label className="field framework-research"><span className="field-label">多轮对抗 Skill</span><span className="check-line"><input type="checkbox" checked={useSkill} onChange={(event) => settings.patch({ useSkill: event.target.checked })} />自动审查并改写初稿（额外调用 1–2 次）</span></label>
         <button className="button ghost compact" onClick={() => setTemplateEditor('new')}><Plus size={16} />新建模板</button>
       </footer>
       </details>
@@ -262,7 +262,7 @@ export function FrameworksPage({
           </span>)}
         </div>
       )}
-      <header><div><h3>框架预览 <small>{displayed.length}</small></h3></div><div className="segmented account-filter" role="group" aria-label="账号筛选"><button className={accountFilter === 'all' ? 'active' : ''} onClick={() => setAccountFilter('all')}>全部账号</button><button className={accountFilter === 'current' ? 'active' : ''} disabled={!currentAccountId} title={currentAccountId ? '只看当前账号的框架' : '尚未创建当前账号'} onClick={() => setAccountFilter('current')}>当前账号</button></div></header>
+      <header><div><h3>框架预览{displayed.length > 0 && <small>{displayed.length}</small>}</h3></div><div className="segmented account-filter" role="group" aria-label="账号筛选"><button className={accountFilter === 'all' ? 'active' : ''} onClick={() => setAccountFilter('all')}>全部账号</button><button className={accountFilter === 'current' ? 'active' : ''} disabled={!currentAccountId} title={currentAccountId ? '只看当前账号的框架' : '尚未创建当前账号'} onClick={() => setAccountFilter('current')}>当前账号</button></div></header>
       {loading ? (
         /* 首载骨架屏：数据没到之前不显示「空态」，避免误导用户以为数据丢了 */
         <div className="wall-skeleton">
@@ -278,11 +278,10 @@ export function FrameworksPage({
         if (!frameworks.length) {
           return (
             <div className="large-empty">
-              <WandSparkles size={34} />
-              <h3>还没有内容框架</h3>
+              <h3>暂无内容框架</h3>
               <div className="article-empty-actions">
                 <button className="button secondary" onClick={() => onNavigate('topics')}><Sparkles size={16} />先去选题</button>
-                <button className="button secondary" onClick={() => setManualCreating(true)}><PenLine size={16} />手动新建框架</button>
+                <button className="button secondary" onClick={() => setManualCreating(true)}><PenLine size={16} />手动新建</button>
                 <button className="button secondary" onClick={() => setImportOpen(true)}><FileUp size={16} />导入框架</button>
               </div>
             </div>
@@ -291,9 +290,8 @@ export function FrameworksPage({
         if (!displayed.length) {
           return (
             <div className="large-empty">
-              <WandSparkles size={30} />
-              <h3>当前账号下还没有框架</h3>
-              <p className="micro-copy">切换到「全部账号」查看已有的 {frameworks.length} 个框架。</p>
+              <h3>当前账号暂无框架</h3>
+              <button className="text-button" onClick={() => setAccountFilter('all')}>查看全部 {frameworks.length} 个框架</button>
             </div>
           )
         }
@@ -306,8 +304,8 @@ export function FrameworksPage({
     {templateEditor && <TemplateDialog template={templateEditor === 'new' ? undefined : templateEditor} templates={templates} onClose={() => setTemplateEditor(undefined)} onSaved={async () => { setTemplateEditor(undefined); await refresh() }} showToast={showToast} />}
     {manualCreating && <ManualFrameworkDialog templates={templates} initialTemplateId={templateId}
       initialTopic={manualTopic.trim() || linkedTitle || ''}
-      sourceLabel={[linkedTitle || '不关联选题',
-        accounts.find(a => a.id === accountId)?.name || '通用创作', materialIds.size + ' 条素材'].join(' · ')} onClose={() => setManualCreating(false)} onCreate={createManual} />}
+      sourceLabel={[linkedTitle, accounts.find(a => a.id === accountId)?.name,
+        materialIds.size > 0 && materialIds.size + ' 条素材'].filter(Boolean).join(' · ')} onClose={() => setManualCreating(false)} onCreate={createManual} />}
     {editing && <FrameworkEditor framework={editing} onClose={() => setEditing(undefined)} onSaved={async () => { setEditing(undefined); await refresh() }} showToast={showToast} />}
     <ImportDialog
       open={importOpen}
@@ -346,7 +344,7 @@ function ManualFrameworkDialog({ templates, initialTemplateId, initialTopic, sou
   const cleaned = sections.map((item) => item.trim()).filter(Boolean)
   const valid = Boolean(topic.trim()) && topic.trim().length <= 120 && cleaned.length === sections.length && cleaned.length > 0 && new Set(cleaned).size === cleaned.length
   async function save(): Promise<void> { setSaving(true); try { await onCreate(topic, cleaned, templateId) } finally { setSaving(false) } }
-  return <ModalBase open onClose={onClose} titleId="framework-manual-title" bare scrollBody className="framework-template-dialog"><header><div><h2 id="framework-manual-title">手动新建框架</h2><p className="micro-copy">将沿用：{sourceLabel}</p></div><button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button></header><label className="field"><span>框架主题（会作为标题显示）</span><input name="manualFrameworkTopic" autoComplete="off" value={topic} maxLength={120} onChange={(event) => setTopic(event.target.value)} placeholder="例如：职场人必看的5个效率习惯…" />{topic.trim().length > 120 && <small className="inline-alert" role="alert">关联主题较长，请将框架标题缩短至 120 字以内。</small>}</label><label className="field"><span>起始模板</span><Select value={templateId} onChange={applyTemplate} placeholder="选择模板" options={templates.map((template) => ({ value: template.id, label: template.name, hint: template.isDefault ? '默认' : undefined }))} ariaLabel="起始模板" /></label><div className="framework-template-sections">{sections.map((section, index) => <div key={index}><strong>{index + 1}</strong><input aria-label={`第 ${index + 1} 章名称`} name="sectionName" autoComplete="off" value={section} maxLength={50} onChange={(event) => { const value = event.currentTarget.value; setSections((current) => current.map((item, itemIndex) => itemIndex === index ? value : item)) }} /><button className="icon-button" aria-label={`上移第 ${index + 1} 章`} disabled={index === 0} onClick={() => move(index, -1)}><ChevronUp size={16} /></button><button className="icon-button" aria-label={`下移第 ${index + 1} 章`} disabled={index === sections.length - 1} onClick={() => move(index, 1)}><ChevronDown size={16} /></button><button className="icon-button danger" aria-label={`删除第 ${index + 1} 章`} disabled={sections.length === 1} onClick={() => setSections((current) => current.filter((_, itemIndex) => itemIndex !== index))}><Trash2 size={16} /></button></div>)}</div><button className="button ghost compact" disabled={sections.length >= 20} onClick={() => setSections((current) => [...current, ''])}><Plus size={16} />添加章节</button><footer><span>章节名称必填且不能重复</span><button className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={saving || !valid} onClick={() => void save()}>{saving ? <LoaderCircle size={16} className="spin" /> : <PenLine size={16} />}创建空白框架</button></footer></ModalBase>
+  return <ModalBase open onClose={onClose} titleId="framework-manual-title" scrollBody className="framework-template-dialog"><header><div><h2 id="framework-manual-title">手动新建框架</h2>{sourceLabel && <p className="micro-copy">{sourceLabel}</p>}</div><button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button></header><label className="field"><span>框架主题（会作为标题显示）</span><input name="manualFrameworkTopic" autoComplete="off" value={topic} maxLength={120} onChange={(event) => setTopic(event.target.value)} placeholder="例如：职场人必看的5个效率习惯…" />{topic.trim().length > 120 && <small className="inline-alert" role="alert">关联主题较长，请将框架标题缩短至 120 字以内。</small>}</label><label className="field"><span>起始模板</span><Select value={templateId} onChange={applyTemplate} placeholder="选择模板" options={templates.map((template) => ({ value: template.id, label: template.name, hint: template.isDefault ? '默认' : undefined }))} ariaLabel="起始模板" /></label><div className="framework-template-sections">{sections.map((section, index) => <div key={index}><strong>{index + 1}</strong><input aria-label={`第 ${index + 1} 章名称`} name="sectionName" autoComplete="off" value={section} maxLength={50} onChange={(event) => { const value = event.currentTarget.value; setSections((current) => current.map((item, itemIndex) => itemIndex === index ? value : item)) }} /><button className="icon-button" aria-label={`上移第 ${index + 1} 章`} disabled={index === 0} onClick={() => move(index, -1)}><ChevronUp size={16} /></button><button className="icon-button" aria-label={`下移第 ${index + 1} 章`} disabled={index === sections.length - 1} onClick={() => move(index, 1)}><ChevronDown size={16} /></button><button className="icon-button danger" aria-label={`删除第 ${index + 1} 章`} disabled={sections.length === 1} onClick={() => setSections((current) => current.filter((_, itemIndex) => itemIndex !== index))}><Trash2 size={16} /></button></div>)}</div><button className="button ghost compact" disabled={sections.length >= 20} onClick={() => setSections((current) => [...current, ''])}><Plus size={16} />添加章节</button><footer><span>章节名称必填且不能重复</span><button className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={saving || !valid} onClick={() => void save()}>{saving ? <LoaderCircle size={16} className="spin" /> : <PenLine size={16} />}创建空白框架</button></footer></ModalBase>
 }
 
 function TemplateDialog({ template, templates, onClose, onSaved, showToast }: { template?: FrameworkTemplate; templates: FrameworkTemplate[]; onClose(): void; onSaved(): Promise<void>; showToast(toast: ToastState): void }): React.JSX.Element {
@@ -356,10 +354,10 @@ function TemplateDialog({ template, templates, onClose, onSaved, showToast }: { 
   const [saving, setSaving] = useState(false)
   async function save(): Promise<void> { setSaving(true); try { await window.moliu.frameworks.saveTemplate({ id: template?.id, name, sections: sections.map((item) => item.trim()).filter(Boolean), isDefault }); await onSaved(); showToast({ type: 'success', message: '框架模板已保存' }) } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) } finally { setSaving(false) } }
   function move(index: number, direction: -1 | 1): void { const target = index + direction; if (target < 0 || target >= sections.length) return; setSections((current) => { const next = [...current]; const [item] = next.splice(index, 1); next.splice(target, 0, item); return next }) }
-  return <ModalBase open onClose={onClose} titleId="framework-template-title" bare scrollBody className="framework-template-dialog"><header><div><h2 id="framework-template-title">{template ? '编辑框架模板' : '新建框架模板'}</h2></div><button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button></header><label className="field"><span>模板名称</span><input name="templateName" autoComplete="off" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} placeholder="例如：故事型深度文章…" /></label>
+  return <ModalBase open onClose={onClose} titleId="framework-template-title" scrollBody className="framework-template-dialog"><header><div><h2 id="framework-template-title">{template ? '编辑框架模板' : '新建框架模板'}</h2></div><button className="icon-button" aria-label="关闭" onClick={onClose}><X size={20} /></button></header><label className="field"><span>模板名称</span><input name="templateName" autoComplete="off" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} placeholder="例如：故事型深度文章…" /></label>
     {template?.isSystem && (
       <p className="micro-copy framework-system-template-row">
-        系统内置模板，章节修改后可随时恢复默认。
+        系统模板
         <button className="button ghost compact" onClick={async () => {
           try {
             await window.moliu.frameworks.resetTemplate(template.id)
@@ -403,9 +401,9 @@ function FrameworkEditor({ framework, onClose, onSaved, showToast }: { framework
     } catch (error) { showToast({ type: 'error', message: errorMessage(error) }) }
     finally { setSaving(false) }
   }
-  return <ModalBase open onClose={close} titleId="framework-editor-title" bare scrollBody className="framework-editor-dialog">
+  return <ModalBase open onClose={close} titleId="framework-editor-title" scrollBody className="framework-editor-dialog">
     <header><div><h2 id="framework-editor-title">打磨内容框架</h2>
-      <p>{local.stored ? '已本地暂存，关闭后可接着写。' : '可先保存草稿，补全所有章节后才能锁定或生成文章。'}
+      <p>{local.stored ? '已本地暂存，关闭后可接着写。' : '补全各章后可锁定或生成文章。'}
         {framework.status === 'locked' && '新版本需要重新锁定。'}</p></div>
       <button className="icon-button" aria-label="关闭" onClick={close}><X size={20} /></button>
     </header>

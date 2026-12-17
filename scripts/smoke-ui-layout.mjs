@@ -55,6 +55,7 @@ try {
   await page.getByRole('button', {name:'手动新建',exact:true}).click()
   const manualTopic = page.getByRole('dialog', {name:'手动新建选题'})
   await manualTopic.getByPlaceholder('例如：为什么创作者应该先写框架，再写正文').fill('窗口布局检查')
+  assert.equal(await manualTopic.locator('.manual-topic-fields textarea[placeholder]').count(), 1, 'Only the title needs an example')
   assert.equal(await manualTopic.getByRole('button', {name:'创建选题'}).isVisible(), true, 'Manual topic actions remain visible in a short window')
   await manualTopic.getByRole('button', {name:'取消',exact:true}).click()
   await page.goto('http://127.0.0.1:5176/?ui-fixtures=1#/articles')
@@ -88,7 +89,7 @@ try {
   await page.locator('.home-board-list').getByText('演示稿：一次清楚的创作流程').waitFor()
   await page.waitForFunction(() => document.querySelectorAll('.home-board-list article').length === 1)
   assert.equal(await page.locator('.home-board-list article').count(), 1, 'Board searches persisted summaries')
-  for (const [route, name] of [['frameworks','编辑模板'],['materials','添加文字'],['articles','导入现成稿']]) {
+  for (const [route, name] of [['frameworks','编辑模板'],['materials','导入文字 / 研究报告'],['articles','导入现成稿']]) {
     await page.goto(`http://127.0.0.1:5176/?ui-fixtures=1#/${route}`)
     if (route === 'articles') {
       // 2026-11-06 审查：两个导入入口合并为「导入 ▾」菜单（summary 不暴露 button role，用 locator）

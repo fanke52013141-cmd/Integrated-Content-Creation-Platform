@@ -112,7 +112,7 @@ try {
   await window.evaluate(() => { window.location.hash = '#/materials' })
   await window.waitForTimeout(400)
   await window.getByRole('button', { name: /我的素材/ }).click()
-  await window.getByRole('button', { name: '添加文字' }).first().click()
+  await window.getByRole('button', { name: '导入文字 / 研究报告' }).first().click()
   await window.waitForTimeout(300)
   const dialogVisible = await window.locator('.manual-material-dialog').count()
   check(dialogVisible === 1, 'P1', 'materials', '手动素材对话框未打开')

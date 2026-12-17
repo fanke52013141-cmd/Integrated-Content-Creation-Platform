@@ -7,14 +7,13 @@
 .home-resume-main strong,
 .home-pending-list strong,
 .home-start h3,
-.home-empty-card > strong {
   font-family: var(--font-brand);
   letter-spacing: 0.01em;
 }
 
 /* ── 工作区骨架 ── */
 .home-page { width: 100%; flex: 1 0 auto; }
-.home-studio-grid { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--workspace-card-gap); align-items: stretch; }
+.home-studio-grid { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) clamp(248px, 24vw, 320px); gap: var(--workspace-card-gap); align-items: stretch; }
 .home-studio-main, .home-studio-aside { display: flex; flex-direction: column; gap: var(--workspace-card-gap); min-width: 0; }
 .home-studio-main > section, .home-studio-aside > section {
   background: var(--surface-solid); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-base);
@@ -26,78 +25,72 @@
 
 /* ── 作品管理看板 ── */
 .home-studio-main > .home-work-board { display: flex; flex-direction: column; flex: 1 0 auto; gap: 0; padding: 0; min-width: 0; }
-.home-studio-grid .home-work-board > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 0; padding: var(--space-base); border-bottom: 1px solid var(--border-subtle); }
+.home-studio-grid .home-work-board > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-sm); margin: 0; padding: var(--space-base); border-bottom: 1px solid var(--border-subtle); }
 .home-board-heading { display: flex; align-items: baseline; gap: var(--space-sm); }
 .home-board-heading h3 { white-space: nowrap; font-size: 18px; font-weight: 600; }
 .home-board-heading .micro-copy { font-variant-numeric: tabular-nums; }
-.home-board-pages { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px var(--space-base); border-top: 1px solid var(--border-subtle); }
-.home-board-filters { display: flex; gap: 10px; flex-wrap: wrap; }
+.home-board-pages { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding: var(--space-sm) var(--space-base); border-top: 1px solid var(--border-subtle); }
+.home-board-filters { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
 .home-board-filters .select-trigger { width: auto; min-width: 104px; }
 /* 设计稿里搜索与筛选坐在画布色上，与白卡形成层次。 */
 .home-board-filters .search-field, .home-board-filters .select-trigger { background: var(--surface-subtle); }
 .home-board-filters .search-field input { min-width: 0; width: 100%; }
 .home-board-list { display: grid; }
-.home-board-list > article { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 12px var(--space-base); border-bottom: 1px solid var(--border-subtle); min-width: 0; transition: background var(--transition-fast); }
+.home-board-list > article { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); min-height: 64px; padding: var(--space-md) var(--space-base); border-bottom: 1px solid var(--border-subtle); min-width: 0; transition: background var(--transition-fast); }
 .home-board-list > article:hover { background: color-mix(in srgb, var(--bg-wash) 50%, var(--surface-solid)); }
 .home-board-list > article > div:first-child { min-width: 0; overflow-wrap: anywhere; }
 .home-board-list > article > div:first-child > strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 14px; font-weight: 600; color: var(--text); }
-.home-board-list p { margin: 5px 0 0; }
-.home-board-actions { display: flex; flex: 0 0 auto; max-width: 100%; gap: 4px; flex-wrap: wrap; }
+.home-board-list p { margin: var(--space-xs) 0 0; }
+.home-board-actions { display: flex; flex: 0 0 auto; max-width: 100%; gap: var(--space-xs); flex-wrap: wrap; }
 /* 「继续写作」描边钮：悬停落回青瓷容器色，与设计稿的行内按钮一致。 */
 .home-board-actions .button.secondary:hover:not(:disabled) { background: var(--primary-container); border-color: var(--border-strong); color: var(--on-primary-container); }
 .home-board-more { position: relative; }
 .home-board-more > summary { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-md); cursor: pointer; list-style: none; color: var(--text-tertiary); transition: background var(--transition-fast), color var(--transition-fast); }
 .home-board-more > summary::-webkit-details-marker { display: none; }
 .home-board-more > summary:hover { background: var(--surface-subtle); color: var(--text); }
-.home-board-more > div { position: absolute; z-index: 10; top: 100%; right: 0; min-width: 100px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-solid); box-shadow: var(--shadow-2); }
+.home-board-more > div { position: absolute; z-index: 10; top: 100%; right: 0; min-width: 100px; padding: var(--space-xs); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-solid); box-shadow: var(--shadow-2); }
 .home-board-more[data-above] > div { top: auto; bottom: 100%; }
-.home-board-more > div button { display: block; width: 100%; padding: 8px; border-radius: var(--radius-sm); text-align: left; }
+.home-board-more > div button { display: block; width: 100%; padding: var(--space-sm); border-radius: var(--radius-sm); text-align: left; }
 .home-board-more > div button:hover { background: var(--surface-subtle); }
 
 /* ── 需要处理 ── */
-.home-studio-grid .home-pending > header { margin-bottom: 4px; }
+.home-studio-grid .home-pending > header { margin-bottom: var(--space-xs); }
 .home-pending-list { list-style: none; margin: 0; padding: 0; }
-.home-pending-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding-block: 10px; border-bottom: 1px solid var(--border-subtle); }
+.home-pending-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding-block: var(--space-sm); border-bottom: 1px solid var(--border-subtle); }
 .home-pending-list li:last-child { border-bottom: 0; padding-bottom: 0; }
-.home-pending-list li > span { display: flex; flex-direction: column; gap: 3px; font-size: 13px; line-height: 1.5; min-width: 0; }
+.home-pending-list li > span { display: flex; flex-direction: column; gap: var(--space-xs); font-size: 13px; line-height: 1.5; min-width: 0; }
 .home-pending-list strong { font-size: 13px; font-weight: 600; color: var(--text); }
-.home-pending-list small, .home-pending-clear span { color: var(--text-tertiary); }
+.home-pending-list small { color: var(--text-tertiary); }
 .home-pending-list .text-button { flex-shrink: 0; }
-.home-pending-list .home-pending-clear { align-items: center; flex-direction: row; justify-content: flex-start; gap: var(--space-sm); padding-top: 0; }
-.home-pending-clear > svg { color: var(--success); }
 
 /* ── 继续上次作品 ── */
 .home-resume-actions .button svg { display: none; }
-.home-studio-grid .home-resume > header { margin-bottom: 8px; }
+.home-studio-grid .home-resume > header { margin-bottom: var(--space-sm); }
 /* 续写卡按设计稿收进画布色内框，图标与衬线标题同行。 */
-.home-resume-card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: var(--space-md) 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-subtle); }
-.home-resume-main { min-width: 0; width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.home-resume-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm); padding: var(--space-md) var(--space-md); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-subtle); }
+.home-resume-main { min-width: 0; width: 100%; display: flex; flex-direction: column; gap: var(--space-xs); }
 .home-resume-title-row { display: flex; align-items: flex-start; gap: var(--space-sm); min-width: 0; }
-.home-resume-title-row > svg { flex: 0 0 auto; margin-top: 3px; color: var(--primary); }
+.home-resume-title-row > svg { flex: 0 0 auto; margin-top: var(--space-xs); color: var(--primary); }
 .home-resume-main strong { color: var(--text); font-size: 15px; font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
 .home-resume-main small { color: var(--text-tertiary); line-height: 1.7; }
-.home-resume-actions { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.home-resume-actions { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-sm); }
 .home-resume-actions > .button { width: 100%; max-width: none; background: var(--surface-solid); border-color: var(--primary); color: var(--primary); }
 .home-resume-actions > .button:hover:not(:disabled) { background: var(--primary-container); border-color: var(--border-strong); color: var(--on-primary-container); }
 .home-resume-secondary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0; border-top: 1px solid var(--border-subtle); }
-.home-resume-secondary .button { padding-inline: 4px; }
-.home-empty-card { display: flex; flex-direction: row; align-items: center; gap: var(--space-md); padding: var(--space-md) 14px; border: 1px dashed var(--border); border-radius: var(--radius-md); background: var(--surface-subtle); }
-.home-empty-icon { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; color: var(--primary); background: var(--primary-container); border-radius: var(--radius-md); }
-.home-empty-card > strong { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.5; }
-.home-empty-card .inline-alert { line-height: 1.7; }
+.home-resume-secondary .button { padding-inline: var(--space-xs); }
 
 /* ── 快速新建 ── */
 .home-start { flex: 1; }
 .home-studio-grid .home-start > header { margin-bottom: var(--space-sm); }
 .home-entry-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
 /* 入口行：画布色底、可见描边、右向箭头；悬停落到青瓷容器色。 */
-.home-entry-chip { display: flex; align-items: center; gap: var(--space-sm); padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--bg-wash) 60%, var(--surface-solid)); text-align: left; transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast); }
+.home-entry-chip { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); border: 1px solid var(--border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--bg-wash) 60%, var(--surface-solid)); text-align: left; transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast); }
 .home-entry-chip:hover { background: var(--primary-container); border-color: var(--border-strong); }
 .home-entry-chip > svg { flex-shrink: 0; color: var(--text-secondary); }
 .home-entry-chip > svg:first-child { display: none; }
 .home-entry-chip > svg:last-child { margin-left: auto; width: 16px; color: var(--text-tertiary); }
 .home-entry-chip:hover > svg:last-child { color: var(--on-primary-container); }
-.home-entry-chip > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.home-entry-chip > span { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
 .home-entry-chip strong { font-size: 13.5px; font-weight: 500; color: var(--text); white-space: nowrap; }
 .home-entry-chip small { color: var(--text-tertiary); line-height: 1.6; }
 
@@ -111,3 +104,15 @@
   .home-entry-bar, .home-studio-aside { grid-template-columns: minmax(0, 1fr); }
   .home-studio-main > section, .home-pending { padding: var(--space-base); }
 }
+
+/* 工作区和卡片各只留一层内边距，空态无需再画一层虚线框。 */
+.home-studio-main > .home-work-board { padding: 0; }
+.home-studio-grid .home-work-board > header { padding: var(--workspace-card-inset); margin: 0; }
+.home-board-filters { min-width: 0; }
+.home-board-filters .search-field { flex: 1 1 160px; min-width: 0; }
+.home-board-filters .select-trigger { width: auto; min-width: 104px; max-width: 164px; }
+.home-work-board > .empty-state { flex: 1 0 auto; min-height: 0; max-height: none; border: 0; background: transparent; padding: var(--space-xl) var(--workspace-card-inset); }
+.home-work-board > .micro-copy { margin: 0; padding: var(--space-xl) var(--workspace-card-inset); text-align: center; }
+.home-work-board > .inline-alert { margin: var(--workspace-card-inset); }
+.home-resume-main small { overflow-wrap: anywhere; }
+.home-entry-chip { min-height: var(--control-height-large); }

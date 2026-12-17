@@ -379,7 +379,7 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
     <fieldset disabled={Boolean(busy)} className="studio-controls studio-content-controls">
       <div className="field"><span className="field-label">搜索并选择文章</span><ArticlePicker value={articleId} onChange={id => void (async () => { if (await canDiscard()) onArticleChange(id) })()} /></div>
       <label className="field"><span>方案模型</span><Select ariaLabel="配图方案模型" value={textTarget} onChange={setTextTarget} options={textModels.map(m => ({ value: encodeModelTarget(m.provider.id,m.model.modelId), label: m.model.displayName, hint: m.provider.displayName }))} /></label>
-      <label className="field"><span>生图模型</span><Select ariaLabel="配图生图模型" value={imageTarget} onChange={setImageTarget} emptyText="还没有可用的生图模型：到「模型配置」把供应商的模型类型设为「生图」并启用后，模型会出现在这里" options={imageModels.map(m => ({ value: encodeModelTarget(m.provider.id,m.model.modelId), label: m.model.displayName, hint: m.provider.displayName }))} /></label>
+      <label className="field"><span>生图模型</span><Select ariaLabel="配图生图模型" value={imageTarget} onChange={setImageTarget} emptyText="未配置生图模型" options={imageModels.map(m => ({ value: encodeModelTarget(m.provider.id,m.model.modelId), label: m.model.displayName, hint: m.provider.displayName }))} /></label>
       <div className="field"><span className="field-label">正文图数量</span><Select ariaLabel="正文图数量" value={count} onChange={setCount} options={[{value:'auto',label:'AI 推荐'},...[0,1,2,3,4,5,6,7,8].map(n => ({value:String(n),label:`${n} 张`}))]} /></div>
       <div className="field"><span className="field-label">配图密度</span><Segmented<'minimal'|'standard'|'rich'> ariaLabel="配图密度" value={density} onChange={value => setDensity(value)} options={[{value:'minimal',label:'精简'},{value:'standard',label:'标准'},{value:'rich',label:'丰富'}]} /></div>
       <label className="studio-checkbox"><input type="checkbox" checked={cover} onChange={e => setCover(e.target.checked)} />公众号封面</label>
@@ -388,7 +388,7 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
       <button className="button primary" aria-describedby={blockedPlan ? 'studio-plan-blocked' : undefined} disabled={!article || !textTarget} onClick={() => void run('规划内容', async () => { if (!(await canDiscard())) return; const next = await api().plan({ ...target(textTarget), articleId, count: count === 'auto' ? 'auto' : Number(count), density, cover, header, maxInline: 8 }); await reload(next.id);setNotice('方案已生成。先确认使用哪些图片，再继续配置风格。')
         requestAnimationFrame(() => {
           const result = document.querySelector<HTMLElement>('#studio-plan-preview-title')
-          result?.scrollIntoView({block:'start'})
+          result?.scrollIntoView({block:'nearest'})
           result?.focus({preventScroll:true})
         }) })}>{busy === '规划内容' ? '正在生成方案…' : 'AI 生成配图方案'}</button>
       {blockedPlan && <p className="micro-copy studio-field-hint" id="studio-plan-blocked">{blockedPlan}</p>}
@@ -409,7 +409,7 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
       <div className="field"><span className="field-label">出图质量</span><Segmented<ImageQuality> ariaLabel="出图质量" value={quality} onChange={value=>setQuality(value)} options={[{value:'low',label:'低',title:'快速样图'},{value:'medium',label:'中',title:'正文配图'},{value:'high',label:'高',title:'封面精修'}]} /></div>
       <div className="field"><span className="field-label">分辨率</span><Segmented<ImageResolution> ariaLabel="生图分辨率" value={resolution} onChange={value=>setResolution(value)} options={['1k','2k','4k'].map(value=>({value: value as ImageResolution,label:value.toUpperCase()}))} /></div>
       <p className="form-hint">单张预计费用：{selectedImageModel?.pricePerImage !== undefined ? `$${selectedImageModel.pricePerImage.toFixed(3)}` : '未知（模型未配置价格）'}；质量与分辨率会影响实际费用。</p>
-      <p>本方案已记录图片费用：${assets.reduce((sum,a)=>sum+(a.costUsd??0),0).toFixed(3)}{assets.some(a=>a.costEstimated)?'（含估算）':''}{assets.filter(a=>a.source==='generated'&&a.costUsd===undefined).length?`；${assets.filter(a=>a.source==='generated'&&a.costUsd===undefined).length} 张费用未知`:''}。</p>
+      {assets.some(a => a.source === 'generated') && <p>本方案已记录图片费用：${assets.reduce((sum,a)=>sum+(a.costUsd??0),0).toFixed(3)}{assets.some(a=>a.costEstimated)?'（含估算）':''}{assets.filter(a=>a.source==='generated'&&a.costUsd===undefined).length?`；${assets.filter(a=>a.source==='generated'&&a.costUsd===undefined).length} 张费用未知`:''}。</p>}
     </div>}
     {jobs.length > 0 && <details className="studio-jobs" open>
       <summary aria-live="polite">后台配图任务 · {latestBatchId && '最近一批 '}{visualJobSummary(latestBatch)}</summary>
@@ -426,12 +426,12 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
         </div>)}
       </div>
     </details>}
-    {stage === 'plan' && <section className="studio-plan-preview" aria-labelledby="studio-plan-preview-title">
+    {stage === 'plan' && plan && <section className="studio-plan-preview" aria-labelledby="studio-plan-preview-title">
       <header><h3 id="studio-plan-preview-title" tabIndex={-1} className="workspace-panel-title">配图方案预览</h3>{plan && <small>建议 {plan.pictures.length} 张 · 已勾选 {includedCount} 张</small>}</header>
-      <p>{plan ? plan.reasoning || '在下方检查每个图位的内容和理由。' : article ? '生成后会列出推荐图位、配图理由和插入位置。' : '选好文章后，在左侧生成配图方案。'}</p>
+      {plan.reasoning && <p>{plan.reasoning}</p>}
       {plan && <button className="button secondary" disabled={unavailable} onClick={() => setStage('style')}>下一步：风格与提示词</button>}
     </section>}
-    <div className="studio-plan-workspace">
+    {stage === 'plan' && <div className="studio-plan-workspace">
 
     <section className="studio-plan-outline" aria-labelledby="studio-plan-outline-title">
       <header className="studio-outline-header"><h3 id="studio-plan-outline-title" className="workspace-panel-title">文章结构</h3><button className="button secondary compact" disabled={Boolean(busy)} onClick={() => { setStyleEdit(newStyle()); setHistory([]); setStyleDirty(false) }}>创建配图风格</button></header>
@@ -439,13 +439,13 @@ export function VisualStudio({ article, articleId, importedPlanId, onArticleChan
         <ol style={{ paddingInlineStart: `calc(${String(blocks.length).length}ch + 1.5em)` }}>
           {blocks.map(block => <li key={block.start}>{block.text}</li>)}
         </ol>
-      ) : <p className="micro-copy">选择有正文的文章后查看段落。</p>}
+      ) : null}
     </section>
-    </div>
-    <details ref={styleLibrary} className="studio-style-library studio-style-section"><summary>配图风格库（{styles.filter(s => !s.archived).length} 个可用风格）</summary><div className="studio-style-grid">{styles.map(style => <article key={style.id} className="studio-style-card">{style.references[0] && <img src={style.references[0].url} alt={`${style.name}参考图`} />}<strong>{style.name} · V{style.version}{style.archived ? ' · 已归档' : ''}</strong><p>{style.description}</p><div className="studio-actions"><button className="button ghost compact" disabled={Boolean(busy)} onClick={() => { setStyleEdit({ id: style.id, expectedVersionId: style.versionId, name: style.name, description: style.description, colors: style.colors, medium: style.medium, composition: style.composition, avoid: style.avoid, references: style.references, extra: style.extra ?? [] }); setStyleDirty(false); setHistory([]) }}>编辑</button><button className="button ghost compact" disabled={Boolean(busy)} onClick={() => void run('归档风格', async () => { await api().archiveStyle(style.id,!style.archived); setStyles(await api().styles()) })}>{style.archived ? '恢复' : '归档'}</button></div></article>)}</div>{!styles.length && <p className="form-hint">还没有风格，创建后可在所有文章的配图方案中复用。</p>}</details>
+    </div>}
+    <details ref={styleLibrary} className="studio-style-library studio-style-section"><summary>配图风格库（{styles.filter(s => !s.archived).length} 个可用风格）</summary><div className="studio-style-grid">{styles.map(style => <article key={style.id} className="studio-style-card">{style.references[0] && <img src={style.references[0].url} alt={`${style.name}参考图`} />}<strong>{style.name} · V{style.version}{style.archived ? ' · 已归档' : ''}</strong><p>{style.description}</p><div className="studio-actions"><button className="button ghost compact" disabled={Boolean(busy)} onClick={() => { setStyleEdit({ id: style.id, expectedVersionId: style.versionId, name: style.name, description: style.description, colors: style.colors, medium: style.medium, composition: style.composition, avoid: style.avoid, references: style.references, extra: style.extra ?? [] }); setStyleDirty(false); setHistory([]) }}>编辑</button><button className="button ghost compact" disabled={Boolean(busy)} onClick={() => void run('归档风格', async () => { await api().archiveStyle(style.id,!style.archived); setStyles(await api().styles()) })}>{style.archived ? '恢复' : '归档'}</button></div></article>)}</div>{!styles.length && <p className="form-hint">暂无风格</p>}</details>
     {article?.accountId && <label className="field studio-style-section"><span>当前公众号的默认配图风格</span><Select ariaLabel="当前公众号的默认配图风格" disabled={Boolean(busy)} value={defaultId} onChange={value => void run('绑定风格', async () => { await api().bindStyle(article.accountId!,value || null); setDefaultId(value); setNotice('默认风格已更新，下次创建配图方案时生效') })} options={[{value:'',label:'不设置默认'},...styles.filter(s => !s.archived || s.id === defaultId).map(s => ({value:s.id,label:`${s.name}${s.archived ? '（已归档）' : ''}`}))]} /></label>}
     {plans.length > 0 && <label className="field"><span>配图方案</span><Select ariaLabel="配图方案" disabled={Boolean(busy)} value={plan?.id ?? ''} onChange={id => void run('切换方案', async () => { if (await canDiscard()) await reload(id) })} options={plans.map(p => ({value:p.id,label:`${p.title} · ${new Date(p.createdAt).toLocaleString()} · ${p.pictures.length} 张`}))} /></label>}
-    {stage === 'style' && !plan && <p className="studio-empty">还没有正文配图方案。可以在这里管理风格，或先<button type="button" className="text-button" onClick={() => setStage('plan')}>返回方案</button>选择文章。</p>}
+    {stage === 'style' && !plan && <p className="studio-empty">尚无配图方案。<button type="button" className="text-button" onClick={() => setStage('plan')}>返回方案</button></p>}
     {plan && <>
       {article && article.rawMarkdown !== plan.sourceMarkdown && article.currentVersionId !== plan.articleVersionId && !applied && <p className="inline-alert">当前正文与方案来源不同。生成新提示词和图片请回到第 1 步重新规划；已有正文图可在应用预览中逐张确认位置。</p>}
 

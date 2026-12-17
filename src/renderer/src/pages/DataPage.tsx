@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Database, DatabaseBackup, Download, FolderArchive, RotateCcw } from 'lucide-react'
+import { DatabaseBackup, Download, FolderArchive, RotateCcw } from 'lucide-react'
 import { PageHeader } from '../components/PageHeader'
 import { ModalBase } from '../components/ModalBase'
 import { DiagnosticsPanel } from '../components/DiagnosticsPanel'
@@ -8,7 +8,7 @@ import type { ToastState } from '../components/Toast'
 import { flushAllWorkDrafts, resetWorkDraftStore } from '../lib/work-drafts'
 import { errorMessage } from '../lib'
 
-const BACKUP_SCOPE = '包括已保存的作品和已本地暂存的正文。不含选题关键词、手填框架、改稿要求等临时输入。'
+const BACKUP_SCOPE = '包含作品及本地暂存正文，不含未保存的选题、框架或改稿要求。'
 const RESTORE_WARNING = '当前数据将被替换，恢复前自动保留副本。如果备份缺少当前交付记录或核对结果，恢复会停止。恢复会清空选题关键词、手填框架和改稿要求等临时输入，请先复制留存。'
 
 export interface RestoreReceipt {
@@ -122,11 +122,12 @@ export function DataPage({ showToast, restored, onRestored }: {
     <PageHeader title="数据与备份" actions={<button className="button primary" disabled={busy} onClick={() => void backup()}><Download size={16} />{busy ? '正在处理…' : '立即备份'}</button>} />
     <div className="data-workspace page-workspace">
       <section className="panel data-history">
-        <header className="data-section-heading"><div><h3>本地备份记录</h3><p>{BACKUP_SCOPE}</p></div><span className="badge neutral">{bundles.length} 份</span></header>
+        <header className="data-section-heading"><h3>本地备份记录</h3><span className="badge neutral">{bundles.length} 份</span></header>
+        <p className="data-backup-scope">{BACKUP_SCOPE}</p>
         {restored && (needsRestart
           ? <p className="inline-alert" role="alert">备份已经写入，但重新读取工作区失败。请关闭应用后重新打开，不要重复恢复。{restored.warning}</p>
           : <p className="micro-copy" role="status">上次恢复：{new Date(restored.at).toLocaleString('zh-CN', { hour12: false })} · {restored.articles} 篇文章（含 {restored.drafts} 篇本地暂存） · {restored.images} 张图片</p>)}
-        {bundles.length ? <div className="data-backup-list">{bundles.map(bundle => <article key={bundle} className="data-backup-row"><span className="data-file-icon"><DatabaseBackup size={20} /></span><div><strong>{bundle.split(/[\\/]/).pop()}</strong><small>本地备份{inspection?.bundle === bundle && <span role="status"> · {inspection.message}</span>}</small></div><button className="button ghost compact" disabled={busy} onClick={() => void inspect(bundle)}>检查</button><button className="button secondary compact" disabled={busy || needsRestart} onClick={() => void restore(bundle)}><RotateCcw size={16} />恢复</button></article>)}</div> : <div className="data-empty"><Database size={24} /><h3>还没有本地备份</h3><p>要备份文章、图片和配置，点击右上角“立即备份”创建。</p></div>}
+        {bundles.length ? <div className="data-backup-list">{bundles.map(bundle => <article key={bundle} className="data-backup-row"><span className="data-file-icon"><DatabaseBackup size={20} /></span><div><strong>{bundle.split(/[\\/]/).pop()}</strong><small>本地备份{inspection?.bundle === bundle && <span role="status"> · {inspection.message}</span>}</small></div><button className="button ghost compact" disabled={busy} onClick={() => void inspect(bundle)}>检查</button><button className="button secondary compact" disabled={busy || needsRestart} onClick={() => void restore(bundle)}><RotateCcw size={16} />恢复</button></article>)}</div> : <p className="data-empty">暂无本地备份</p>}
       </section>
       <aside className="data-sidebar">
         <DiagnosticsPanel />

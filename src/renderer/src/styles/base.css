@@ -242,7 +242,7 @@ input[type='radio']:disabled {
 .danger-text { color: var(--danger); }
 
 /* ── 3. 表单域 ── */
-.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
 .field > span:where(:not(.number-input)) {
   font-size: 12px;
   font-weight: 500;
@@ -600,14 +600,14 @@ input[type="checkbox"], input[type="radio"] {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: var(--space-xl) var(--space-lg);
+  gap: var(--space-sm);
+  padding: var(--space-base);
   text-align: center;
   color: var(--text-tertiary);
-  border: 1.5px dashed var(--border);
-  border-radius: var(--radius-xl);
+  border: 1px dashed var(--border);
+  border-radius: var(--workspace-card-radius);
   background: var(--surface-subtle);
-  min-height: 180px;
+  min-height: 144px;
   max-height: 300px;
   width: 100%;
   align-self: center;
@@ -616,16 +616,15 @@ input[type="checkbox"], input[type="radio"] {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-full);
   background: var(--surface-strong);
   color: var(--text-tertiary);
-  margin-bottom: 4px;
 }
 .empty-state-title { font-size: 15px; font-weight: 600; font-family: var(--font-brand); letter-spacing: 0.02em; color: var(--text-secondary); }
 .empty-state-desc { font-size: 12.5px; line-height: 1.6; max-width: 420px; }
-.empty-state-action { margin-top: 8px; }
+
 
 .mini-empty { padding: var(--space-lg); text-align: center; color: var(--text-tertiary); }
 .mini-empty > span { display: inline-flex; margin-bottom: 6px; }
@@ -668,14 +667,14 @@ input[type="checkbox"], input[type="radio"] {
 .toast .toast-body { flex: 1; min-width: 0; white-space: pre-line; }
 .toast .icon-button { width: 22px; height: 22px; flex-shrink: 0; }
 .toast .toast-action { flex-shrink: 0; align-self: center; padding: 4px 6px; white-space: nowrap; }
-/* 弹窗打开时通知进入独立的可滚动行，不覆盖表单和操作区。 */
+/* 页面通知不推动工作区；弹窗内通知独立滚动，不覆盖表单或页脚。 */
 .global-toast-slot:empty { display: none; }
-.global-toast-slot:not(:empty) { flex: 0 1 auto; min-height: 0; max-height: min(25vh, 150px); overflow: auto; padding: 8px 24px; }
-.global-toast-slot .toast-stack { position: static; z-index: auto; gap: 6px; align-items: flex-end; }
+.global-toast-slot:not(:empty) { position: fixed; right: var(--space-base); bottom: calc(var(--control-height) + var(--space-base)); z-index: 1050; width: min(420px, calc(100vw - var(--space-2xl))); max-height: min(32vh, 192px); overflow: auto; border-radius: var(--radius-lg); }
+.global-toast-slot .toast-stack { position: static; z-index: auto; gap: var(--space-xs); align-items: flex-end; }
 .global-toast-slot .toast { width: min(100%, 420px); min-width: 0; box-shadow: none; }
 .modal-toast-slot:empty { display: none; }
-.modal-toast-slot:not(:empty) { flex: 0 1 auto; min-height: 0; max-height: min(25vh, 150px); overflow: auto; padding: 8px 24px; }
-.modal-toast-slot .toast-stack { position: static; z-index: auto; gap: 6px; }
+.modal-toast-slot:not(:empty) { flex: 0 1 auto; min-height: 0; max-height: min(20vh, 112px); overflow: auto; padding: var(--space-sm) var(--modal-inline-padding, var(--space-base)); }
+.modal-toast-slot .toast-stack { position: static; z-index: auto; gap: var(--space-xs); }
 .modal-toast-slot .toast { min-width: 0; max-width: none; width: 100%; box-shadow: none; }
 
 

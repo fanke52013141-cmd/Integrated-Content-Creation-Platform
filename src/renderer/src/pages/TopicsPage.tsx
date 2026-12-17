@@ -362,7 +362,7 @@ export function TopicsPage({
               className="button primary"
               disabled={stream.active || loading || Boolean(inputError) || invalidFavorites || invalidAccounts}
               onClick={() => void generate()}
-              title={inputError || (!models.length ? MISSING_MODEL_MESSAGE : undefined)}
+              title={inputError || (!models.length ? MISSING_MODEL_MESSAGE + '，返回后保留输入' : undefined)}
             >
               <Sparkles size={16} />
               {models.length ? `生成 ${plannedOutputs} 条选题` : '用 AI 扩写'}
@@ -385,13 +385,13 @@ export function TopicsPage({
       <section className="topic-composer">
         <div className="topic-composer-head">
           <div>
-            <h3>{models.length ? '生成配置' : '先写下一个想法'}</h3>
+            <h3>{models.length ? '生成配置' : '选题设置'}</h3>
           </div>
         </div>
           <>
             <div className="topic-generation-layout">
               <div className="topic-generation-main">
-                <div className="field">
+                {Boolean(lockedAccounts.length || currentAccountId || invalidAccounts) && <div className="field">
                   <span className="field-label">账号定位</span>
                   <div className="topic-account-pool">
                     {lockedAccounts.map((account) => (
@@ -412,13 +412,13 @@ export function TopicsPage({
                         {account.name}
                       </label>
                     ))}
-                    {!accountIds.size && <p className="micro-copy">{currentAccountId && !currentLockedId ? '当前账号尚未锁定，' : ''}当前为通用创作。</p>}
+                    {!accountIds.size && <p className="micro-copy">{currentAccountId && !currentLockedId ? '账号未锁定，使用通用创作' : '通用创作'}</p>}
                     {lockedAccounts.length > MAX_TOPIC_ACCOUNTS && <p className="micro-copy">单次最多选择 {MAX_TOPIC_ACCOUNTS} 个账号。</p>}
                   </div>
                   {invalidAccounts && <p className="inline-alert" role="alert">部分账号已解锁或删除，请核对。
                     <button className="text-button" onClick={() => updateDraft({ accountIds: selectedAccounts.map(item => item.id) })}>移除失效账号</button>
                   </p>}
-                </div>
+                </div>}
                 <label className="field topic-keyword-field">
                   <span>主题方向</span>
                   <textarea
@@ -480,7 +480,7 @@ export function TopicsPage({
                   )}
                 </details>
               </div>
-              {models.length > 0 ? <aside className="topic-generation-settings">
+              {models.length > 0 && <aside className="topic-generation-settings">
                 <label className="field">
                   <span>模型选择</span>
                   <Select value={modelTarget} onChange={setModelTarget} placeholder="选择模型" options={models.map(({ provider, model }) => ({ value: encodeModelTarget(provider.id, model.modelId), label: model.displayName, hint: provider.displayName }))} ariaLabel="模型" />
@@ -503,7 +503,7 @@ export function TopicsPage({
                     />
                   </div>
                 )}
-              </aside> : <p className="micro-copy">保存想法不需要模型。选择「用 AI 扩写」时再配置，返回后会保留输入。</p>}
+              </aside>}
             </div>
             {selectedFavorites.length > 0 && <footer className="topic-compose-footer">
               <details><summary>核对热点来源（缓存快照）</summary>{selectedFavorites.map(favorite => <p key={favorite.id}>{favorite.hotItem.title} · {favorite.hotItem.sourceTitle} · {favorite.hotItem.updateTime || favorite.createdAt}<br />{favorite.hotItem.url}<br />{favorite.hotItem.desc || '无摘要，请核对来源后使用'}</p>)}</details>
@@ -541,7 +541,7 @@ export function TopicsPage({
             </div>
             <label className="search-field topic-wall-search">
               <Search size={16} />
-              <input name="topicWallQuery" autoComplete="off" value={listQuery} onChange={(event) => setListQuery(event.target.value)} placeholder="搜索选题…" />
+              <input name="topicWallQuery" aria-label="搜索选题" autoComplete="off" value={listQuery} onChange={(event) => setListQuery(event.target.value)} placeholder="搜索选题…" />
             </label>
           </div>
         </header>
@@ -580,9 +580,9 @@ export function TopicsPage({
               )}
             />
           </div>
-        ) : listQuery ? (
-          <p className="micro-copy">没有找到匹配的选题，换个关键词试试。</p>
-        ) : null}
+        ) : !stream.active && !lastFailed.length && (
+          <p className="topic-wall-status micro-copy" role="status">{listQuery || accountFilter === 'current' ? '无匹配选题' : view === 'library' ? '选题库为空' : '暂无选题草稿'}</p>
+        )}
       </section>
 
       </div>
@@ -652,7 +652,7 @@ function TopicCard({
     return [...known, ...Object.keys(topic.fields).filter((name) => !known.includes(name))]
   }, [schema, topic.fields])
   const titleField = topic.fields['选题主题'] ? '选题主题' : Object.keys(topic.fields)[0]
-  const detailFields = orderedFields.filter((name) => name !== titleField)
+  const detailFields = orderedFields.filter((name) => name !== titleField && topic.fields[name]?.trim())
   const visibleFields = expanded ? detailFields : detailFields.slice(0, 4)
   const draftReference = topic.references.find((reference) => reference.sourceStatusSnapshot === 'draft')
   return (
@@ -690,13 +690,13 @@ function TopicCard({
         <span>TOPIC · V{topic.versionCount}</span>
         <h3>{topic.fields['选题主题'] || Object.values(topic.fields)[0] || '未命名选题'}</h3>
       </div>
-      <dl className="topic-fields">
+      {visibleFields.length > 0 && <dl className="topic-fields">
         {visibleFields.map((name) => (
           <div key={name} className={name === '选题主题' ? 'topic-primary-field' : ''}>
-            <dt>{name}</dt><dd>{topic.fields[name] || '—'}</dd>
+            <dt>{name}</dt><dd>{topic.fields[name]}</dd>
           </div>
         ))}
-      </dl>
+      </dl>}
       {detailFields.length > 4 && (
         <button className="topic-expand" onClick={() => setExpanded((value) => !value)}>
           {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -707,7 +707,7 @@ function TopicCard({
         <SourceBadge source={topic.importSource} />
         {!topic.importSource && <span className="topic-card-meta-detail">{topic.providerId ? `${topic.model || 'AI'} 生成` : '手动创建'}</span>}
         <span className="topic-card-meta-detail">关键词：{topic.seedKeyword}</span>
-        <span><Link2 size={16} />{topic.relatedHotIds.length} 条热点引用</span>
+        {topic.relatedHotIds.length > 0 && <span><Link2 size={16} />{topic.relatedHotIds.length} 条热点引用</span>}
         <span>{formatDate(topic.updatedAt)}</span>
         {topic.status === 'locked' ? <button className="button secondary compact topic-next-step" onClick={() => onNavigate('frameworks', { topicId: topic.id })}>生成框架 →</button> : <button className="button secondary compact topic-next-step" aria-label="锁定并生成框架" title="锁定选题后生成框架" onClick={() => { void (async () => { if (await onToggleLocked()) onNavigate('frameworks', { topicId: topic.id }) })() }}>生成框架 →</button>}
       </footer>
@@ -829,7 +829,7 @@ function TopicEditor({
             <label className={`field ${name === '目标读者' || name === '情绪基调' ? 'topic-editor-half' : ''}`} key={name}><span>{name}</span><textarea name="topicField" autoComplete="off" rows={2} value={fields[name]} onChange={(event) => setFields((current) => ({ ...current, [name]: event.target.value }))} /></label>
           ))}
         </div>
-        <footer><span><Zap size={16} aria-hidden="true" />关联 {topic.relatedHotIds.length} 条热点快照</span><button className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={saving} onClick={() => void save()}>{saving ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />}保存新版本</button></footer>
+        <footer>{topic.relatedHotIds.length > 0 && <span><Zap size={16} aria-hidden="true" />关联 {topic.relatedHotIds.length} 条热点快照</span>}<button className="button secondary" onClick={onClose}>取消</button><button className="button primary" disabled={saving} onClick={() => void save()}>{saving ? <LoaderCircle size={16} className="spin" /> : <Save size={16} />}保存新版本</button></footer>
     </ModalBase>
   )
 }

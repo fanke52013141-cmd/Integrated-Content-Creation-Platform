@@ -61,8 +61,8 @@
   --shadow-md: 0 4px 14px -3px color-mix(in srgb, var(--text) 10%, transparent);
   --shadow-lg: var(--shadow-3);
 
-  --workspace-card-gap: 12px;
-  --workspace-card-inset: 16px;
+  --workspace-card-gap: var(--space-base);
+  --workspace-card-inset: var(--space-base);
   --workspace-card-radius: 12px;
   --control-height: 36px;
   --control-height-compact: 32px;
